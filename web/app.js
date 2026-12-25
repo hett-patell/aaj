@@ -19,10 +19,16 @@ function saveJSON(key, value) {
 }
 function uuid() {
   if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
-  });
+  if (window.crypto && window.crypto.getRandomValues) {
+    const b = new Uint8Array(16);
+    window.crypto.getRandomValues(b);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    const h = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+    return h.slice(0, 8) + "-" + h.slice(8, 12) + "-" + h.slice(12, 16) + "-" +
+      h.slice(16, 20) + "-" + h.slice(20);
+  }
+  throw new Error("Cryptographic RNG unavailable");
 }
 /* Device id: migrate the pre-rename key so existing diaries survive. */
 let deviceId = loadJSON("aaj_device_id", null) || loadJSON("bol_device_id", null);
@@ -147,6 +153,7 @@ const I18N = {
     dangerBody: "તમારી બધી નોંધો કાયમ માટે જશે. નમૂના નોંધોને અસર નહીં થાય.",
     deleteAll: "મારી બધી નોંધો ભૂંસો", deleteAllArm: "ખરેખર? ફરી દબાવો એટલે ભૂંસાશે",
     deleteAllDone: "તમારી બધી નોંધો ભૂંસાઈ ગઈ.",
+    deleteAllFailed: "સર્વર સાથે સંપર્ક ન થઈ શક્યો — તમારી નોંધો હજી ભૂંસાઈ નથી. ઇન્ટરનેટ ચાલુ કરીને ફરી પ્રયત્ન કરો.",
     letterTitle: "તમારા અઠવાડિયા તરફથી પત્ર",
     letterEmpty: "હજી પત્ર બન્યો નથી. આ અઠવાડિયે થોડી નોંધો પછી સૌથી સરસ લાગશે — પણ અત્યારે પણ ચાલશે.",
     letterGen: "પત્ર લખો", letterWriting: "પત્ર લખીએ છીએ…",
@@ -205,6 +212,9 @@ const I18N = {
     retryPending: "રેકોર્ડિંગ ફરી મોકલો", pendingKept: "રેકોર્ડિંગ આ ડિવાઇસ પર સાચવ્યું છે — ફરી મોકલી શકો છો.",
     interrupted: "રેકોર્ડિંગ અટક્યું — જેટલું બોલ્યા એ સાચવીએ છીએ…",
     savedOnPhone: "ફોન પર સચવાયું", syncing: "મોકલીએ છીએ…", synced: "સચવાઈ ગયું",
+    syncFailedTag: "મોકલવામાં ભૂલ",
+    syncFailedToast: "કેટલીક ઑફલાઇન નોંધો સર્વર પર સચવાઈ નથી — ખોલીને બદલો કે ફરી મોકલો.",
+    syncRetryBtn: "ફરી મોકલો",
     rateLimited: "આજની લાઇવ મર્યાદા પૂરી થઈ. લખેલી નોંધો ચાલશે; અવાજ કાલે ફરી.",
     askRetry: "ફરી પૂછો", letterRetry: "ફરી અજમાવો",
     noEntriesYet: "હજી તમારી નોંધો નથી. આજે રાત્રે એક મિનિટ બોલો, પછી પૂછો.",
@@ -314,6 +324,7 @@ const I18N = {
     dangerBody: "All your entries will be gone for good. Sample entries are not affected.",
     deleteAll: "Delete all my entries", deleteAllArm: "Really? Tap again to delete",
     deleteAllDone: "All your entries are deleted.",
+    deleteAllFailed: "Couldn't reach the server to delete your entries. Reconnect and try again.",
     letterTitle: "A letter from your week",
     letterEmpty: "No letter yet. Write one now — with sample entries it’s a preview; after your own entries, it’s yours.",
     letterGen: "Write my letter", letterWriting: "Writing your letter…",
@@ -372,6 +383,9 @@ const I18N = {
     retryPending: "Retry sending recording", pendingKept: "Your recording is kept on this device — you can retry sending it.",
     interrupted: "Recording interrupted — saving what you said…",
     savedOnPhone: "Saved on phone", syncing: "Syncing…", synced: "Synced",
+    syncFailedTag: "Sync failed",
+    syncFailedToast: "Some offline entries couldn't sync to the server — open to edit or retry.",
+    syncRetryBtn: "Retry sync",
     rateLimited: "Today's live limit is reached. Typed entries still work; voice resumes tomorrow.",
     askRetry: "Ask again", letterRetry: "Try again",
     noEntriesYet: "No entries of your own yet. Speak for a minute tonight, then ask.",
@@ -487,6 +501,91 @@ function themePref() {
   const v = loadJSON("aaj_theme", "auto");
   return ["auto", "light", "dark"].includes(v) ? v : "auto";
 }
+const THEME_ICONS = {
+  auto: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" stroke="none"/></svg>',
+  light: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.5M12 19v2.5M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2.5 12H5M19 12h2.5M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>',
+  dark: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11Z"/></svg>',
+};
+const FLAME_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12.5 2.2c.4 3.1-1.9 5-3.6 6.8C7.2 10.8 6 12.6 6 15a6 6 0 0 0 12 0c0-2.6-1.4-4.7-2.8-6.4-.4 1.2-1.2 2-2.2 2.2.8-2.2.6-5.2-.5-8.6Zm-.5 16.5a2.8 2.8 0 0 1-2.8-2.8c0-1.2.7-2.3 1.7-3.2.5.9 1.3 1.4 2.1 1.6.9.2 1.8.8 1.8 1.8a2.7 2.7 0 0 1-2.8 2.6Z"/></svg>';
+function reducedMotion() {
+  return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+function blurReveal(el, text) {
+  if (!el) return;
+  if (el.dataset.lastText === text) return;
+  el.dataset.lastText = text;
+  if (reducedMotion()) { el.textContent = text; return; }
+  const words = String(text || "").split(/(\s+)/);
+  let idx = 0;
+  el.innerHTML = words.map((part) => {
+    if (/^\s+$/.test(part)) return part;
+    return '<span class="blur-word" style="--wi:' + (idx++) + '">' + esc(part) + "</span>";
+  }).join("");
+}
+function animateCount(el, target) {
+  if (!el) return;
+  const end = Math.max(0, Number(target) || 0);
+  if (reducedMotion() || end === 0 || el.dataset.counted === String(end)) {
+    el.textContent = String(end);
+    el.dataset.counted = String(end);
+    return;
+  }
+  el.dataset.counted = String(end);
+  const startTs = performance.now();
+  const dur = 460;
+  const step = (now) => {
+    const p = Math.min(1, (now - startTs) / dur);
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = String(Math.round(end * eased));
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+function spawnClickSparks(targetEl) {
+  if (!targetEl || reducedMotion()) return;
+  const rect = targetEl.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  for (let i = 0; i < 8; i++) {
+    const sp = document.createElement("span");
+    sp.className = "click-spark";
+    sp.style.left = cx + "px";
+    sp.style.top = cy + "px";
+    sp.style.setProperty("--sa", (i * 45) + "deg");
+    document.body.appendChild(sp);
+    setTimeout(() => sp.remove(), 580);
+  }
+}
+function initSpotlight() {
+  if (reducedMotion()) return;
+  if (window.matchMedia && !window.matchMedia("(hover: hover)").matches) return;
+  document.addEventListener("pointermove", (ev) => {
+    const card = ev.target && ev.target.closest ? ev.target.closest(".spotlight") : null;
+    if (!card) return;
+    const r = card.getBoundingClientRect();
+    card.style.setProperty("--mx", Math.round(ev.clientX - r.left) + "px");
+    card.style.setProperty("--my", Math.round(ev.clientY - r.top) + "px");
+  }, { passive: true });
+}
+function initMagnetMic() {
+  if (reducedMotion()) return;
+  if (window.matchMedia && !window.matchMedia("(hover: hover)").matches) return;
+  const halo = $("#micHalo"), btn = $("#micBtn");
+  const icon = btn ? btn.querySelector(".mic-icon") : null;
+  if (!halo || !icon) return;
+  halo.addEventListener("pointermove", (ev) => {
+    const r = icon.getBoundingClientRect();
+    const dx = Math.max(-7, Math.min(7, (ev.clientX - (r.left + r.width / 2)) * 0.14));
+    const dy = Math.max(-7, Math.min(7, (ev.clientY - (r.top + r.height / 2)) * 0.14));
+    icon.style.setProperty("--mag-x", dx.toFixed(1) + "px");
+    icon.style.setProperty("--mag-y", dy.toFixed(1) + "px");
+  });
+  halo.addEventListener("pointerleave", () => {
+    icon.style.removeProperty("--mag-x");
+    icon.style.removeProperty("--mag-y");
+  });
+}
+
 function applyTheme(pref) {
   const dark = pref === "dark" || (pref === "auto" &&
     window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -496,7 +595,7 @@ function applyTheme(pref) {
   if (meta) meta.setAttribute("content", dark ? "#101812" : "#FAF6EE");
   const btn = $("#themeBtn");
   if (btn) {
-    btn.textContent = pref === "dark" ? "☾" : pref === "light" ? "☀" : "◐";
+    btn.innerHTML = THEME_ICONS[pref] || THEME_ICONS.auto;
     const lbl = t(pref === "dark" ? "themeDark" : pref === "light" ? "themeLight" : "themeAuto");
     btn.setAttribute("aria-label", lbl);
     btn.title = lbl;
@@ -751,7 +850,9 @@ function entryCardHTML(e, extraClass) {
       (e.summary ? '<span class="entry-summary">' + esc(e.summary) + "</span>" : "") +
       '<span class="entry-tags">' +
         (e.is_sample ? '<span class="pill-badge pill-sample">' + esc(t("sampleTag")) + "</span>" : "") +
-        (e.is_local ? '<span class="pill-badge pill-local">' + esc(t("savedOnPhone")) + "</span>" : "") +
+        (e.is_local ? '<span class="pill-badge pill-local' +
+          (e.sync_state === "failed" ? " pill-failed" : "") + '">' +
+          esc(e.sync_state === "failed" ? t("syncFailedTag") : t("savedOnPhone")) + "</span>" : "") +
         '<span class="pill-badge pill-lang">' + esc(mood.label) + "</span>" +
         themes.map((x) => '<span class="entry-tag">' + esc(x.name) + "</span>").join("") +
       "</span></span>" +
@@ -790,11 +891,12 @@ function greeting() {
 function renderToday() {
   $("#todayDate").textContent = fmtDate(diaryDate(),
     { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  $("#todayTitle").textContent = greeting() + " — " + t("greetSub");
+  blurReveal($("#todayTitle"), greeting() + " — " + t("greetSub"));
   $("#streakBadge").innerHTML =
-    '<span class="streak-flame" aria-hidden="true">🔥</span>' +
-    '<span class="streak-num">' + state.streak + "</span>" +
+    '<span class="streak-flame" aria-hidden="true">' + FLAME_SVG + "</span>" +
+    '<span class="streak-num" id="streakNum">' + state.streak + "</span>" +
     '<span class="streak-label">' + esc(t("streakLabel")) + "</span>";
+  animateCount($("#streakNum"), state.streak);
   $("#promptText").textContent = PROMPTS[state.promptIdx % PROMPTS.length][lang];
   const hasSample = state.entries.some((e) => e.is_sample);
   $("#sampleBar").hidden = !hasSample;
@@ -1147,13 +1249,20 @@ function moodSVG(series) {
   }).join("");
   return '<svg class="mood-chart" viewBox="0 0 ' + W + " " + H +
     '" role="img" aria-label="' + esc(t("moodTitle")) + '">' +
+    '<defs><linearGradient id="moodAreaGrad" x1="0" y1="0" x2="0" y2="1">' +
+    '<stop offset="0%" stop-color="var(--mustard)" stop-opacity=".48"/>' +
+    '<stop offset="100%" stop-color="var(--mustard)" stop-opacity=".03"/></linearGradient></defs>' +
+    '<line x1="' + padL + '" y1="' + ys(2) + '" x2="' + (W - padR) + '" y2="' + ys(2) +
+    '" stroke="var(--chart-grid)" stroke-width="1" stroke-opacity=".55"/>' +
     '<line x1="' + padL + '" y1="' + ys(0) + '" x2="' + (W - padR) + '" y2="' + ys(0) +
     '" stroke="var(--chart-grid)" stroke-width="2" stroke-dasharray="5 5"/>' +
-    '<path d="' + area + '" fill="var(--chart-area)"/>' +
+    '<line x1="' + padL + '" y1="' + ys(-2) + '" x2="' + (W - padR) + '" y2="' + ys(-2) +
+    '" stroke="var(--chart-grid)" stroke-width="1" stroke-opacity=".55"/>' +
+    '<path d="' + area + '" fill="url(#moodAreaGrad)"/>' +
     '<polyline points="' + pts.join(" ") + '" fill="none" stroke="var(--chart-line)" ' +
     'stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>' + dots +
-    '<text class="mood-axis" x="4" y="' + (ys(2) + 4) + '">☀ ' + esc(t("moodUp")) + "</text>" +
-    '<text class="mood-axis" x="4" y="' + (ys(-2) + 4) + '">💧 ' + esc(t("moodDown")) + "</text>" +
+    '<text class="mood-axis" x="4" y="' + (ys(2) + 4) + '">+ ' + esc(t("moodUp")) + "</text>" +
+    '<text class="mood-axis" x="4" y="' + (ys(-2) + 4) + '">− ' + esc(t("moodDown")) + "</text>" +
     '<text class="mood-axis" x="' + padL + '" y="' + (H - 8) + '">' +
     esc(fmtDate(series[0].date)) + "</text>" +
     '<text class="mood-axis" text-anchor="end" x="' + (W - padR) + '" y="' + (H - 8) + '">' +
@@ -1226,11 +1335,11 @@ async function renderInsights() {
   $("#insightsBody").innerHTML =
     (preview ? '<p class="hint-text" style="margin:0 0 1.2rem">' + esc(t("samplePreview")) + "</p>" : "") +
     '<div class="stat-row">' +
-      '<div class="card stat-card"><span class="stat-num">' + (preview ? days : state.streak) +
+      '<div class="card stat-card spotlight"><span class="stat-num" data-count="' + (preview ? days : state.streak) + '">' + (preview ? days : state.streak) +
         '</span><span class="stat-label">' + esc(t("statStreak")) + "</span></div>" +
-      '<div class="card stat-card"><span class="stat-num">' + (ins.total != null ? ins.total : own.length) +
+      '<div class="card stat-card spotlight"><span class="stat-num" data-count="' + (ins.total != null ? ins.total : own.length) + '">' + (ins.total != null ? ins.total : own.length) +
         '</span><span class="stat-label">' + esc(t("statTotal")) + "</span></div>" +
-      '<div class="card stat-card"><span class="stat-num">' + days +
+      '<div class="card stat-card spotlight"><span class="stat-num" data-count="' + days + '">' + days +
         '</span><span class="stat-label">' + esc(t("statDays")) + "</span></div>" +
     "</div>" +
     '<div class="insight-grid" style="margin-top:1.1rem">' + weeklyInsightHTML() +
@@ -1252,6 +1361,8 @@ async function renderInsights() {
         : "") +
     "</div>";
   bindEntryCards($("#insightsBody"));
+  $$(".stat-num[data-count]", $("#insightsBody")).forEach((el) =>
+    animateCount(el, el.dataset.count));
   $$("[data-mood-date]", $("#insightsBody")).forEach((dot) => {
     const go = () => {
       const iso = dot.dataset.moodDate;
@@ -1496,6 +1607,18 @@ function wrapCanvasText(ctx, text, maxWidth) {
   return lines;
 }
 let shareFontsHooked = false;
+let shareLogoImg = null;
+function getShareLogo() {
+  if (shareLogoImg) return shareLogoImg;
+  const img = new Image();
+  img.src = "logo.png?v=20261225-v5";
+  img.onload = () => {
+    const p = $("#sharePanel");
+    if (p && !p.hidden) drawShareCard();
+  };
+  shareLogoImg = img;
+  return img;
+}
 function drawShareCard() {
   const canvas = $("#shareCanvas");
   if (!canvas) return null;
@@ -1506,19 +1629,36 @@ function drawShareCard() {
       if (p && !p.hidden) drawShareCard();
     }).catch(() => {});
   }
+  const logo = getShareLogo();
   const ctx = canvas.getContext("2d");
   const W = canvas.width, H = canvas.height;
   ctx.fillStyle = "#FAF6EE"; ctx.fillRect(0, 0, W, H);
   ctx.strokeStyle = "#1E4D3B"; ctx.lineWidth = 6;
   ctx.strokeRect(48, 48, W - 96, H - 96);
-  ctx.beginPath(); ctx.arc(W / 2, 240, 86, 0, Math.PI * 2);
-  ctx.fillStyle = "#1E4D3B"; ctx.fill();
-  ctx.fillStyle = "#F2D492"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.font = "700 92px 'Noto Serif Gujarati', 'Noto Serif Devanagari', Georgia, serif";
-  ctx.fillText("આ", W / 2, 246);
+  const bx = W / 2 - 110, by = 132, bw = 220, bh = 220, br = 44;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(bx + br, by);
+  ctx.arcTo(bx + bw, by, bx + bw, by + bh, br);
+  ctx.arcTo(bx + bw, by + bh, bx, by + bh, br);
+  ctx.arcTo(bx, by + bh, bx, by, br);
+  ctx.arcTo(bx, by, bx + bw, by, br);
+  ctx.closePath();
+  ctx.fillStyle = "#0D3825";
+  ctx.fill();
+  if (logo && logo.complete && logo.naturalWidth > 0) {
+    ctx.clip();
+    ctx.drawImage(logo, bx, by, bw, bh);
+  } else {
+    ctx.fillStyle = "#F2D492"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.font = "700 92px 'Noto Serif Gujarati', 'Noto Serif Devanagari', Georgia, serif";
+    ctx.fillText("આ", W / 2, by + bh / 2);
+  }
+  ctx.restore();
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillStyle = "#B84A2B";
   ctx.font = "700 34px 'Hind Vadodara', 'Noto Sans Devanagari', sans-serif";
-  ctx.fillText(t("shareCardKicker"), W / 2, 410);
+  ctx.fillText(t("shareCardKicker"), W / 2, 416);
   ctx.fillStyle = "#1F2A24";
   const excerpt = shareExcerpt();
   let size = excerpt.length > 180 ? 52 : excerpt.length > 110 ? 60 : 68;
@@ -1558,6 +1698,10 @@ function renderSharePanel() {
 function shareCardBlob() {
   return new Promise(async (resolve, reject) => {
     try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) {}
+    try {
+      const logo = getShareLogo();
+      if (logo && !logo.complete) await logo.decode().catch(() => {});
+    } catch (e) {}
     const canvas = drawShareCard();
     if (!canvas || !canvas.toBlob) return reject(new Error("no canvas"));
     canvas.toBlob((b) => b ? resolve(b) : reject(new Error("empty png")), "image/png");
@@ -1697,7 +1841,9 @@ function openEntry(id) {
           '<span class="pill-badge pill-lang">' + esc(mood.label) + "</span>" +
           (e.language ? '<span class="pill-badge pill-lang">' + esc(langName(e.language)) + "</span>" : "") +
           (e.is_sample ? '<span class="pill-badge pill-sample">' + esc(t("sampleTag")) + "</span>" : "") +
-          (e.is_local ? '<span class="pill-badge pill-local">' + esc(t("localTag")) + "</span>" : "") +
+          (e.is_local ? '<span class="pill-badge pill-local' +
+            (e.sync_state === "failed" ? " pill-failed" : "") + '">' +
+            esc(e.sync_state === "failed" ? t("syncFailedTag") : t("localTag")) + "</span>" : "") +
           (e.duration_ms ? '<span class="pill-badge">' +
             esc(t("durationSec", { n: Math.round(e.duration_ms / 1000) })) + "</span>" : "") +
         "</div></div></div>" +
@@ -1719,8 +1865,11 @@ function openEntry(id) {
     (e.is_sample ? '<p class="hint-text" style="margin-top:1.2rem">' +
       esc(t("detailSampleNote")) + "</p>" : "") +
     (e.is_local ? '<p class="hint-text" style="margin-top:1.2rem">' +
-      esc(t("detailLocalNote")) + "</p>" : "") +
+      esc(t("detailLocalNote")) +
+      (e.sync_error ? " (" + esc(e.sync_error) + ")" : "") + "</p>" : "") +
     '<div class="detail-actions">' +
+      (e.is_local ? '<button type="button" class="chip-btn" id="syncRetryBtn">' +
+        esc(t("syncRetryBtn")) + "</button>" : "") +
       (showTranslate
         ? '<span class="segmented" role="group" aria-label="' + esc(t("translationLabel")) + '">' +
             '<button type="button" class="seg-btn active" id="originalBtn" aria-pressed="true">' + esc(t("showOriginal")) + "</button>" +
@@ -1745,6 +1894,13 @@ function openEntry(id) {
   const editBtn = $("#editBtn"), deleteBtn = $("#deleteBtn");
   if (editBtn) editBtn.addEventListener("click", () => showEditForm(e));
   if (deleteBtn) deleteBtn.addEventListener("click", () => armDelete(e, deleteBtn));
+  const retrySyncBtn = $("#syncRetryBtn");
+  if (retrySyncBtn) retrySyncBtn.addEventListener("click", async () => {
+    retrySyncBtn.disabled = true;
+    await syncLocalEntries(true);
+    if (!state.entries.some((x) => String(x.id) === String(e.id))) closeEntry();
+    else openEntry(e.id);
+  });
 }
 function highlightQuote(e, btn) {
   const el = $("#detailTranscript"); if (!el) return;
@@ -1815,7 +1971,9 @@ function showEditForm(e) {
     try {
       if (e.is_local) {
         const list = localEntries().map((x) =>
-          String(x.id) === String(e.id) ? Object.assign({}, x, { title, transcript }) : x);
+          String(x.id) === String(e.id)
+            ? Object.assign({}, x, { title, transcript, sync_state: "queued", sync_error: "" })
+            : x);
         saveLocalEntries(list);
       } else {
         await apiJSON("/api/entries/" + encodeURIComponent(e.id), {
@@ -1826,7 +1984,11 @@ function showEditForm(e) {
       toast(t("editDone")); state.letter = null;
       resetLetterAudio();
       $("#letterBody").hidden = true; $("#letterEmpty").hidden = false;
-      await loadEntries(); renderAll(); openEntry(e.id);
+      await loadEntries();
+      if (e.is_local && !state.backendDown) await syncLocalEntries();
+      renderAll();
+      if (state.entries.some((x) => String(x.id) === String(e.id))) openEntry(e.id);
+      else closeEntry();
     } catch (err) { msg.textContent = t("genericError") + " [" + err.message + "]"; }
   });
 }
@@ -1890,6 +2052,17 @@ async function idbDelete(id) {
     tx.onerror = () => resolve();
   });
 }
+async function idbClear() {
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, "readwrite");
+    tx.objectStore(IDB_STORE).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+let deleteEpoch = 0;
+let retryingPending = false;
 let wakeLock = null;
 async function acquireWakeLock() {
   try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request("screen"); }
@@ -1911,20 +2084,30 @@ function showPendingRetry() {
   msgEl.append(span, btn);
 }
 async function retryPendingAudio() {
-  let pending = [];
-  try { pending = await idbAll(); } catch (e) {}
-  pending = pending.filter((r) => r && r.kind !== "ask");
-  if (!pending.length) { const m = $("#micMsg"); if (m) m.textContent = ""; return; }
-  for (const rec of pending) {
-    try {
-      await submitAudioEntry(rec.blob, rec.durationMs, rec, true);
-      await idbDelete(rec.id);
-    } catch (e) {
-      if (e.status === 422) await idbDelete(rec.id);
-      else { showPendingRetry(); return; }
+  if (retryingPending) return;
+  retryingPending = true;
+  const epoch = deleteEpoch;
+  try {
+    let pending = [];
+    try { pending = await idbAll(); } catch (e) {}
+    pending = pending.filter((r) => r && r.kind !== "ask");
+    if (!pending.length) { const m = $("#micMsg"); if (m) m.textContent = ""; return; }
+    for (const rec of pending) {
+      if (deleteEpoch !== epoch) return;
+      try {
+        await submitAudioEntry(rec.blob, rec.durationMs, rec, true);
+        if (deleteEpoch !== epoch) return;
+        await idbDelete(rec.id);
+      } catch (e) {
+        if (deleteEpoch !== epoch) return;
+        if (e.status === 422) await idbDelete(rec.id);
+        else { showPendingRetry(); return; }
+      }
     }
+    const m = $("#micMsg"); if (m) m.textContent = "";
+  } finally {
+    retryingPending = false;
   }
-  const m = $("#micMsg"); if (m) m.textContent = "";
 }
 
 /* ---------------- Mic (iOS-safe) ---------------- */
@@ -2129,14 +2312,16 @@ async function toggleRecording(kind) {
     setSaveStep("understanding");
     const pending = { id: uuid(), kind: "entry", blob, durationMs,
       written_at: new Date().toISOString(), diary_date: diaryDate() };
+    const epoch = deleteEpoch;
     try { await idbPut(pending); } catch (e) { /* submit anyway */ }
+    if (deleteEpoch !== epoch) { await idbDelete(pending.id).catch(() => {}); return; }
     try {
       await submitAudioEntry(blob, durationMs, pending, false);
       setSaveStep("saved");
       setMicUI(btn, label, false, idleLabel);
       await idbDelete(pending.id).catch(() => {});
     } catch (e) {
-      if (e.status === 422) await idbDelete(pending.id).catch(() => {});
+      if (e.status === 422 || deleteEpoch !== epoch) await idbDelete(pending.id).catch(() => {});
       else showPendingRetry();
       throw e;
     }
@@ -2194,33 +2379,42 @@ function saveLocalEntry(transcript) {
 }
 
 let syncingLocals = false;
-async function syncLocalEntries() {
-  if (syncingLocals || state.backendDown) return;
-  const queued = localEntries().filter((e) => e.is_local);
+async function syncLocalEntries(includeFailed = false) {
+  if (syncingLocals || (!includeFailed && state.backendDown)) return;
+  const queued = localEntries().filter((e) =>
+    e.is_local && (includeFailed || e.sync_state !== "failed"));
   if (!queued.length) return;
   syncingLocals = true;
-  let anySynced = false;
+  const epoch = deleteEpoch;
+  let anySynced = false, anyFailed = false;
   toast(t("syncing"));
   try {
     for (const local of queued) {
+      if (deleteEpoch !== epoch) return;
       const clientId = local.client_id || String(local.id).replace(/^local-/, "");
       try {
         await apiJSON("/api/entries/text", jsonPost({
           transcript: local.transcript, client_id: clientId,
           explicit_date: local.date, written_at: local.written_at || local.created_at,
         }), 30000);
+        if (deleteEpoch !== epoch) return;
         saveLocalEntries(localEntries().filter((x) => x.id !== local.id));
         anySynced = true;
       } catch (e) {
+        if (deleteEpoch !== epoch) return;
         if (e.status >= 400 && e.status < 500 && e.status !== 429) {
-          saveLocalEntries(localEntries().filter((x) => x.id !== local.id));
-          continue; /* malformed/rejected local entry must not block newer entries */
+          saveLocalEntries(localEntries().map((x) => x.id === local.id
+            ? Object.assign({}, x, { sync_state: "failed", sync_error: e.message || ("HTTP " + e.status) })
+            : x));
+          anyFailed = true;
+          continue; /* preserve rejected entry with error so newer entries still sync */
         }
         return; /* network / 5xx / 429: stop and retry later */
       }
     }
-    if (anySynced) {
-      toast(t("synced"));
+    if (anySynced || anyFailed) {
+      if (anyFailed) toast(t("syncFailedToast"));
+      else if (anySynced) toast(t("synced"));
       await loadEntries(); renderAll();
     }
   } finally { syncingLocals = false; }
@@ -2459,18 +2653,25 @@ async function deleteAll(btn) {
     return;
   }
   btn.disabled = true;
+  deleteEpoch++;
   try {
+    await api("/api/entries", { method: "DELETE" }, 20000);
     saveLocalEntries([]);
-    if (!state.backendDown) await api("/api/entries", { method: "DELETE" }, 20000);
+    await idbClear().catch(() => {});
+    state.backendDown = false; refreshBanner();
+    const micMsg = $("#micMsg"); if (micMsg) micMsg.textContent = "";
+    closeEntry();
     state.letter = null; state.letterText = ""; resetLetterAudio();
     $("#letterBody").hidden = true; $("#letterEmpty").hidden = false;
     toast(t("deleteAllDone"));
-    await loadEntries(); renderAll();
   } catch (e) {
-    toast(t("genericError") + " [" + e.message + "]");
+    toast(t("deleteAllFailed") + " [" + e.message + "]");
+    return;
   } finally {
     btn.disabled = false; btn.classList.remove("armed"); btn.textContent = t("deleteAll");
   }
+  await loadEntries();
+  renderAll();
 }
 
 /* ---------------- Routing / language ---------------- */
@@ -2560,6 +2761,8 @@ function buildWaveform() {
 }
 function init() {
   buildWaveform();
+  initSpotlight();
+  initMagnetMic();
   applyTheme(themePref());
   const themeBtn = $("#themeBtn");
   if (themeBtn) themeBtn.addEventListener("click", () => {
@@ -2629,9 +2832,16 @@ function init() {
     pt.textContent = PROMPTS[state.promptIdx][lang];
     pt.classList.add("prompt-in");
   });
-  $("#micBtn").addEventListener("click", () => toggleRecording("entry"));
-  $("#askMicBtn").addEventListener("click", () => toggleRecording("ask"));
+  $("#micBtn").addEventListener("click", () => {
+    spawnClickSparks($("#micBtn").querySelector(".mic-icon"));
+    toggleRecording("entry");
+  });
+  $("#askMicBtn").addEventListener("click", () => {
+    spawnClickSparks($("#askMicBtn").querySelector(".mic-icon"));
+    toggleRecording("ask");
+  });
   $("#tabMicBtn").addEventListener("click", () => {
+    spawnClickSparks($("#tabMicBtn"));
     if (state.recording) { toggleRecording("entry"); return; }
     if (currentScreenName() !== "today") location.hash = "#/today";
     setTimeout(() => toggleRecording("entry"), 60);

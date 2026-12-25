@@ -2,13 +2,15 @@
 /* Aaj offline shell. Bump VERSION with every deploy cache-bust so old
    shells are deleted on activate. API calls are never cached (diary
    data must stay fresh/private); navigations are network-first. */
-const VERSION = "aaj-20261225-v2";
+const VERSION = "aaj-20261225-v5";
 const CORE_SHELL = [
   "./",
   "./index.html",
-  "./boot.js?v=20261225-v2",
-  "./styles.css?v=20261225-v2",
-  "./app.js?v=20261225-v2",
+  "./boot.js?v=20261225-v5",
+  "./styles.css?v=20261225-v5",
+  "./app.js?v=20261225-v5",
+  "./logo-nav.png?v=20261225-v5",
+  "./logo.png?v=20261225-v5",
   "./manifest.webmanifest",
   "./icon.svg",
 ];

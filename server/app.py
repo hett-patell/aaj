@@ -58,6 +58,7 @@ log = logging.getLogger("aaj.app")
 IST = timezone(timedelta(hours=5, minutes=30), name="IST")
 SAMPLE_DEVICE = "sample"
 MAX_AUDIO_BYTES = 4 * 1024 * 1024
+MAX_AUDIO_MULTIPART_BYTES = MAX_AUDIO_BYTES + 256 * 1024
 MAX_TRANSCRIPT_CHARS = 4000
 LANG_RE = re.compile(r"^[a-z]{2,3}-IN$")
 DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
@@ -111,6 +112,80 @@ async def add_security_headers(request: Request, call_next):
     return response
 
 
+class _BodyTooLargeError(Exception):
+    """Sentinel raised inside ASGI receive wrapper before buffering finishes."""
+
+
+async def _send_413(send) -> None:
+    body = b'{"detail":"Audio is larger than 4MB."}'
+    await send({
+        "type": "http.response.start",
+        "status": 413,
+        "headers": [
+            (b"content-type", b"application/json"),
+            (b"content-length", str(len(body)).encode("ascii")),
+            (b"x-content-type-options", b"nosniff"),
+            (b"x-frame-options", b"DENY"),
+        ],
+    })
+    await send({"type": "http.response.body", "body": body})
+
+
+class _AudioUploadLimitMiddleware:
+    """Reject oversized multipart audio uploads before Starlette spools them."""
+
+    _AUDIO_PATHS = frozenset({"/api/entries/audio", "/api/ask/audio"})
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if (scope["type"] == "http" and scope.get("method") == "POST"
+                and scope.get("path") in self._AUDIO_PATHS):
+            headers = dict(scope.get("headers") or ())
+            raw_cl = headers.get(b"content-length")
+            if raw_cl is not None:
+                try:
+                    if int(raw_cl) > MAX_AUDIO_MULTIPART_BYTES:
+                        await _send_413(send)
+                        return
+                except ValueError:
+                    pass
+            seen = 0
+            too_large = False
+            sent_started = False
+
+            async def guarded_send(message):
+                nonlocal sent_started
+                if too_large:
+                    return
+                if message["type"] == "http.response.start":
+                    sent_started = True
+                await send(message)
+
+            async def guarded_receive():
+                nonlocal seen, too_large
+                msg = await receive()
+                if msg["type"] == "http.request":
+                    seen += len(msg.get("body") or b"")
+                    if seen > MAX_AUDIO_MULTIPART_BYTES:
+                        too_large = True
+                        raise _BodyTooLargeError()
+                return msg
+
+            try:
+                await self.app(scope, guarded_receive, guarded_send)
+            except _BodyTooLargeError:
+                pass
+            if too_large and not sent_started:
+                await _send_413(send)
+            return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(_AudioUploadLimitMiddleware)
+
+
 # ---------------------------------------------------------------------------
 # Config, diary date, caps
 # ---------------------------------------------------------------------------
@@ -154,11 +229,6 @@ def diary_today(now: datetime | None = None) -> date:
     return day
 
 
-_counters: dict[tuple[str, str], int] = {}
-_counters_loaded: dict[str, bool] = {}
-_counters_lock = threading.Lock()
-
-
 def client_ip(request: Request) -> str:
     if os.environ.get("TRUST_PROXY", "0").strip() == "1":
         forwarded = request.headers.get("x-forwarded-for", "")
@@ -168,45 +238,50 @@ def client_ip(request: Request) -> str:
 
 
 def check_and_count(request: Request) -> None:
-    """Enforce per-IP + global daily live-call caps; raise 429."""
+    """Atomically enforce per-IP + global daily live-call caps in SQLite; raise 429."""
     today = ist_now().date().isoformat()
-    ip_key = (today, f"live:{client_ip(request)}")
-    global_key = (today, "live:__global__")
-    with _counters_lock:
-        for stale in [k for k in _counters if k[0] != today]:
-            del _counters[stale]
-        for stale_day in [d for d in _counters_loaded if d != today]:
-            del _counters_loaded[stale_day]
-        if not _counters_loaded.get(today):
-            # Restore today's counts from SQLite so a service restart
-            # cannot reset the daily budget.
-            try:
-                with closing(_db()) as conn:
-                    raw = _meta_get(conn, "__caps__", f"counters:{today}")
-                if raw:
-                    for name, n in json.loads(raw).items():
-                        _counters[(today, name)] = int(n)
-            except Exception:
-                pass
-            _counters_loaded[today] = True
-        if _counters.get(ip_key, 0) >= per_ip_cap():
-            raise HTTPException(status_code=429, detail=(
-                "Daily live limit reached for this connection. "
-                "Typed entries still work; live features resume tomorrow."))
-        if _counters.get(global_key, 0) >= global_cap():
-            raise HTTPException(status_code=429, detail=(
-                "The demo's daily live budget is used up. "
-                "Typed entries still work."))
-        _counters[ip_key] = _counters.get(ip_key, 0) + 1
-        _counters[global_key] = _counters.get(global_key, 0) + 1
+    ip_bucket = f"live:{client_ip(request)}"
+    global_bucket = "live:__global__"
+    ip_limit = per_ip_cap()
+    gl_limit = global_cap()
+    with closing(_db(isolation_level=None)) as conn:
+        conn.execute("BEGIN IMMEDIATE")
         try:
-            snapshot = json.dumps(
-                {k[1]: v for k, v in _counters.items() if k[0] == today})
-            with closing(_db()) as conn:
-                _meta_set(conn, "__caps__", f"counters:{today}", snapshot)
-                conn.commit()
+            conn.execute("DELETE FROM quota_counters WHERE day < ?", (today,))
+            ip_row = conn.execute(
+                "SELECT count FROM quota_counters WHERE day=? AND bucket=?",
+                (today, ip_bucket),
+            ).fetchone()
+            gl_row = conn.execute(
+                "SELECT count FROM quota_counters WHERE day=? AND bucket=?",
+                (today, global_bucket),
+            ).fetchone()
+            if (ip_row[0] if ip_row else 0) >= ip_limit:
+                conn.execute("ROLLBACK")
+                raise HTTPException(status_code=429, detail=(
+                    "Daily live limit reached for this connection. "
+                    "Typed entries still work; live features resume tomorrow."))
+            if (gl_row[0] if gl_row else 0) >= gl_limit:
+                conn.execute("ROLLBACK")
+                raise HTTPException(status_code=429, detail=(
+                    "The demo's daily live budget is used up. "
+                    "Typed entries still work."))
+            conn.execute(
+                "INSERT INTO quota_counters(day, bucket, count) VALUES(?, ?, 1) "
+                "ON CONFLICT(day, bucket) DO UPDATE SET count = count + 1",
+                (today, ip_bucket),
+            )
+            conn.execute(
+                "INSERT INTO quota_counters(day, bucket, count) VALUES(?, ?, 1) "
+                "ON CONFLICT(day, bucket) DO UPDATE SET count = count + 1",
+                (today, global_bucket),
+            )
+            conn.execute("COMMIT")
+        except HTTPException:
+            raise
         except Exception:
-            pass
+            conn.execute("ROLLBACK")
+            raise
 
 
 def count_if_live(request: Request) -> bool:
@@ -268,6 +343,10 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             cache_key TEXT PRIMARY KEY, payload TEXT NOT NULL,
             created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS quota_counters (
+            day TEXT NOT NULL, bucket TEXT NOT NULL, count INTEGER NOT NULL,
+            PRIMARY KEY (day, bucket)
+        );
         """
     )
     cols = {r[1] for r in conn.execute("PRAGMA table_info(entries)")}
@@ -295,12 +374,11 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
-def _db() -> sqlite3.Connection:
+def _db(isolation_level: str | None = "") -> sqlite3.Connection:
     path = _db_path().resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path, timeout=10.0)
+    conn = sqlite3.connect(path, timeout=10.0, isolation_level=isolation_level)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=5000")
     conn.execute("PRAGMA synchronous=NORMAL")
     st = path.stat()
@@ -308,7 +386,10 @@ def _db() -> sqlite3.Connection:
     if db_sig not in _initialized_dbs:
         with _db_init_lock:
             if db_sig not in _initialized_dbs:
+                conn.execute("PRAGMA journal_mode=WAL")
                 _ensure_schema(conn)
+                if isolation_level is None and conn.in_transaction:
+                    conn.execute("COMMIT")
                 _initialized_dbs.add(db_sig)
     return conn
 
@@ -961,6 +1042,24 @@ async def create_text_entry(payload: TextEntry, request: Request,
     return {"entry": entry, **({"warning": warning} if warning else {})}
 
 
+async def _read_audio_upload(audio: UploadFile | None,
+                             limit: int = MAX_AUDIO_BYTES) -> bytes:
+    """Read an uploaded audio file in bounded chunks up to ``limit`` bytes."""
+    if audio is None or not audio.filename:
+        return b""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await audio.read(65536)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > limit:
+            raise HTTPException(status_code=413, detail="Audio is larger than 4MB.")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 @app.post("/api/entries/audio")
 async def create_audio_entry(
         request: Request,
@@ -975,13 +1074,11 @@ async def create_audio_entry(
     device = device_id_header(x_device_id)
     if device == SAMPLE_DEVICE:
         raise HTTPException(status_code=403, detail="Sample diary is read-only.")
-    audio_bytes = await audio.read() if audio is not None and audio.filename else b""
+    audio_bytes = await _read_audio_upload(audio)
     if not audio_bytes:
         raise HTTPException(status_code=422, detail=(
             "Empty audio received (0 bytes or no speech captured). "
             "Tap the mic, speak your day, then tap again to send."))
-    if len(audio_bytes) > MAX_AUDIO_BYTES:
-        raise HTTPException(status_code=413, detail="Audio is larger than 4MB.")
     if kill_switch_on():
         raise HTTPException(status_code=503, detail=(
             "Live audio is paused by the demo kill switch. "
@@ -1002,6 +1099,9 @@ async def create_audio_entry(
         filename=audio_filename(audio.filename, audio.content_type),
         content_type=audio.content_type or "application/octet-stream",
         keyterms=keyterms)
+    if stt and stt.get("too_long"):
+        raise HTTPException(status_code=413, detail=(
+            f"Recording is longer than {sarvam_client.MAX_AUDIO_SECONDS} seconds."))
     if stt and stt.get("silence"):
         raise HTTPException(status_code=422, detail=(
             "We didn't hear speech in that recording, so no entry was "
@@ -1252,12 +1352,10 @@ async def ask_audio(request: Request,
                     include_sample: int | None = Form(None),
                     x_device_id: str | None = Header(None)) -> dict:
     device = device_id_header(x_device_id)
-    audio_bytes = await audio.read() if audio is not None and audio.filename else b""
+    audio_bytes = await _read_audio_upload(audio)
     if not audio_bytes:
         raise HTTPException(status_code=422,
                             detail="Empty audio received. Tap the mic and ask.")
-    if len(audio_bytes) > MAX_AUDIO_BYTES:
-        raise HTTPException(status_code=413, detail="Audio is larger than 4MB.")
     if kill_switch_on() or not sarvam_client.key_configured():
         raise HTTPException(status_code=503, detail=(
             "Live audio is unavailable right now. Type your question instead."))
@@ -1269,6 +1367,9 @@ async def ask_audio(request: Request,
         filename=audio_filename(audio.filename, audio.content_type),
         content_type=audio.content_type or "application/octet-stream",
         keyterms=keyterms)
+    if stt and stt.get("too_long"):
+        raise HTTPException(status_code=413, detail=(
+            f"Recording is longer than {sarvam_client.MAX_AUDIO_SECONDS} seconds."))
     if stt and stt.get("silence"):
         raise HTTPException(status_code=422, detail=(
             "We didn't hear a question in that recording. Try again or type it."))

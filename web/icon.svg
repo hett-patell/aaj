@@ -1,1 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#1E4D3B"/><circle cx="256" cy="226" r="118" fill="#E07856"/><g fill="none" stroke="#FFF7E8" stroke-width="26" stroke-linecap="round"><rect x="226" y="128" width="60" height="118" rx="30" fill="#FFF7E8" stroke="none"/><path d="M178 214a78 78 0 0 0 156 0M256 292v52"/></g><text x="256" y="452" text-anchor="middle" font-family="Georgia,serif" font-size="76" font-weight="700" fill="#F2D492">Aaj</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="116" fill="#0D3825"/>
+  <circle cx="222" cy="244" r="118" fill="#E87148"/>
+  <g fill="#F7E8C4">
+    <rect x="190" y="156" width="64" height="114" rx="32"/>
+    <path d="M168 238a54 54 0 0 0 108 0h-16a38 38 0 0 1-76 0Z"/>
+    <rect x="213" y="286" width="18" height="44" rx="6"/>
+    <rect x="316" y="102" width="18" height="54" rx="9" transform="rotate(18 325 129)"/>
+    <rect x="352" y="136" width="18" height="54" rx="9" transform="rotate(42 361 163)"/>
+    <rect x="372" y="182" width="18" height="52" rx="9" transform="rotate(66 381 208)"/>
+  </g>
+  <path d="M98 364c74 2 110-46 184-40 52 4 86 38 144 26-44 26-90 12-144-4-68-20-112 28-184 18Z" fill="#F7E8C4"/>
+</svg>

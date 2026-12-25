@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/aaj-wordmark.svg" alt="aaj — speak your day, in your language" width="720">
+  <img src="docs/assets/aaj-wordmark.png" alt="aaj — speak your day, in your language" width="420">
 </p>
 
 <p align="center">
@@ -16,9 +16,9 @@
 </p>
 
 <p align="center">
-  <img alt="Sarvam Year-End Hackathon" src="https://img.shields.io/badge/Sarvam-Year--End%20Hackathon-1E4D3B?style=flat-square">
-  <img alt="Python" src="https://img.shields.io/badge/backend-FastAPI-1E4D3B?style=flat-square">
-  <img alt="Vanilla JavaScript" src="https://img.shields.io/badge/frontend-vanilla%20JS-E07856?style=flat-square">
+  <img alt="Sarvam Year-End Hackathon" src="https://img.shields.io/badge/Sarvam-Year--End%20Hackathon-0D3825?style=flat-square">
+  <img alt="Python" src="https://img.shields.io/badge/backend-FastAPI-0D3825?style=flat-square">
+  <img alt="Vanilla JavaScript" src="https://img.shields.io/badge/frontend-vanilla%20JS-E8734A?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/license-see%20repository-lightgrey?style=flat-square">
 </p>
 
@@ -90,7 +90,7 @@ A diary is personal. Here's what happens to your data:
 
 ## Under the hood
 
-Aaj keeps the stack deliberately small: a vanilla frontend, a FastAPI backend, and no frontend build step.
+Aaj keeps the stack deliberately small: a vanilla frontend, a FastAPI backend with SQLite storage, and no frontend build step.
 
 <p align="center">
   <img src="docs/assets/aaj-architecture.svg" alt="Aaj architecture: voice capture, transcription, structured analysis, validation, and diary experiences" width="100%">
@@ -126,7 +126,7 @@ Run the app with any host that supports a Python web process:
 uvicorn server.app:app --host 0.0.0.0 --port $PORT
 ```
 
-Set `SARVAM_API_KEY` in the host's environment or secret manager, and make sure `ffmpeg` is installed. Set `DEMO_KILL_SWITCH=1` to disable live Sarvam calls while keeping existing diaries readable.
+Set `SARVAM_API_KEY` in the host's environment or secret manager, point `AAJ_DB_PATH` at persistent storage, and make sure `ffmpeg` is installed. Set `DEMO_KILL_SWITCH=1` to disable live Sarvam calls while keeping existing diaries readable.
 
 ## Reliability is part of the product
 

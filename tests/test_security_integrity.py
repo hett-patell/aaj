@@ -1,0 +1,309 @@
+"""Security and data-integrity regression tests."""
+
+from __future__ import annotations
+
+import asyncio
+import multiprocessing
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+import pytest
+
+from server import app as app_mod
+from server import sarvam_client
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _quota_worker(db_path: str, barrier, idx: int, out_queue) -> None:
+    """Independent OS process hitting the same SQLite DB concurrently."""
+    os.environ["AAJ_DB_PATH"] = db_path
+    os.environ["AAJ_SEED_PATH"] = str(Path(db_path).parent / "no-seed.json")
+    os.environ["SARVAM_API_KEY"] = "test-key-not-real"
+    os.environ["GLOBAL_DAILY_CAP"] = "5"
+    os.environ["PER_IP_DAILY_CAP"] = "100"
+
+    async def fake_chat(system, user, max_tokens=900):
+        return None
+
+    sarvam_client.chat_json = fake_chat
+    with TestClient(app_mod.app) as client:
+        barrier.wait(timeout=10)
+        results = []
+        for n in range(3):
+            resp = client.post(
+                "/api/entries/text",
+                json={"transcript": f"Calm worker {idx} note {n}."},
+                headers={"X-Device-Id": f"device-worker-{idx:02d}"},
+            )
+            results.append((resp.status_code, "warning" in resp.json()))
+        out_queue.put(results)
+
+
+@pytest.mark.parametrize("fail_idx", [0, 1, 2])
+def test_partial_stt_segment_failures_rejected(client, device_a, monkeypatch, fail_idx):
+    """Any failed speech segment (first, middle, last) must abort without saving partial text."""
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key-not-real")
+    wav = b"RIFF" + b"\x00" * 40 + b"\x00\x40" * 16000 * 60
+
+    async def fake_wav(audio_bytes, loudnorm=True):
+        return wav
+
+    async def fake_split(w):
+        return [b"s0" * 1000, b"s1" * 1000, b"s2" * 1000]
+
+    call_idx = -1
+
+    async def fake_once(key, blob, name, ctype, mode, lang, keyterms=None):
+        nonlocal call_idx
+        if blob == b"s0" * 1000:
+            seg = 0
+        elif blob == b"s1" * 1000:
+            seg = 1
+        else:
+            seg = 2
+        call_idx += 1
+        if seg == fail_idx:
+            return None
+        return (f"segment {seg}", "en-IN")
+
+    monkeypatch.setattr(sarvam_client, "_to_wav16k", fake_wav)
+    monkeypatch.setattr(sarvam_client, "_split_wav", fake_split)
+    monkeypatch.setattr(sarvam_client, "_saaras_once", fake_once)
+
+    result = asyncio.run(sarvam_client.transcribe_saaras(b"x" * 4096))
+    assert result is None
+
+    # End-to-end audio endpoint returns 503 so IndexedDB retains audio for retry
+    resp = client.post(
+        "/api/entries/audio",
+        files={"audio": ("entry.webm", b"x" * 4096, "audio/webm")},
+        headers=device_a,
+    )
+    assert resp.status_code == 503
+    entries = client.get("/api/entries?include_sample=0", headers=device_a).json()["entries"]
+    assert entries == []
+
+
+def test_trailing_quiet_wav_segment_skipped_without_failing(monkeypatch):
+    """Silent trailing WAV segments (< -50 dBFS) skip STT without breaking multi-segment save."""
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key-not-real")
+    loud_pcm = b"\x00\x40" * (16000 * 10)
+    quiet_pcm = b"\x00\x00" * (16000 * 5)
+    loud_seg = b"RIFF" + b"\x00" * 40 + loud_pcm
+    quiet_seg = b"RIFF" + b"\x00" * 40 + quiet_pcm
+    full_wav = b"RIFF" + b"\x00" * 40 + b"\x00\x40" * (16000 * 40)
+
+    async def fake_wav(audio_bytes, loudnorm=True):
+        return full_wav
+
+    async def fake_split(w):
+        return [loud_seg, loud_seg, quiet_seg]
+
+    calls = 0
+
+    async def fake_once(key, blob, name, ctype, mode, lang, keyterms=None):
+        nonlocal calls
+        calls += 1
+        assert blob == loud_seg  # quiet segment must not be sent or treated as failure
+        return (f"spoken part {calls}", "en-IN")
+
+    monkeypatch.setattr(sarvam_client, "_to_wav16k", fake_wav)
+    monkeypatch.setattr(sarvam_client, "_split_wav", fake_split)
+    monkeypatch.setattr(sarvam_client, "_saaras_once", fake_once)
+
+    res = asyncio.run(sarvam_client.transcribe_saaras(b"x" * 4096))
+    assert res is not None
+    assert calls == 2
+    assert res["transcript"] == "spoken part 1 spoken part 2"
+    assert res["segments"] == 3
+
+
+def test_decoded_audio_duration_cap_blocks_compressed_bomb(client, device_a, monkeypatch):
+    """Sub-4MB upload decoding longer than MAX_AUDIO_SECONDS returns 413 before STT calls."""
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key-not-real")
+    overlong_wav = b"RIFF" + b"\x00" * 40 + b"\x00\x40" * (16000 * (sarvam_client.MAX_AUDIO_SECONDS + 5))
+
+    async def fake_wav(audio_bytes, loudnorm=True):
+        return overlong_wav
+
+    async def fail_split(_w):
+        raise AssertionError("must not split overlong audio")
+
+    async def fail_stt(*_args, **_kwargs):
+        raise AssertionError("must not invoke Sarvam on overlong audio")
+
+    monkeypatch.setattr(sarvam_client, "_to_wav16k", fake_wav)
+    monkeypatch.setattr(sarvam_client, "_split_wav", fail_split)
+    monkeypatch.setattr(sarvam_client, "_saaras_once", fail_stt)
+
+    for endpoint in ("/api/entries/audio", "/api/ask/audio"):
+        resp = client.post(
+            endpoint,
+            files={"audio": ("bomb.ogg", b"x" * 4096, "audio/ogg")},
+            headers=device_a,
+        )
+        assert resp.status_code == 413, (endpoint, resp.text)
+
+
+def test_oversized_multipart_aborted_before_buffering(tmp_path, monkeypatch):
+    """ASGI upload middleware rejects >4MB multipart uploads even without Content-Length."""
+    monkeypatch.setenv("AAJ_DB_PATH", str(tmp_path / "asgi.db"))
+    monkeypatch.setenv("AAJ_SEED_PATH", str(tmp_path / "no-seed.json"))
+
+    async def run_asgi_stream_check():
+        # Case 1: Declared Content-Length > limit -> rejected without reading body
+        cl_sent = []
+
+        async def fail_receive():
+            raise AssertionError("body must not be read when Content-Length exceeds cap")
+
+        async def cl_send(msg):
+            cl_sent.append(msg)
+
+        base_headers = [
+            (b"x-device-id", b"device-aaaa-1111"),
+            (b"content-type", b"multipart/form-data; boundary=xyz"),
+        ]
+        await app_mod.app({
+            "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+            "method": "POST", "path": "/api/entries/audio",
+            "raw_path": b"/api/entries/audio", "query_string": b"",
+            "headers": base_headers + [(b"content-length", str(10 * 1024 * 1024).encode())],
+        }, fail_receive, cl_send)
+        assert cl_sent[0]["status"] == 413
+
+        # Case 2: Streaming chunked body with NO Content-Length -> aborted before buffering 8MB
+        sent_messages = []
+        body_sent = 0
+        first_chunk = (
+            b'--xyz\r\nContent-Disposition: form-data; name="audio"; filename="big.webm"\r\n'
+            b"Content-Type: audio/webm\r\n\r\n" + b"a" * (512 * 1024)
+        )
+        chunk = b"a" * (512 * 1024)
+
+        async def receive():
+            nonlocal body_sent
+            part = first_chunk if body_sent == 0 else chunk
+            body_sent += len(part)
+            if body_sent > 8 * 1024 * 1024:
+                raise AssertionError("middleware kept reading past 8MB")
+            return {"type": "http.request", "body": part, "more_body": True}
+
+        async def send(msg):
+            sent_messages.append(msg)
+
+        await app_mod.app({
+            "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+            "method": "POST", "path": "/api/entries/audio",
+            "raw_path": b"/api/entries/audio", "query_string": b"",
+            "headers": base_headers,
+        }, receive, send)
+        assert sent_messages[0]["status"] == 413
+        assert body_sent <= app_mod.MAX_AUDIO_MULTIPART_BYTES + len(first_chunk)
+
+    asyncio.run(run_asgi_stream_check())
+
+
+def test_read_audio_upload_enforces_chunked_limit():
+    """_read_audio_upload aborts as soon as streamed UploadFile exceeds MAX_AUDIO_BYTES."""
+    class FakeUpload:
+        filename = "big.webm"
+
+        def __init__(self):
+            self.calls = 0
+
+        async def read(self, size=-1):
+            assert size > 0
+            self.calls += 1
+            if self.calls > 70:
+                raise AssertionError("read too many chunks")
+            return b"x" * 65536
+
+    with pytest.raises(app_mod.HTTPException) as exc:
+        asyncio.run(app_mod._read_audio_upload(FakeUpload(), limit=app_mod.MAX_AUDIO_BYTES))
+    assert exc.value.status_code == 413
+
+
+def test_ffmpeg_timeout_terminates_child_process(tmp_path, monkeypatch):
+    """Timed-out subprocess must be terminated/killed immediately so no orphan remains."""
+    pid_file = tmp_path / "child.pid"
+    sleeper = tmp_path / "hang.py"
+    sleeper.write_text(
+        "import os, pathlib, sys, time\n"
+        "pathlib.Path(sys.argv[1]).write_text(str(os.getpid()))\n"
+        "time.sleep(30)\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(shutil, "which", lambda _exe: sys.executable)
+
+    rc, _out, _err = asyncio.run(
+        sarvam_client._ffmpeg([str(sleeper), str(pid_file)], timeout=0.25)
+    )
+    assert rc == 1
+    pid = int(pid_file.read_text().strip())
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)
+
+
+def test_quota_atomic_across_multiple_processes(tmp_path):
+    """Multiple independent OS processes sharing SQLite cannot exceed GLOBAL_DAILY_CAP."""
+    db_file = tmp_path / "multi-worker.db"
+    ctx = multiprocessing.get_context("spawn")
+    workers = 4
+    barrier = ctx.Barrier(workers)
+    out_q = ctx.Queue()
+    procs = [
+        ctx.Process(target=_quota_worker, args=(str(db_file), barrier, i, out_q))
+        for i in range(workers)
+    ]
+    for p in procs:
+        p.start()
+    all_results = []
+    for _ in range(workers):
+        all_results.extend(out_q.get(timeout=15))
+    for p in procs:
+        p.join(timeout=15)
+        assert p.exitcode == 0
+
+    assert len(all_results) == 12
+    assert all(status == 200 for status, _ in all_results)
+    within_cap = sum(1 for _status, warned in all_results if not warned)
+    degraded = sum(1 for _status, warned in all_results if warned)
+    assert within_cap == 5
+    assert degraded == 7
+
+    conn = sqlite3.connect(db_file)
+    total = conn.execute(
+        "SELECT count FROM quota_counters WHERE bucket='live:__global__'"
+    ).fetchone()[0]
+    conn.close()
+    assert total == 5
+
+
+def test_frontend_integrity_and_js_behavior():
+    """Verify JS uuid(), deleteAll(), and syncLocalEntries() safeguards in source and runtime."""
+    app_js = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+    assert "Math.random" not in app_js
+    assert "getRandomValues" in app_js
+    assert "if (!state.backendDown) await api" not in app_js
+    assert "idbClear()" in app_js
+
+    js_bin = (
+        shutil.which("node")
+        or shutil.which("bun")
+        or (str(Path.home() / ".bun" / "bin" / "bun")
+            if (Path.home() / ".bun" / "bin" / "bun").exists() else None)
+    )
+    assert js_bin is not None, "Need node or bun installed to execute JS harness"
+    proc = subprocess.run(
+        [js_bin, str(ROOT / "tests" / "js_harness.mjs"), str(ROOT / "web" / "app.js")],
+        capture_output=True, text=True, timeout=15,
+    )
+    assert proc.returncode == 0, proc.stderr + "\n" + proc.stdout
+    assert "JS_HARNESS_OK" in proc.stdout

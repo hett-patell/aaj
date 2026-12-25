@@ -25,10 +25,8 @@ def client(tmp_path, monkeypatch):
     monkeypatch.delenv("PER_IP_DAILY_CAP", raising=False)
     monkeypatch.delenv("GLOBAL_DAILY_CAP", raising=False)
     monkeypatch.delenv("DAILY_DEMO_CAP", raising=False)
-    app_mod._counters.clear()
     with TestClient(app_mod.app) as test_client:
         yield test_client
-    app_mod._counters.clear()
 
 
 @pytest.fixture()

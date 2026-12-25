@@ -33,7 +33,7 @@ import re
 import shutil
 import tempfile
 from collections import Counter, OrderedDict
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 import httpx
@@ -58,6 +58,8 @@ BULBUL_V3_SPEAKERS = ("ratan", "priya", "ritu", "kavya", "ishita",
 VOICE_CHOICES = ("priya", "ishita", "ritu", "kavya", "ratan", "shubh")
 
 SEGMENT_SECONDS = 25  # REST limit is 30s; keep headroom
+MAX_AUDIO_SECONDS = 150  # hard cap above frontend 120s limit (timer jitter headroom)
+MAX_DECODED_WAV_BYTES = (MAX_AUDIO_SECONDS + 3) * 16000 * 2 + 4096
 TTS_CHUNK_CHARS = 900
 
 _STT_TIMEOUT = httpx.Timeout(30.0)
@@ -129,6 +131,7 @@ async def _ffmpeg(args: list[str], stdin: bytes | None = None,
     exe = shutil.which("ffmpeg")
     if not exe:
         return 127, b"", b"ffmpeg missing"
+    proc = None
     try:
         proc = await asyncio.create_subprocess_exec(
             exe, *args,
@@ -139,12 +142,28 @@ async def _ffmpeg(args: list[str], stdin: bytes | None = None,
     except Exception as exc:
         log.warning("ffmpeg failed: %s", type(exc).__name__)
         return 1, b"", b""
+    finally:
+        if proc is not None and proc.returncode is None:
+            with suppress(ProcessLookupError):
+                proc.terminate()
+            try:
+                await asyncio.wait_for(proc.wait(), timeout=1.0)
+            except BaseException:
+                with suppress(ProcessLookupError):
+                    proc.kill()
+                with suppress(BaseException):
+                    await proc.wait()
 
 
 async def _to_wav16k(audio_bytes: bytes, loudnorm: bool = True) -> bytes | None:
     """Normalise any browser recording (iOS mp4/AAC, webm/opus) to 16kHz
     mono WAV, optionally with loudness normalisation."""
-    args = ["-v", "error", "-i", "pipe:0", "-ac", "1", "-ar", "16000"]
+    args = [
+        "-v", "error", "-i", "pipe:0",
+        "-t", str(MAX_AUDIO_SECONDS + 2),
+        "-fs", str(MAX_DECODED_WAV_BYTES),
+        "-ac", "1", "-ar", "16000",
+    ]
     if loudnorm:
         args += ["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"]
     args += ["-f", "wav", "pipe:1"]
@@ -156,7 +175,9 @@ async def _to_wav16k(audio_bytes: bytes, loudnorm: bool = True) -> bytes | None:
 
 
 def wav_duration_seconds(wav: bytes) -> float:
-    """Duration of our own 16kHz mono 16-bit WAV from byte length."""
+    """Duration of our own 16kHz mono 16-bit WAV from PCM payload length."""
+    if len(wav) >= 44 and wav[:4] == b"RIFF":
+        return max(0.0, len(_wav_data(wav))) / (16000 * 2)
     return max(0.0, (len(wav) - 44)) / (16000 * 2)
 
 
@@ -305,17 +326,25 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
              filename, content_type, len(audio_bytes))
 
     keyterms = sanitize_keyterms(keyterms)
-    # Silence guard BEFORE loudnorm: loudnorm amplifies silence to full
-    # scale and STT then hallucinates (verified live: silence + keyterms
-    # transcribed as a person's name). Check raw RMS first off-loop.
+    # Decoded duration and silence guards run BEFORE loudnorm/segmentation/STT:
+    # loudnorm amplifies silence to full scale and STT hallucinates; compressed
+    # audio longer than MAX_AUDIO_SECONDS must be rejected before splitting.
     plain = await _to_wav16k(audio_bytes, loudnorm=False)
     if plain:
+        dur = wav_duration_seconds(plain)
+        if dur > MAX_AUDIO_SECONDS:
+            log.warning("stt audio too long duration=%.1fs", dur)
+            return {"transcript": "", "language": None, "segments": 0,
+                    "too_long": True}
         rms = await asyncio.to_thread(wav_rms_db, plain)
         if rms < -50:
             log.info("stt silence guard rms=%.1f", rms)
             return {"transcript": "", "language": None, "segments": 0,
                     "silence": True}
     wav = await _to_wav16k(audio_bytes) or plain
+    if wav and wav_duration_seconds(wav) > MAX_AUDIO_SECONDS:
+        return {"transcript": "", "language": None, "segments": 0,
+                "too_long": True}
     pieces: list[tuple[bytes, str, str]] = []
     if wav:
         if wav_duration_seconds(wav) > SEGMENT_SECONDS:
@@ -327,6 +356,9 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
         pieces = [(audio_bytes, filename or "entry.webm", content_type)]
 
     ladder = list(_STT_LADDER)
+
+    def _piece_is_silent(blob: bytes) -> bool:
+        return len(blob) >= 44 and blob[:4] == b"RIFF" and wav_rms_db(blob) < -50
 
     async def _transcribe_piece(blob: bytes, name: str, ctype: str,
                                 cur_ladder: list[tuple[str, str]]):
@@ -342,26 +374,47 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
         log.warning("stt segment failed bytes=%s", len(blob))
         return None, None
 
-    first_got, winner = await _transcribe_piece(*pieces[0], ladder)
+    speech_indices = [
+        i for i, (blob, _name, _ctype) in enumerate(pieces)
+        if len(pieces) == 1 or not _piece_is_silent(blob)
+    ]
+    if not speech_indices:
+        return {"transcript": "", "language": None, "segments": 0,
+                "silence": True}
+
+    results_by_idx: dict[int, tuple[str, str | None] | None] = {}
+    first_idx = speech_indices[0]
+    first_got, winner = await _transcribe_piece(*pieces[first_idx], ladder)
+    if not first_got:
+        log.warning("stt incomplete transcript: segment %s/%s failed",
+                    first_idx + 1, len(pieces))
+        return None
+    results_by_idx[first_idx] = first_got
     if winner:
         ladder = [winner] + [x for x in _STT_LADDER if x != winner]
 
-    results = [first_got]
-    if len(pieces) > 1:
+    if len(speech_indices) > 1:
         sem = asyncio.Semaphore(3)
 
-        async def _run_rest(piece):
+        async def _run_rest(idx: int):
             async with sem:
-                got, _ = await _transcribe_piece(*piece, ladder)
-                return got
+                got, _ = await _transcribe_piece(*pieces[idx], ladder)
+                return idx, got
 
-        rest = await asyncio.gather(*(_run_rest(p) for p in pieces[1:]))
-        results.extend(rest)
+        for idx, got in await asyncio.gather(*(_run_rest(i) for i in speech_indices[1:])):
+            results_by_idx[idx] = got
+
+    failed = [i + 1 for i in speech_indices if not results_by_idx.get(i)]
+    if failed:
+        log.warning("stt incomplete transcript: failed segments %s of %s",
+                    failed, len(pieces))
+        return None
 
     texts: list[str] = []
     lang_weights: Counter = Counter()
     lang_order: list[str] = []
-    for got in results:
+    for i in speech_indices:
+        got = results_by_idx.get(i)
         if not got:
             continue
         text, detected = got

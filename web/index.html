@@ -16,16 +16,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Noto+Serif+Gujarati:wght@500;600;700&family=Noto+Serif+Devanagari:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Shrikhand&family=Hind+Vadodara:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
-<script src="boot.js?v=20261225-v2"></script>
-<link rel="stylesheet" href="styles.css?v=20261225-v2">
+<script src="boot.js?v=20261225-v5"></script>
+<link rel="stylesheet" href="styles.css?v=20261225-v5">
 </head>
 <body>
 <a class="skip" href="#main" data-i18n="skip">Skip to your diary</a>
 
 <header class="topbar">
   <a class="brand" href="#/today" data-i18n-aria="brandAria" aria-label="Aaj home">
-    <span class="brand-mark" aria-hidden="true">આ</span>
-    <span class="brand-name" data-i18n="brandName">Aaj</span>
+    <span class="brand-pill"><img class="brand-logo" src="logo-nav.png?v=20261225-v5" alt="Aaj" width="98" height="48"></span>
   </a>
   <nav class="topnav" data-i18n-aria="navAria" aria-label="Main">
     <a href="#/today" data-route="today" data-i18n="navToday">Today</a>
@@ -35,7 +34,9 @@
   </nav>
   <div class="top-actions">
     <span id="sampleBadge" class="demo-badge" data-i18n="sampleBadge" hidden>Sample entries</span>
-    <button type="button" id="themeBtn" class="icon-btn theme-btn" data-i18n-aria="themeAuto" aria-label="Theme: auto">◐</button>
+    <button type="button" id="themeBtn" class="icon-btn theme-btn" data-i18n-aria="themeAuto" aria-label="Theme: auto">
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor" stroke="none"/></svg>
+    </button>
     <a href="#/settings" id="settingsNavBtn" class="icon-btn settings-nav-btn" data-route="settings" data-i18n-aria="settingsTitle" aria-label="Settings">
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="3.2"/>
@@ -57,9 +58,10 @@
 
   <!-- ============ TODAY ============ -->
   <section class="screen" id="screen-today" data-screen="today" aria-labelledby="todayTitle">
-    <div class="today-hero hero-card">
+    <div class="today-hero hero-card spotlight">
+      <div class="hero-ambient" aria-hidden="true"></div>
       <div class="hero-top">
-        <div>
+        <div class="hero-intro">
           <p class="kicker eyebrow hero-kicker" id="todayDate"></p>
           <h1 id="todayTitle" class="giant-title serif-title"></h1>
           <p class="lede hero-lede" data-i18n="heroLede">One minute, any language — just as you talk.</p>
@@ -78,7 +80,8 @@
       <div id="waveform" class="waveform" aria-hidden="true"></div>
 
       <div class="mic-row">
-        <span class="mic-halo">
+        <span class="mic-halo" id="micHalo">
+          <span class="mic-aura" aria-hidden="true"></span>
           <svg class="timer-ring" viewBox="0 0 120 120" aria-hidden="true">
             <circle class="ring-track" cx="60" cy="60" r="54"/>
             <circle class="ring-prog" id="timerRing" cx="60" cy="60" r="54"/>
@@ -198,7 +201,7 @@
       <h1 id="letterTitle" class="section-title serif-title" data-i18n="letterTitle">A letter from your week</h1>
     </div>
 
-    <div class="letter-card card" id="letterCard">
+    <div class="letter-card card spotlight" id="letterCard">
       <div class="letter-controls">
         <label class="field-label" for="letterLangSelect" data-i18n="letterLangLabel">Letter language</label>
         <select class="select" id="letterLangSelect">
@@ -217,7 +220,7 @@
       <div id="letterBody" hidden>
         <div class="letter-masthead">
           <p class="eyebrow" id="letterMeta"></p>
-          <span class="letter-seal" aria-hidden="true">આ</span>
+          <img class="letter-seal-img" src="logo.png?v=20261225-v5" alt="" width="44" height="44" aria-hidden="true">
         </div>
         <div class="letter-text" id="letterText"></div>
         <div class="letter-player" id="letterPlayer" hidden>
@@ -284,7 +287,7 @@
     </div>
 
     <div class="settings-stack" id="settingsDetails">
-      <div class="card export-card">
+      <div class="card export-card spotlight">
         <h2 class="subsection-title serif-title" data-i18n="exportTitle">Your diary, in your hands</h2>
         <p class="screen-sub" data-i18n="exportBody">Download every entry. No lock-in.</p>
         <div class="export-btns">
@@ -295,7 +298,7 @@
         <p class="inline-msg" id="exportMsg" role="status" aria-live="polite"></p>
       </div>
 
-      <div class="card voice-card">
+      <div class="card voice-card spotlight">
         <h2 class="subsection-title serif-title" data-i18n="voiceTitle">Letter voice</h2>
         <p class="screen-sub" data-i18n="voiceBody">Who reads your Sunday letter aloud?</p>
         <div class="voice-list" id="voiceList" role="radiogroup" data-i18n-aria="voiceTitle" aria-label="Letter voice"></div>
@@ -303,7 +306,7 @@
         <audio id="voicePreviewAudio" preload="none"></audio>
       </div>
 
-      <div class="card reminder-card">
+      <div class="card reminder-card spotlight">
         <h2 class="subsection-title serif-title" data-i18n="reminderTitle">Nightly reminder</h2>
         <p class="screen-sub" data-i18n="reminderBody">A gentle nudge to speak your day. Works while Aaj is open or installed.</p>
         <div class="typed-row">
@@ -315,7 +318,7 @@
         <p class="hint-text" id="installHint" data-i18n="installHint"></p>
       </div>
 
-      <div class="card recovery-card">
+      <div class="card recovery-card spotlight">
         <h2 class="subsection-title serif-title" data-i18n="recoveryTitle">Recovery code</h2>
         <p class="screen-sub" data-i18n="recoveryBody">Save this code somewhere safe. Paste it in Settings on a new browser to restore this diary. Anyone with the code can open the diary — treat it like a password.</p>
         <div class="typed-row">
@@ -359,14 +362,33 @@
 <!-- ============ FIRST-LAUNCH PRIVACY DISCLOSURE ============ -->
 <div class="modal-backdrop" id="privacyModal" hidden>
   <div class="modal card privacy-modal" role="dialog" aria-modal="true" aria-labelledby="privacyTitle">
-    <p class="eyebrow" data-i18n="privacyEyebrow">Before you start</p>
-    <h2 id="privacyTitle" class="section-title serif-title" data-i18n="privacyTitle">Where does your voice go?</h2>
-    <ol class="onboard-steps">
-      <li><span class="onboard-icon" aria-hidden="true">🎙️</span><div><strong data-i18n="onboard1Title">Speak any language</strong><p data-i18n="onboard1Body">One minute at night, just as you talk.</p></div></li>
-      <li><span class="onboard-icon" aria-hidden="true">💬</span><div><strong data-i18n="onboard2Title">Ask your life</strong><p data-i18n="onboard2Body">When did I last talk to Mummy? Answered from your entries.</p></div></li>
-      <li><span class="onboard-icon" aria-hidden="true">✉️</span><div><strong data-i18n="onboard3Title">Sunday letter</strong><p data-i18n="onboard3Body">Your week, written back and read aloud.</p></div></li>
-    </ol>
-    <div class="privacy-body" data-i18n-html="privacyBody"></div>
+    <div class="privacy-head">
+      <p class="eyebrow" data-i18n="privacyEyebrow">Before you start</p>
+      <h2 id="privacyTitle" class="section-title serif-title" data-i18n="privacyTitle">Where does your voice go?</h2>
+    </div>
+    <div class="privacy-scroll">
+      <ol class="onboard-steps">
+        <li>
+          <span class="onboard-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          </span>
+          <div><strong data-i18n="onboard1Title">Speak any language</strong><p data-i18n="onboard1Body">One minute at night, just as you talk.</p></div>
+        </li>
+        <li>
+          <span class="onboard-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z"/></svg>
+          </span>
+          <div><strong data-i18n="onboard2Title">Ask your life</strong><p data-i18n="onboard2Body">When did I last talk to Mummy? Answered from your entries.</p></div>
+        </li>
+        <li>
+          <span class="onboard-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+          </span>
+          <div><strong data-i18n="onboard3Title">Sunday letter</strong><p data-i18n="onboard3Body">Your week, written back and read aloud.</p></div>
+        </li>
+      </ol>
+      <div class="privacy-body" data-i18n-html="privacyBody"></div>
+    </div>
     <div class="privacy-actions">
       <button type="button" class="btn btn-primary btn-big btn-pill" id="privacyAcceptBtn" data-i18n="privacyAccept">Got it, let's start</button>
       <button type="button" class="chip-btn" id="privacyBrowseBtn" data-i18n="privacyBrowse">Look at samples first</button>
@@ -396,6 +418,6 @@
   </a>
 </nav>
 
-<script src="app.js?v=20261225-v2"></script>
+<script src="app.js?v=20261225-v5"></script>
 </body>
 </html>
