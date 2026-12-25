@@ -246,8 +246,8 @@ assert.equal(audioUploads, 0, "retryPendingAudio must not resurrect deleted reco
 // 4. syncLocalEntries(): preserves 422/4xx failed entries instead of deleting them, while newer entries sync
 state.backendDown = false;
 ctx.saveLocalEntries([
-  { id: "local-bad", client_id: "c-bad", date: "2026-12-25", transcript: "bad entry", sync_state: "queued", is_local: true },
-  { id: "local-ok", client_id: "c-ok", date: "2026-12-25", transcript: "good entry", sync_state: "queued", is_local: true },
+  { id: "local-bad", client_id: "c-bad", date: "2026-12-25", transcript: "bad entry", sync_state: "queued", delete_generation: 0, is_local: true },
+  { id: "local-ok", client_id: "c-ok", date: "2026-12-25", transcript: "good entry", sync_state: "queued", delete_generation: 0, is_local: true },
 ]);
 fetchHandler = async (path, opts) => {
   if (path === "/api/entries/text") {
@@ -365,7 +365,7 @@ assert.equal(audioUploadedAfterReload, 0);
 
 // 6. syncLocalEntries() receiving 409 conflict (deleted while in-flight) discards stale draft cleanly
 ctx.saveLocalEntries([
-  { id: "local-stale", client_id: "c-stale", date: "2026-12-25", transcript: "stale entry", sync_state: "queued", is_local: true },
+  { id: "local-stale", client_id: "c-stale", date: "2026-12-25", transcript: "stale entry", sync_state: "queued", delete_generation: 0, is_local: true },
 ]);
 fetchHandler = async (path) => {
   if (path === "/api/entries/text") {
