@@ -92,19 +92,9 @@ A diary is personal. Here's what happens to your data:
 
 Aaj keeps the stack deliberately small: a vanilla frontend, a FastAPI backend, and no frontend build step.
 
-```mermaid
-flowchart TD
-    A["Your voice"] --> B["Audio normalisation · ffmpeg"]
-    B --> C["Saaras · codemix transcription"]
-    C --> D["Original transcript"]
-    D --> E["Sarvam 105B · structured analysis"]
-    E --> F["Schema + exact-quote validation"]
-    F --> G["Your diary entry"]
-    G --> H["Calendar · Insights · Ask"]
-    G --> I["Weekly letter"]
-    I --> J["Bulbul · read aloud"]
-    G --> K["Mayura · optional translation"]
-```
+<p align="center">
+  <img src="docs/assets/aaj-architecture.svg" alt="Aaj architecture: voice capture, transcription, structured analysis, validation, and diary experiences" width="100%">
+</p>
 
 The browser talks to the backend through `/api/*` with an `X-Device-Id` header. Diary dates are computed server-side in `Asia/Kolkata`: an entry spoken before **04:00 IST** belongs to the previous diary day, because the day you're describing doesn't always end at midnight.
 
