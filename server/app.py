@@ -431,10 +431,15 @@ def _meta_set(conn, device_id: str, key: str, value: str) -> None:
 
 def _device_generation(conn, device: str) -> int:
     raw = _meta_get(conn, device, "delete_gen")
-    try:
-        return max(0, int(raw)) if raw is not None else 0
-    except ValueError:
+    if raw is None:
         return 0
+    try:
+        generation = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise sqlite3.DatabaseError("Invalid delete generation metadata") from exc
+    if generation < 0:
+        raise sqlite3.DatabaseError("Invalid delete generation metadata")
+    return generation
 
 
 # ---------------------------------------------------------------------------
@@ -659,8 +664,9 @@ def find_by_client_id(conn, device: str, client_id: str | None) -> dict | None:
 
 def invalidate_letter_cache(conn, device: str) -> None:
     """Edited/deleted/merged entries must not leave stale letters."""
-    conn.execute("DELETE FROM letter_cache WHERE cache_key LIKE ?",
-                 (f"{device}:%",))
+    prefix = device + ":"
+    conn.execute("DELETE FROM letter_cache WHERE substr(cache_key, 1, ?) = ?",
+                 (len(prefix), prefix))
 
 
 def people_keyterms(conn, device: str) -> list[str]:
