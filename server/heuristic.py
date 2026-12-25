@@ -127,6 +127,20 @@ def _sentence_with(text: str, needle: str) -> str:
 # ---------------------------------------------------------------------------
 # Heuristic analysis
 # ---------------------------------------------------------------------------
+def _find_term(word: str, text: str, exact_ascii: bool = True) -> re.Match | None:
+    """Match a keyword/person term without matching inside unrelated words
+    (e.g. 'mom' inside 'moment', 'bus' inside 'busy', 'બા' inside 'બાળપણ')."""
+    if word.isascii():
+        pat = rf"\b{re.escape(word)}\b" if exact_ascii else rf"\b{re.escape(word)}"
+        return re.search(pat, text, flags=re.IGNORECASE)
+    if len(word) <= 2:
+        return re.search(
+            rf"(?<!\w){re.escape(word)}(?=(?:\s|$|[.,!?।\n\"'”’)]|(?:ને|એ|ની|નું|નો|ના|થી|માં)(?:\s|$|[.,!?।\n])))",
+            text,
+        )
+    return re.search(rf"(?<!\w){re.escape(word)}", text)
+
+
 _MOOD_WORDS = {
     "happy": ["happy", "great", "wonderful", "excited", "grateful", "proud",
               "ખુશ", "મજા", "સરસ", "ખુશી", "khush", "maja", "saras",
@@ -140,27 +154,27 @@ _MOOD_WORDS = {
 }
 
 _THEME_KEYWORDS = {
-    "work": ["work", "office", "meeting", "deadline", "job", "કામ", "ઓફિસ",
-             "kaam", "काम", "ऑफिस"],
+    "work": ["work", "working", "worked", "office", "meeting", "deadline", "job",
+             "કામ", "ઓફિસ", "kaam", "काम", "ऑफिस"],
     "family": ["family", "mom", "mother", "dad", "father", "home", "ઘર",
                "મમ્મી", "પપ્પા", "ghar", "घर", "मम्मी", "पापा"],
     "friends": ["friend", "friends", "મિત્ર", "dost", "दोस्त", "yaar"],
-    "health": ["health", "gym", "run", "walk", "yoga", "doctor", "કસરત",
-               "सेहत", "व्यायाम"],
+    "health": ["health", "gym", "run", "running", "walk", "walking", "walked",
+               "yoga", "doctor", "કસરત", "सेहत", "व्यायाम"],
     "food": ["food", "lunch", "dinner", "breakfast", "chai", "coffee",
              "જમવાનું", "ચા", "khana", "खाना", "चाय"],
-    "money": ["money", "salary", "bill", "budget", "પૈસા", "paisa", "पैसा"],
-    "study": ["study", "exam", "learn", "course", "book", "ભણ", "पढ़ाई",
-              "padhai"],
+    "money": ["money", "salary", "bill", "bills", "budget", "પૈસા", "paisa", "पैसा"],
+    "study": ["study", "studying", "studied", "exam", "exams", "learn", "course",
+              "book", "books", "ભણ", "पढ़ाई", "padhai"],
     "travel": ["travel", "trip", "train", "bus", "flight", "મુસાફરી",
                "सफ़र", "safar"],
-    "sleep": ["sleep", "slept", "ઊંઘ", "neend", "नींद"],
+    "sleep": ["sleep", "slept", "sleeping", "ઊંઘ", "neend", "नींद"],
 }
 
 _PEOPLE_WORDS = [
-    "mom", "mother", "dad", "father", "sister", "brother", "friend",
-    "મમ્મી", "પપ્પા", "બા", "ભાઈ", "બહેન", "મિત્ર", "દાદા", "દાદી",
-    "मम्मी", "पापा", "भाई", "बहन", "दोस्त", "mummy", "papa", "baa", "bhai",
+    "mom", "mother", "dad", "father", "sister", "brother",
+    "મમ્મી", "પપ્પા", "બા", "ભાઈ", "બહેન", "દાદા", "દાદી",
+    "मम्मी", "पापा", "भाई", "बहन", "mummy", "papa", "baa", "bhai",
 ]
 
 _WIN_WORDS = ["finished", "completed", "achieved", "won", "proud", "done",
@@ -168,8 +182,19 @@ _WIN_WORDS = ["finished", "completed", "achieved", "won", "proud", "done",
 _INTENTION_WORDS = ["tomorrow", "કાલે", "kaale", "kale", "कल", "plan to",
                     "will try", "intend", "goal"]
 
-_STOP_CAPS = {"I", "The", "A", "An", "Today", "Tomorrow", "Yesterday", "It",
-              "My", "We", "He", "She", "They", "But", "And", "So", "This"}
+_STOP_CAPS = {
+    "I", "The", "A", "An", "Today", "Tomorrow", "Yesterday", "It",
+    "My", "We", "He", "She", "They", "But", "And", "So", "This",
+    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
+    "Sunday", "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+    "Morning", "Afternoon", "Evening", "Night", "Weekend", "Office",
+    "Home", "Work", "Gym", "Dinner", "Lunch", "Breakfast", "Chai",
+    "Coffee", "Aaj", "Sarvam", "English", "Hindi", "Gujarati", "Hinglish",
+    "Mumbai", "Delhi", "Ahmedabad", "Surat", "Vadodara", "Rajkot",
+    "Pune", "Bengaluru", "Bangalore", "Hyderabad", "Chennai", "Kolkata",
+    "Jaipur", "India", "Paris", "London",
+}
 
 
 def heuristic_analysis(transcript: str) -> dict:
@@ -180,7 +205,7 @@ def heuristic_analysis(transcript: str) -> dict:
     scores = {label: 0 for label in MOOD_SCORES if label != "mixed"}
     for label, words in _MOOD_WORDS.items():
         for w in words:
-            if w.lower() in lower:
+            if _find_term(w, text, exact_ascii=False):
                 scores[label] += 1
     best = max(scores, key=lambda k: scores[k])
     mood_label = best if scores[best] > 0 else "mixed"
@@ -194,17 +219,17 @@ def heuristic_analysis(transcript: str) -> dict:
         name = match.group(0)
         # Capitalised sentence-starters ("Chai with Baa...") are not people;
         # kinship words are still caught by _PEOPLE_WORDS below.
-        before = text[:match.start()].rstrip()
+        before = text[:match.start()].rstrip(" \t\r\n\"'”’)")
         if not before or before[-1] in ".!?।\n":
             continue
-        if name.split()[0] in _STOP_CAPS or name.casefold() in seen_people:
+        parts = name.split()
+        if any(part in _STOP_CAPS for part in parts) or name.casefold() in seen_people:
             continue
         seen_people.add(name.casefold())
         people.append({"name": name, "quote": _sentence_with(text, name)})
     for word in _PEOPLE_WORDS:
-        if word.lower() in lower and word.casefold() not in seen_people:
-            # Quote must be exact substring: find the original casing.
-            m = re.search(re.escape(word), text, flags=re.IGNORECASE)
+        if word.casefold() not in seen_people:
+            m = _find_term(word, text, exact_ascii=True)
             if m:
                 seen_people.add(word.casefold())
                 people.append({"name": m.group(0),
@@ -213,7 +238,7 @@ def heuristic_analysis(transcript: str) -> dict:
     themes: list[dict] = []
     for theme, words in _THEME_KEYWORDS.items():
         for w in words:
-            m = re.search(re.escape(w), text, flags=re.IGNORECASE)
+            m = _find_term(w, text, exact_ascii=True)
             if m:
                 themes.append({"name": theme,
                                "quote": _sentence_with(text, m.group(0))})

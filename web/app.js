@@ -1,8 +1,7 @@
 "use strict";
 /* ==========================================================================
    Aaj — speak your day, in your language.
-   Vanilla frontend. API contract: ../SPEC.md
-   Auth: X-Device-Id (uuid in localStorage) on every /api call.
+   Vanilla frontend. Auth: X-Device-Id (uuid in localStorage) on every /api call.
    ========================================================================== */
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
@@ -19,7 +18,7 @@ function saveJSON(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
 }
 function uuid() {
-  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
   return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
     const r = (Math.random() * 16) | 0;
     return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
@@ -30,17 +29,37 @@ let deviceId = loadJSON("aaj_device_id", null) || loadJSON("bol_device_id", null
 if (!deviceId) deviceId = uuid();
 saveJSON("aaj_device_id", deviceId); saveJSON("bol_device_id", deviceId);
 
-/* Diary date: Asia/Kolkata, and before 04:00 IST counts as the previous
-   day (server computes the same; we send it as tz_date). */
+/* Diary date: Asia/Kolkata via Intl.DateTimeFormat parts (timezone-independent),
+   and before 04:00 IST counts as the previous day. */
+const _istFmt = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Kolkata",
+  year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
+});
+function istParts() {
+  const map = {};
+  _istFmt.formatToParts(new Date()).forEach((p) => { map[p.type] = p.value; });
+  return {
+    year: Number(map.year),
+    month: Number(map.month),
+    day: Number(map.day),
+    hour: Number(map.hour) % 24,
+    minute: Number(map.minute),
+    second: Number(map.second),
+  };
+}
 function istNow() {
-  return new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+  const p = istParts();
+  return new Date(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
 }
 function diaryDate(offsetDays) {
-  const d = istNow();
-  if (d.getHours() < 4) d.setDate(d.getDate() - 1);
-  if (offsetDays) d.setDate(d.getDate() + offsetDays);
-  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") +
-    "-" + String(d.getDate()).padStart(2, "0");
+  const p = istParts();
+  const utc = Date.UTC(p.year, p.month - 1, p.day);
+  const shift = (p.hour < 4 ? -1 : 0) + (offsetDays || 0);
+  const d = new Date(utc + shift * 864e5);
+  return d.getUTCFullYear() + "-" +
+    String(d.getUTCMonth() + 1).padStart(2, "0") + "-" +
+    String(d.getUTCDate()).padStart(2, "0");
 }
 function fmtDate(iso, opts) {
   if (!iso) return "";
@@ -50,7 +69,11 @@ function fmtDate(iso, opts) {
     opts || { weekday: "short", day: "numeric", month: "short" });
 }
 function daysAgo(iso) {
-  const a = new Date(diaryDate() + "T12:00:00"), b = new Date(iso + "T12:00:00");
+  const mA = /^(\d{4})-(\d{2})-(\d{2})$/.exec(diaryDate());
+  const mB = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+  if (!mA || !mB) return 0;
+  const a = Date.UTC(+mA[1], +mA[2] - 1, +mA[3]);
+  const b = Date.UTC(+mB[1], +mB[2] - 1, +mB[3]);
   return Math.round((a - b) / 864e5);
 }
 
@@ -62,48 +85,48 @@ const I18N = {
     docTitle: "આજ — Aaj · તમારો દિવસ બોલો, તમારી ભાષામાં",
     docDesc: "આજ — તમારો દિવસ બોલો, તમારી ભાષામાં. ગુજરાતી, હિન્દી, English કે Hinglishમાં અવાજથી ડાયરી.",
     skip: "ડાયરી પર જાઓ", brandAria: "આજ — મુખ્ય પાનું",
-    brandName: "આજ", brandSub: "AAJ · SPEAK YOUR DAY",
+    brandName: "આજ",
     navAria: "મુખ્ય", navToday: "આજ", navCalendar: "કૅલેન્ડર",
     navInsights: "ઝલક", navLetter: "પત્ર",
     sampleBadge: "નમૂના નોંધો", langAria: "ભાષા પસંદ કરો",
     heroLede: "તમારો દિવસ બોલો, તમારી ભાષામાં. ગુજરાતી, હિન્દી, English કે Hinglish — જેમ બોલો છો એમ જ.",
     greetMorning: "સુપ્રભાત", greetAfternoon: "નમસ્તે", greetEvening: "શુભ સાંજ",
     greetNight: "મોડી રાત થઈ", greetSub: "આજનો દિવસ કેવો રહ્યો?",
-    streakLabel: "દિવસની સળંગતા", streakOne: "દિવસની સળંગતા",
+    streakLabel: "દિવસની સળંગતા",
     promptLabel: "આજનો સવાલ", promptNext: "બીજો સવાલ",
     micAria: "બોલવા માટે દબાવો", micTap: "બોલવા દબાવો",
     micStop: "અટકાવવા દબાવો", micProcessing: "સાંભળીને લખીએ છીએ…",
     micConsent: "માઇક દબાવો, દિવસની વાત બોલો (બે મિનિટ સુધી), ફરી દબાવીને અટકાવો. અવાજ લખાણ માટે સર્વર પર જાય છે અને સચવાતો નથી.",
-    typedToggle: "લખવું છે?", settingsTitle: "સેટિંગ્સ", privacyLink: "ગોપનીયતા", samplePreview: "નમૂના નોંધોની ઝલક — તમારા આંકડા પહેલી નોંધથી શરૂ થશે.", sampleChip: "{n} નમૂના નોંધો", totalChipOne: "કુલ 1 નોંધ", calSearchTitleOne: "\u201c{q}\u201d માટે 1 નોંધ", mergeChoose: "નામ પસંદ કરો", mergeConfirm: "{from} ને {to} માં ભેળવવું? ફરી દબાવો", clearSampleArm: "ખરેખર નમૂના કાઢવા? ફરી દબાવો", moodLegend: "દરેક ટપકું એક દિવસ — ઊંચું એટલે સારો મૂડ.", letterSampleNote: "નમૂનાથી પત્રની ઝલક મળશે; તમારો પત્ર તમારી નોંધોમાંથી બનશે.",
+    typedToggle: "લખવું છે?", settingsTitle: "સેટિંગ્સ", privacyLink: "ગોપનીયતા",
+    samplePreview: "નમૂના નોંધોની ઝલક — તમારા આંકડા પહેલી નોંધથી શરૂ થશે.",
+    sampleChip: "{n} નમૂના નોંધો", totalChipOne: "કુલ 1 નોંધ",
+    calSearchTitleOne: "“{q}” માટે 1 નોંધ", mergeChoose: "નામ પસંદ કરો",
+    mergeConfirm: "{from} ને {to} માં ભેળવવું? ફરી દબાવો",
+    clearSampleArm: "ખરેખર નમૂના કાઢવા? ફરી દબાવો",
+    moodLegend: "દરેક ટપકું એક દિવસ — ઊંચું એટલે સારો મૂડ.",
     typedLabel: "અથવા અહીં લખો:",
     typedPlaceholder: "આજે શું થયું? જેમ બોલો છો એમ લખો…",
-    typedHint: "કોઈપણ ભાષા ચાલશે — ગુજરાતી, हिन्दी, English, Hinglish.",
     saveEntry: "સાચવો", saving: "સાચવીએ છીએ…",
     entrySaved: "નોંધ સચવાઈ ગઈ. સરસ!",
-    entrySavedLocal: "સર્વર મળતું નથી, એટલે નોંધ આ ડિવાઇસ પર સચવાઈ છે.",
     typedEmpty: "પહેલાં કંઈક લખો, પછી સાચવો.",
     sampleBarTitle: "આ નમૂના નોંધો છે",
-    sampleBarBody: "એપ કેવી દેખાશે એ બતાવવા માટે. તમારી પહેલી નોંધ પછી પણ રહેશે, જ્યાં સુધી તમે કાઢો નહીં.",
     clearSample: "નમૂના કાઢો", sampleCleared: "નમૂના નોંધો કાઢી નાખી. હવે આ ફક્ત તમારી ડાયરી છે.",
-    todayEntriesEyebrow: "આજની નોંધો", todayEntriesTitle: "આજે શું બોલ્યા?",
+    todayEntriesTitle: "આજે શું બોલ્યા?",
     todayEmpty: "હજી આજે કંઈ નથી. ઉપર માઇક દબાવો અને બોલવાનું શરૂ કરો.",
     totalChip: "કુલ {n} નોંધો",
-    resurfaceEyebrow: "યાદ આવે છે?", resurfaceTitle: "એક જૂની નોંધ",
     resurfaceWhen: "{n} દિવસ પહેલાં · {date}", resurfaceYesterday: "ગઈકાલે · {date}",
     sampleTag: "નમૂનો", localTag: "આ ડિવાઇસ પર",
-    calendarEyebrow: "કૅલેન્ડર", calendarTitle: "દિવસે દિવસે",
-    calendarSub: "રંગીન ટપકું એટલે એ દિવસે નોંધ છે. દિવસ દબાવો, નોંધો જુઓ. અથવા શોધો.",
+    calendarTitle: "દિવસે દિવસે",
     searchLabel: "નોંધો શોધો", searchPlaceholder: "શોધો — વ્યક્તિ, જગ્યા, વાત…",
     searchBtn: "શોધો", searchClear: "સાફ કરો",
-    calPrev: "પાછલો મહિનો", calNext: "આગલો મહિનો",
+    calPrev: "પાછલો મહિનો", calNext: "આગલો મહિનો", calToday: "આજ",
     calAllTitle: "બધી નોંધો", calShowAll: "બધી નોંધો",
     calDayTitle: "{date}ની નોંધો", calSearchTitle: "“{q}” માટે {n} નોંધો",
     calEmptyDay: "આ દિવસે કોઈ નોંધ નથી.",
     calEmptySearch: "“{q}” માટે કંઈ મળ્યું નહીં. બીજો શબ્દ અજમાવો.",
     calEmptyAll: "હજી કોઈ નોંધ નથી. આજના પાના પર બોલીને શરૂ કરો.",
     legendPos: "સારો મૂડ", legendMid: "મિશ્ર", legendNeg: "ભારે દિવસ", legendSample: "નમૂનો",
-    insightsEyebrow: "ઝલક", insightsTitle: "તમારા દિવસોની ઝલક",
-    insightsSub: "મૂડ, લોકો અને વિષયો — તમારી નોંધોમાંથી જ.",
+    insightsTitle: "તમારા દિવસોની ઝલક",
     statStreak: "દિવસની સળંગતા", statTotal: "કુલ નોંધો", statDays: "બોલેલા દિવસો",
     moodTitle: "મૂડનો ગ્રાફ", moodEmpty: "થોડી નોંધો પછી અહીં મૂડનો ગ્રાફ દેખાશે.",
     moodUp: "સારું", moodDown: "ભારે",
@@ -124,18 +147,17 @@ const I18N = {
     dangerBody: "તમારી બધી નોંધો કાયમ માટે જશે. નમૂના નોંધોને અસર નહીં થાય.",
     deleteAll: "મારી બધી નોંધો ભૂંસો", deleteAllArm: "ખરેખર? ફરી દબાવો એટલે ભૂંસાશે",
     deleteAllDone: "તમારી બધી નોંધો ભૂંસાઈ ગઈ.",
-    letterEyebrow: "અઠવાડિયાનો પત્ર", letterTitle: "તમારા અઠવાડિયા તરફથી પત્ર",
-    letterSub: "આ અઠવાડિયાની નોંધો વાંચીને ડાયરી તમને પત્ર લખે છે — વાંચો, અથવા સાંભળો.",
+    letterTitle: "તમારા અઠવાડિયા તરફથી પત્ર",
     letterEmpty: "હજી પત્ર બન્યો નથી. આ અઠવાડિયે થોડી નોંધો પછી સૌથી સરસ લાગશે — પણ અત્યારે પણ ચાલશે.",
     letterGen: "પત્ર લખો", letterWriting: "પત્ર લખીએ છીએ…",
     letterPlay: "▶ સાંભળો", letterPause: "⏸ અટકાવો", letterRegen: "ફરી લખો",
+    letterSeekAria: "અવાજનો સમય",
     letterMeta: "{n} નોંધો પરથી · આ અઠવાડિયું",
     letterNotEnough: "આ અઠવાડિયે હજી પૂરતી નોંધો નથી (ઓછામાં ઓછી ૨ જોઈએ). એક-બે દિવસ બોલો, પછી પત્ર વધુ તમારો લાગશે.",
     letterMakeNow: "તો પણ અત્યારે પત્ર બનાવો",
     letterNoAudio: "આ વખતે અવાજ બન્યો નહીં — પત્ર વાંચી શકો છો.",
     letterLocal: "સર્વર મળતું નથી, એટલે આ પત્ર તમારી નોંધોમાંથી અહીં જ બનાવ્યો છે.",
-    askEyebrow: "ડાયરીને પૂછો", askTitle: "“મેં ક્યારે કહ્યું હતું…?”",
-    askSub: "તમારી નોંધોમાંથી જ જવાબ મળશે, સાથે કઈ નોંધમાંથી એ પણ.",
+    askTitle: "“મેં ક્યારે કહ્યું હતું…?”",
     askLabel: "તમારો સવાલ",
     askPlaceholder: "દા.ત. આ અઠવાડિયે સૌથી સારી વાત કઈ હતી?",
     askBtn: "પૂછો", askThinking: "નોંધો ફંફોસીએ છીએ…",
@@ -150,7 +172,7 @@ const I18N = {
     detailPeople: "લોકો", detailThemes: "વિષયો",
     detailWin: "આજની જીત", detailIntention: "કાલનો ઇરાદો",
     detailSampleNote: "આ નમૂના નોંધ છે — બદલી કે ભૂંસી શકાતી નથી. ઉપરથી નમૂના કાઢી શકો છો.",
-    detailLocalNote: "આ નોંધ ફક્ત આ ડિવાઇસ પર છે (સર્વર મળ્યું નહોતું).",
+    detailLocalNote: "આ નોંધ ફક્ત આ ડિવાઇસ પર છે (મોકલવાની બાકી છે).",
     translateToEn: "Englishમાં વાંચો", translateToGu: "ગુજરાતીમાં વાંચો",
     translating: "અનુવાદ કરીએ છીએ…", showOriginal: "મૂળ બતાવો",
     translationLabel: "અનુવાદ",
@@ -162,7 +184,6 @@ const I18N = {
     mood_happy: "ખુશ", mood_calm: "શાંત", mood_tired: "થાકેલા",
     mood_stressed: "તણાવમાં", mood_sad: "ઉદાસ", mood_mixed: "મિશ્ર",
     footerLine: "આજ · Saaras સાંભળે · sarvam-105b સમજે · Bulbul પત્ર વાંચે · Mayura અનુવાદ કરે",
-    footerSub: "Sarvam year-end hackathon માટે બનાવ્યું · તમારી નોંધો આ ડિવાઇસ સાથે જોડાયેલી છે",
     backendDown: "સર્વર મળતું નથી. નમૂના નોંધો અને આ ડિવાઇસની નોંધો બતાવીએ છીએ — લખેલી નોંધ અહીં સચવાશે.",
     noKey: "લાઇવ અવાજ હજી ચાલુ નથી. નમૂના નોંધો જુઓ, અથવા લખીને નોંધ કરો.",
     retry: "ફરી અજમાવો",
@@ -175,9 +196,8 @@ const I18N = {
     diagPermission: "માઇક પરવાનગી", diagMime: "રેકોર્ડિંગ ફોર્મેટ",
     diagBlob: "છેલ્લું રેકોર્ડિંગ", diagStatus: "છેલ્લો જવાબ",
     diagError: "છેલ્લી ભૂલ", diagNone: "કોઈ નહીં", diagNotYet: "હજી નહીં",
-    diagDevice: "ડિવાઇસ",
     privacyEyebrow: "શરૂ કરતાં પહેલાં", privacyTitle: "તમારો અવાજ ક્યાં જાય છે?",
-    privacyBody: "<p>તમે બોલો કે લખો એ <strong>Sarvam</strong> પાસે જાય છે — અવાજ લખાણ માટે (Saaras), સમજવા માટે (sarvam-105b), પત્ર વાંચવા માટે (Bulbul) અને અનુવાદ માટે (Mayura).</p><p>અવાજ સર્વર પર સચવાતો નથી. મોકલવામાં તકલીફ થાય તો રેકોર્ડિંગ આ બ્રાઉઝરમાં (IndexedDB) લખાણ બને ત્યાં સુધી રહે છે, પછી ભૂંસાઈ જાય છે. નોંધનું લખાણ આ ડિવાઇસ સાથે જોડાયેલું રહે છે — કોઈ એકાઉન્ટ નથી, નામ નથી.</p><p>નમૂના નોંધો અલગથી ચિહ્નિત છે; એ તમારી નથી.</p>",
+    privacyBody: "<p>તમે બોલો કે લખો એ <strong>Sarvam</strong> પાસે જાય છે — અવાજ લખાણ માટે (Saaras), સમજવા માટે (sarvam-105b), પત્ર વાંચવા માટે (Bulbul) અને અનુવાદ માટે (Mayura).</p><p>અવાજ સર્વર પર સચવાતો નથી. મોકલવામાં તકલીફ થાય તો રેકોર્ડિંગ આ બ્રાઉઝરમાં (IndexedDB) લખાણ બને ત્યાં સુધી રહે છે, પછી ભૂંસાઈ જાય છે. નોંધનું લખાણ આ ડિવાઇસ સાથે જોડાયેલું રહે છે — કોઈ એકાઉન્ટ નથી, નામ નથી. Settingsમાં ગમે ત્યારે એક્સપોર્ટ કે ભૂંસી શકો.</p><p>નમૂના નોંધો અલગથી ચિહ્નિત છે; એ તમારી નથી.</p>",
     privacyAccept: "સમજાયું, શરૂ કરીએ", privacyBrowse: "પહેલાં નમૂના જુઓ",
     recoveryTitle: "રિકવરી કોડ", recoveryBody: "આ કોડ સાચવી રાખો. નવા બ્રાઉઝરમાં Settingsમાં નાખશો તો આ ડાયરી પાછી મળશે. કોડ જેની પાસે હોય એ ડાયરી ખોલી શકે — પાસવર્ડ જેવો સાચવો.",
     recoveryCopy: "કોપી કરો", recoveryImportPh: "રિકવરી કોડ નાખો", recoveryRestore: "પાછું લાવો",
@@ -188,7 +208,7 @@ const I18N = {
     rateLimited: "આજની લાઇવ મર્યાદા પૂરી થઈ. લખેલી નોંધો ચાલશે; અવાજ કાલે ફરી.",
     askRetry: "ફરી પૂછો", letterRetry: "ફરી અજમાવો",
     noEntriesYet: "હજી તમારી નોંધો નથી. આજે રાત્રે એક મિનિટ બોલો, પછી પૂછો.",
-    toastClose: "બંધ કરો", loading: "લોડ થાય છે…",
+    toastClose: "બંધ કરો",
     themeAuto: "થીમ: ઓટો", themeLight: "થીમ: લાઇટ", themeDark: "થીમ: ડાર્ક",
     stepListening: "સાંભળીએ છીએ", stepUnderstanding: "સમજીએ છીએ", stepSaved: "સચવાયું",
     emptyMicAction: "એક મિનિટ બોલો",
@@ -208,6 +228,7 @@ const I18N = {
     shareBtn: "કાર્ડ શેર કરો", shareTitle: "પત્રનું કાર્ડ બનાવો",
     sharePickLine: "કઈ લીટી શેર કરવી છે?", shareHideNames: "નામ છુપાવો",
     sharePreviewNote: "બરાબર આ જ કાર્ડ શેર થશે — બીજું કંઈ નહીં. કંઈ આપમેળે પોસ્ટ થતું નથી.",
+    shareCanvasAria: "પત્ર કાર્ડનું પૂર્વાવલોકન",
     shareDownload: "PNG ડાઉનલોડ કરો", shareShare: "શેર કરો…",
     shareCardKicker: "આજ · અઠવાડિયાનો પત્ર", shareCardFooter: "તમારો દિવસ બોલો, તમારી ભાષામાં",
     shareDone: "કાર્ડ તૈયાર છે.", shareFailed: "કાર્ડ બન્યું નહીં. ફરી અજમાવો.",
@@ -219,6 +240,7 @@ const I18N = {
     voiceTitle: "પત્રનો અવાજ", voiceBody: "રવિવારનો પત્ર કોણ વાંચે?",
     voicePreview: "સાંભળો", voiceChosen: "આ અવાજ પસંદ થયો.", voiceFailed: "અવાજ સંભળાયો નહીં. ફરી અજમાવો.",
     reminderTitle: "રાતનો રિમાઇન્ડર", reminderBody: "દિવસ બોલવા માટે હળવો ઇશારો. Aaj ખુલ્લું હોય ત્યારે કામ કરે છે.",
+    reminderTimeAria: "રિમાઇન્ડર સમય",
     reminderEnable: "ચાલુ કરો", reminderDisable: "બંધ કરો",
     reminderOn: "{time} વાગ્યે રિમાઇન્ડર ચાલુ છે.", reminderOff: "રિમાઇન્ડર બંધ છે.",
     reminderDenied: "નોટિફિકેશનની પરવાનગી મળી નહીં.", reminderUnsupported: "આ બ્રાઉઝરમાં નોટિફિકેશન નથી.",
@@ -230,48 +252,48 @@ const I18N = {
     docTitle: "Aaj — speak your day, in your language",
     docDesc: "Aaj — speak your day, in your language. A voice diary in any Indian language.",
     skip: "Skip to your diary", brandAria: "Aaj home",
-    brandName: "Aaj", brandSub: "AAJ · SPEAK YOUR DAY",
+    brandName: "Aaj",
     navAria: "Main", navToday: "Today", navCalendar: "Calendar",
     navInsights: "Insights", navLetter: "Letter",
     sampleBadge: "Sample entries", langAria: "Choose language",
     heroLede: "One minute, any language — just as you talk.",
     greetMorning: "Good morning", greetAfternoon: "Namaste", greetEvening: "Good evening",
     greetNight: "Up late", greetSub: "How was today?",
-    streakLabel: "day streak", streakOne: "day streak",
+    streakLabel: "day streak",
     promptLabel: "Today's prompt", promptNext: "Another prompt",
     micAria: "Tap to talk", micTap: "Tap and talk",
     micStop: "Tap to stop", micProcessing: "Listening back, writing it down…",
     micConsent: "Your voice is transcribed, never stored.",
-    typedToggle: "Prefer typing?", settingsTitle: "Settings", privacyLink: "Privacy", samplePreview: "Preview from sample entries — your own stats start with your first entry.", sampleChip: "{n} sample entries", totalChipOne: "1 entry in all", calSearchTitleOne: "1 entry for \u201c{q}\u201d", mergeChoose: "Choose a name", mergeConfirm: "Merge {from} into {to}? Tap again", clearSampleArm: "Really clear samples? Tap again", moodLegend: "Each dot is a day — higher is a better mood.", letterSampleNote: "Sample entries can preview your letter; your own letter uses your entries.",
+    typedToggle: "Prefer typing?", settingsTitle: "Settings", privacyLink: "Privacy",
+    samplePreview: "Preview from sample entries — your own stats start with your first entry.",
+    sampleChip: "{n} sample entries", totalChipOne: "1 entry in all",
+    calSearchTitleOne: "1 entry for “{q}”", mergeChoose: "Choose a name",
+    mergeConfirm: "Merge {from} into {to}? Tap again",
+    clearSampleArm: "Really clear samples? Tap again",
+    moodLegend: "Each dot is a day — higher is a better mood (tap a dot to open).",
     typedLabel: "Or type it here:",
     typedPlaceholder: "What happened today? Write it like you'd say it…",
-    typedHint: "Any language works — Gujarati, हिन्दी, English, Hinglish.",
     saveEntry: "Save", saving: "Saving…",
     entrySaved: "Saved. Nicely done.",
-    entrySavedLocal: "Server unreachable, so this entry is saved on this device.",
     typedEmpty: "Write something first, then save.",
     sampleBarTitle: "These are sample entries",
-    sampleBarBody: "",
     clearSample: "Clear samples", sampleCleared: "Samples cleared. This diary is only yours now.",
-    todayEntriesEyebrow: "Today's entries", todayEntriesTitle: "What you said today",
+    todayEntriesTitle: "What you said today",
     todayEmpty: "Nothing today yet. Tap the mic above and start talking.",
     totalChip: "{n} entries in all",
-    resurfaceEyebrow: "Remember this?", resurfaceTitle: "An entry from before",
     resurfaceWhen: "{n} days ago · {date}", resurfaceYesterday: "Yesterday · {date}",
     sampleTag: "Sample", localTag: "On this device",
-    calendarEyebrow: "Calendar", calendarTitle: "Day by day",
-    calendarSub: "A coloured dot means an entry that day. Tap a day to see it, or search.",
+    calendarTitle: "Day by day",
     searchLabel: "Search entries", searchPlaceholder: "Search — a person, a place, a moment…",
     searchBtn: "Search", searchClear: "Clear",
-    calPrev: "Previous month", calNext: "Next month",
+    calPrev: "Previous month", calNext: "Next month", calToday: "Today",
     calAllTitle: "All entries", calShowAll: "All entries",
     calDayTitle: "Entries on {date}", calSearchTitle: "{n} entries for “{q}”",
     calEmptyDay: "No entries on this day.",
     calEmptySearch: "Nothing found for “{q}”. Try another word.",
     calEmptyAll: "No entries yet. Start by talking on the Today page.",
     legendPos: "Good mood", legendMid: "Mixed", legendNeg: "Heavy day", legendSample: "Sample",
-    insightsEyebrow: "Insights", insightsTitle: "Your days at a glance",
-    insightsSub: "Mood, people and themes — from your entries alone.",
+    insightsTitle: "Your days at a glance",
     statStreak: "day streak", statTotal: "entries in all", statDays: "days spoken",
     moodTitle: "Mood over time", moodEmpty: "A few entries in, your mood graph will appear here.",
     moodUp: "good", moodDown: "heavy",
@@ -292,18 +314,17 @@ const I18N = {
     dangerBody: "All your entries will be gone for good. Sample entries are not affected.",
     deleteAll: "Delete all my entries", deleteAllArm: "Really? Tap again to delete",
     deleteAllDone: "All your entries are deleted.",
-    letterEyebrow: "Weekly letter", letterTitle: "A letter from your week",
-    letterSub: "Your diary reads this week's entries and writes back to you — read it, or listen.",
-    letterEmpty: "No letter yet. Write one now — with sample entries it\u2019s a preview; after your own entries, it\u2019s yours.",
+    letterTitle: "A letter from your week",
+    letterEmpty: "No letter yet. Write one now — with sample entries it’s a preview; after your own entries, it’s yours.",
     letterGen: "Write my letter", letterWriting: "Writing your letter…",
     letterPlay: "▶ Listen", letterPause: "⏸ Pause", letterRegen: "Write again",
+    letterSeekAria: "Playback progress",
     letterMeta: "From {n} entries · this week",
     letterNotEnough: "Not quite enough entries this week yet (at least 2). Talk for a day or two and the letter will feel more like you.",
     letterMakeNow: "Make the letter now anyway",
     letterNoAudio: "No audio this time — you can still read the letter.",
     letterLocal: "Server unreachable, so this letter was made here from your entries.",
-    askEyebrow: "Ask your diary", askTitle: "“When did I say…?”",
-    askSub: "Answers come only from your entries, with the entries they came from.",
+    askTitle: "“When did I say…?”",
     askLabel: "Your question",
     askPlaceholder: "e.g. What was the best part of this week?",
     askBtn: "Ask", askThinking: "Searching your entries…",
@@ -318,7 +339,7 @@ const I18N = {
     detailPeople: "People", detailThemes: "Themes",
     detailWin: "Today's win", detailIntention: "Tomorrow's intention",
     detailSampleNote: "This is a sample entry — it can't be edited or deleted. You can clear samples above.",
-    detailLocalNote: "This entry lives only on this device (the server was unreachable).",
+    detailLocalNote: "This entry lives only on this device (pending sync to server).",
     translateToEn: "Read in English", translateToGu: "Read in Gujarati",
     translating: "Translating…", showOriginal: "Show original",
     translationLabel: "Translation",
@@ -330,7 +351,6 @@ const I18N = {
     mood_happy: "Happy", mood_calm: "Calm", mood_tired: "Tired",
     mood_stressed: "Stressed", mood_sad: "Sad", mood_mixed: "Mixed",
     footerLine: "Aaj · built with Sarvam AI",
-    footerSub: "Made for the Sarvam year-end hackathon · your entries belong to this device",
     backendDown: "Server unreachable. Showing sample entries and this device's entries — typed entries will be saved here.",
     noKey: "Live voice isn't switched on yet. Browse the samples, or type an entry.",
     retry: "Retry",
@@ -343,9 +363,8 @@ const I18N = {
     diagPermission: "Mic permission", diagMime: "Recording format",
     diagBlob: "Last recording", diagStatus: "Last response",
     diagError: "Last error", diagNone: "none", diagNotYet: "not yet",
-    diagDevice: "Device",
     privacyEyebrow: "Before you start", privacyTitle: "Where does your voice go?",
-    privacyBody: "<p>What you speak or type goes to <strong>Sarvam</strong> — voice to text (Saaras), understanding (sarvam-105b), reading your letter aloud (Bulbul) and translation (Mayura).</p><p>Your voice itself is not stored on the server. If sending fails, the recording is kept in this browser (IndexedDB) only until it is transcribed successfully, then deleted. Entry text is saved on the server under this device\u2019s anonymous ID — no account, no name. Delete or export it anytime in Insights \u2192 Settings.</p><p>Sample entries are clearly marked; they are not yours.</p>",
+    privacyBody: "<p>What you speak or type goes to <strong>Sarvam</strong> — voice to text (Saaras), understanding (sarvam-105b), reading your letter aloud (Bulbul) and translation (Mayura).</p><p>Your voice itself is not stored on the server. If sending fails, the recording is kept in this browser (IndexedDB) only until it is transcribed successfully, then deleted. Entry text is saved on the server under this device’s anonymous ID — no account, no name. Delete or export it anytime in Settings.</p><p>Sample entries are clearly marked; they are not yours.</p>",
     privacyAccept: "Got it, let's start", privacyBrowse: "Look at samples first",
     recoveryTitle: "Recovery code", recoveryBody: "Save this code somewhere safe. Paste it in Settings on a new browser to restore this diary. Anyone with the code can open the diary — treat it like a password.",
     recoveryCopy: "Copy", recoveryImportPh: "Paste a recovery code", recoveryRestore: "Restore",
@@ -356,7 +375,7 @@ const I18N = {
     rateLimited: "Today's live limit is reached. Typed entries still work; voice resumes tomorrow.",
     askRetry: "Ask again", letterRetry: "Try again",
     noEntriesYet: "No entries of your own yet. Speak for a minute tonight, then ask.",
-    toastClose: "Close", loading: "Loading…",
+    toastClose: "Close",
     themeAuto: "Theme: auto", themeLight: "Theme: light", themeDark: "Theme: dark",
     stepListening: "Listening", stepUnderstanding: "Understanding", stepSaved: "Saved",
     emptyMicAction: "Speak for a minute",
@@ -376,6 +395,7 @@ const I18N = {
     shareBtn: "Share a card", shareTitle: "Make a letter card",
     sharePickLine: "Which line do you want to share?", shareHideNames: "Hide names",
     sharePreviewNote: "Exactly this card is shared — nothing else. Nothing is posted automatically.",
+    shareCanvasAria: "Letter card preview",
     shareDownload: "Download PNG", shareShare: "Share…",
     shareCardKicker: "AAJ · WEEKLY LETTER", shareCardFooter: "Speak your day, in your language",
     shareDone: "Your card is ready.", shareFailed: "The card couldn't be made. Try again.",
@@ -387,6 +407,7 @@ const I18N = {
     voiceTitle: "Letter voice", voiceBody: "Who reads your Sunday letter aloud?",
     voicePreview: "Preview", voiceChosen: "Voice saved.", voiceFailed: "Couldn't play that voice. Try again.",
     reminderTitle: "Nightly reminder", reminderBody: "A gentle nudge to speak your day. Works while Aaj is open or installed.",
+    reminderTimeAria: "Reminder time",
     reminderEnable: "Turn on", reminderDisable: "Turn off",
     reminderOn: "Reminder on for {time}.", reminderOff: "Reminder is off.",
     reminderDenied: "Notification permission was not granted.", reminderUnsupported: "Notifications aren't available in this browser.",
@@ -436,7 +457,6 @@ function moodOf(entry) {
     : s <= -0.5 ? "tired" : "mixed";
   return { key: k, emoji: MOODS[k].emoji, label: entry && entry.mood_label ? String(entry.mood_label) : t("mood_" + k) };
 }
-/* people/themes: [{name, quote}] per updated spec; tolerate plain strings. */
 function normTags(list) {
   if (!Array.isArray(list)) return [];
   return list.map((x) => typeof x === "string"
@@ -453,17 +473,20 @@ function langName(code) {
 /* ---------------- State ---------------- */
 const state = {
   entries: [], streak: 0, total: 0, backendDown: false, keyConfigured: null,
-  screen: "today", promptIdx: 0, calCursor: null, calSelected: null, searchQ: "",
-  insights: null, letter: null, detailId: null, detailTranslation: null,
-  recording: null, micBusy: false, micError: "", micMime: "",
-  micPermission: "unknown", lastBlobBytes: 0, lastRecMs: 0, lastHttpStatus: 0,
-  privacyPending: null, personName: "", letterText: "", shareHideNames: true,
+  screen: "today", lastListScreen: "today", promptIdx: 0, calCursor: null,
+  calSelected: null, searchQ: "", insights: null, letter: null, detailId: null,
+  detailTranslation: null, recording: null, micBusy: false, micError: "",
+  micMime: "", micPermission: "unknown", lastBlobBytes: 0, lastRecMs: 0,
+  lastHttpStatus: 0, privacyPending: null, personName: "", letterText: "",
+  shareHideNames: true, savedScrollY: 0, lastFocus: null,
 };
 const sampleCleared = () => !!loadJSON("aaj_sample_cleared", false);
 const privacyAccepted = () => !!loadJSON("aaj_privacy_accepted", false);
-/* Theme: auto (system) / light / dark, persisted. Inline head script
-   resolves before paint; this keeps toggle + system changes in sync. */
-function themePref() { const v = loadJSON("aaj_theme", "auto"); return ["auto","light","dark"].includes(v) ? v : "auto"; }
+
+function themePref() {
+  const v = loadJSON("aaj_theme", "auto");
+  return ["auto", "light", "dark"].includes(v) ? v : "auto";
+}
 function applyTheme(pref) {
   const dark = pref === "dark" || (pref === "auto" &&
     window.matchMedia("(prefers-color-scheme: dark)").matches);
@@ -474,8 +497,9 @@ function applyTheme(pref) {
   const btn = $("#themeBtn");
   if (btn) {
     btn.textContent = pref === "dark" ? "☾" : pref === "light" ? "☀" : "◐";
-    btn.setAttribute("aria-label", t(pref === "dark" ? "themeDark" : pref === "light" ? "themeLight" : "themeAuto"));
-    btn.title = btn.getAttribute("aria-label");
+    const lbl = t(pref === "dark" ? "themeDark" : pref === "light" ? "themeLight" : "themeAuto");
+    btn.setAttribute("aria-label", lbl);
+    btn.title = lbl;
   }
 }
 function setSaveStep(step) {
@@ -498,8 +522,6 @@ function setSaveStep(step) {
 const localEntries = () => loadJSON("aaj_local_entries", []);
 function saveLocalEntries(list) { saveJSON("aaj_local_entries", list); }
 
-/* Embedded samples: only used when the backend is unreachable, so the
-   first screen still shows what Aaj looks like. Clearly marked Sample. */
 function embeddedSamples() {
   const mk = (off, o) => Object.assign({
     id: "embedded-sample-" + off, date: diaryDate(-off),
@@ -532,6 +554,11 @@ function embeddedSamples() {
 /* ---------------- API ---------------- */
 async function api(path, opts, timeoutMs) {
   const ctrl = new AbortController();
+  const externalSignal = opts && opts.signal;
+  if (externalSignal) {
+    if (externalSignal.aborted) ctrl.abort();
+    else externalSignal.addEventListener("abort", () => ctrl.abort(), { once: true });
+  }
   const id = setTimeout(() => ctrl.abort(), timeoutMs || 20000);
   try {
     const headers = Object.assign({ "X-Device-Id": deviceId }, (opts && opts.headers) || {});
@@ -588,14 +615,41 @@ function refreshBanner() {
   else showBanner("");
 }
 
-/* First-launch privacy disclosure. Browsing samples needs no consent;
-   speaking/typing/asking does — the pending action runs after Accept. */
+/* Modal scroll lock & accessible focus management */
 function lockScroll(on) {
-  document.body.classList.toggle("modal-open", !!on);
-  document.body.style.overflow = on ? "hidden" : "";
+  if (on) {
+    if (!document.body.classList.contains("modal-open")) {
+      state.savedScrollY = window.scrollY || window.pageYOffset || 0;
+      document.body.style.top = "-" + state.savedScrollY + "px";
+      document.body.classList.add("modal-open");
+    }
+  } else if (document.body.classList.contains("modal-open")) {
+    document.body.classList.remove("modal-open");
+    document.body.style.top = "";
+    window.scrollTo({ top: state.savedScrollY || 0, behavior: "instant" });
+  }
+}
+function focusablesIn(root) {
+  return $$('button:not([disabled]):not([hidden]), a[href], input:not([disabled]):not([hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])', root)
+    .filter((el) => el.offsetParent !== null);
+}
+function handleModalTab(ev) {
+  if (ev.key !== "Tab") return;
+  const openModal = !$("#entryModal").hidden ? $("#entryModal")
+    : (!$("#privacyModal").hidden ? $("#privacyModal") : null);
+  if (!openModal) return;
+  const items = focusablesIn(openModal);
+  if (!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  if (ev.shiftKey && document.activeElement === first) {
+    ev.preventDefault(); last.focus();
+  } else if (!ev.shiftKey && document.activeElement === last) {
+    ev.preventDefault(); first.focus();
+  }
 }
 function ensurePrivacy(next) {
   if (privacyAccepted()) { if (next) next(); return true; }
+  state.lastFocus = document.activeElement;
   state.privacyPending = next || null;
   $("#privacyModal").hidden = false; lockScroll(true);
   $("#privacyAcceptBtn").focus();
@@ -607,7 +661,12 @@ function closePrivacy(accepted) {
     saveJSON("aaj_privacy_accepted", true);
     const next = state.privacyPending; state.privacyPending = null;
     if (next) next();
-  } else state.privacyPending = null;
+    else if (state.lastFocus && state.lastFocus.focus) state.lastFocus.focus();
+  } else {
+    state.privacyPending = null;
+    if (state.lastFocus && state.lastFocus.focus) state.lastFocus.focus();
+  }
+  state.lastFocus = null;
 }
 
 function computeStreak(entries) {
@@ -616,14 +675,20 @@ function computeStreak(entries) {
   while (days.has(diaryDate(-off))) { streak++; off++; }
   return streak;
 }
+let entriesAbort = null;
+let entriesReqSeq = 0;
 async function loadEntries() {
+  const seq = ++entriesReqSeq;
+  if (entriesAbort) entriesAbort.abort();
+  entriesAbort = new AbortController();
   const include = sampleCleared() ? 0 : 1;
   const q = state.searchQ ? "&q=" + encodeURIComponent(state.searchQ) : "";
   try {
-    const data = await apiJSON("/api/entries?include_sample=" + include + q, {}, 12000);
+    const data = await apiJSON("/api/entries?include_sample=" + include + q,
+      { signal: entriesAbort.signal }, 12000);
+    if (seq !== entriesReqSeq) return;
     state.backendDown = false;
     const remote = Array.isArray(data.entries) ? data.entries : [];
-    /* Local (offline-saved) entries merge in, marked, until they exist remotely. */
     const ids = new Set(remote.map((e) => String(e.id)));
     const locals = localEntries().filter((e) => !ids.has(String(e.id)));
     state.entries = remote.concat(locals)
@@ -632,6 +697,8 @@ async function loadEntries() {
     state.streak = computeStreak(state.entries);
     state.total = state.entries.filter((e) => !e.is_sample).length;
   } catch (e) {
+    if (e && e.name === "AbortError") return;
+    if (seq !== entriesReqSeq) return;
     state.backendDown = true;
     state.micError = "entries: " + e.message;
     let all = localEntries().concat(sampleCleared() ? [] : embeddedSamples());
@@ -675,7 +742,7 @@ function entryCardHTML(e, extraClass) {
   const mood = moodOf(e);
   const people = normTags(e.people).slice(0, 2);
   const themes = normTags(e.themes).slice(0, 2);
-  return '<article class="entry-card card' +
+  return '<article class="entry-card' +
     (e.is_sample ? " is-sample" : "") + (extraClass ? " " + extraClass : "") + '">' +
     '<button type="button" class="entry-card-main" data-entry-id="' + esc(e.id) + '">' +
     '<span class="entry-mood mood-' + mood.key + '" aria-hidden="true">' + mood.emoji + "</span>" +
@@ -745,9 +812,7 @@ function renderToday() {
   renderOnThisDay();
 }
 
-/* ---------------- On this day ----------------
-   Same calendar day in earlier weeks/months/years first; own entries
-   before samples at every tier; clear label; gentle new-user fallback. */
+/* ---------------- On this day ---------------- */
 function onThisDayPick() {
   const today = diaryDate();
   const past = state.entries.filter((e) => e.date < today);
@@ -848,7 +913,7 @@ function renderPerson() {
     .filter((n) => n !== name);
   const mergeHTML = own.length && others.length
     ? '<form class="merge-form person-merge" id="personMergeForm">' +
-      '<h3 class="subsection-title serif-title">' + esc(t("mergeTitle")) + "</h3>" +
+      '<h2 class="subsection-title serif-title">' + esc(t("mergeTitle")) + "</h2>" +
       '<p class="screen-sub">' + esc(t("mergeBody")) + "</p>" +
       '<div class="merge-row"><span class="person-merge-from">' + esc(name) + "</span>" +
       '<span class="merge-arrow" aria-hidden="true">→</span>' +
@@ -864,7 +929,7 @@ function renderPerson() {
       esc(t("personBack")) + "</button>" +
     '<div class="person-head"><span class="person-avatar" aria-hidden="true">' +
       esc((name || "?").slice(0, 1)) + "</span><div>" +
-      '<h2 class="section-title serif-title" id="personTitle">' + esc(name) + "</h2>" +
+      '<h1 class="section-title serif-title" id="personTitle">' + esc(name) + "</h1>" +
       (all.length
         ? '<p class="screen-sub">' +
           esc(all.length === 1 ? t("personMentionOne")
@@ -879,17 +944,16 @@ function renderPerson() {
         esc(t("personEmptyBody")) + "</p></div>"
       : '<p class="hint-text">' +
         esc(own.length ? t("personOwnNote") : t("personSampleNote")) + "</p>" +
-        '<h3 class="subsection-title serif-title" style="margin-top:1.4rem">' +
-        esc(t("personTimeline", { name })) + "</h3>" +
+        '<h2 class="subsection-title serif-title" style="margin-top:1.4rem">' +
+        esc(t("personTimeline", { name })) + "</h2>" +
         personTimelineHTML(all) +
         (own.length && sample.length
-          ? '<h3 class="subsection-title serif-title" style="margin-top:2rem">' +
-            esc(t("personSampleSection")) + "</h3>" + personTimelineHTML(sample)
+          ? '<h2 class="subsection-title serif-title" style="margin-top:2rem">' +
+            esc(t("personSampleSection")) + "</h2>" + personTimelineHTML(sample)
           : "")) +
     mergeHTML;
   $("#personBackBtn").addEventListener("click", () => {
-    if (history.length > 1) history.back();
-    else location.hash = "#/insights";
+    location.hash = "#/" + (state.lastListScreen || "insights");
   });
   bindEntryCards(box);
   const form = $("#personMergeForm");
@@ -911,6 +975,7 @@ function renderPerson() {
       try {
         await apiJSON("/api/people/merge", jsonPost({ from: name, to }), 15000);
         toast(t("mergeDone", { from: name, to }));
+        state.letter = null;
         await loadEntries();
         state.personName = to;
         location.hash = "#/person/" + encodeURIComponent(to);
@@ -924,14 +989,19 @@ function renderPerson() {
 
 /* ---------------- Calendar ---------------- */
 function renderCalendar() {
+  const todayIso = diaryDate();
+  const todayD = new Date(todayIso + "T12:00:00");
   if (!state.calCursor) {
-    const d = new Date(diaryDate() + "T12:00:00");
-    state.calCursor = { y: d.getFullYear(), m: d.getMonth() };
+    state.calCursor = { y: todayD.getFullYear(), m: todayD.getMonth() };
   }
   const { y, m } = state.calCursor;
   const first = new Date(y, m, 1);
   $("#calMonthLabel").textContent = first.toLocaleDateString(
     lang === "gu" ? "gu-IN" : "en-IN", { month: "long", year: "numeric" });
+  const todayBtn = $("#calTodayBtn");
+  if (todayBtn) {
+    todayBtn.hidden = (y === todayD.getFullYear() && m === todayD.getMonth() && !state.calSelected);
+  }
   const wd = lang === "gu"
     ? ["રવિ", "સોમ", "મંગળ", "બુધ", "ગુરુ", "શુક્ર", "શનિ"]
     : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -942,25 +1012,39 @@ function renderCalendar() {
   const daysInMonth = new Date(y, m + 1, 0).getDate();
   const prevDays = new Date(y, m, 0).getDate();
   let html = "";
-  for (let i = 0; i < 42; i++) {
-    let dayNum, dateObj, other = false;
-    if (i < startOffset) { dayNum = prevDays - startOffset + 1 + i; dateObj = new Date(y, m - 1, dayNum); other = true; }
-    else if (i >= startOffset + daysInMonth) { dayNum = i - startOffset - daysInMonth + 1; dateObj = new Date(y, m + 1, dayNum); other = true; }
-    else { dayNum = i - startOffset + 1; dateObj = new Date(y, m, dayNum); }
-    const iso = dateObj.getFullYear() + "-" + String(dateObj.getMonth() + 1).padStart(2, "0") +
-      "-" + String(dateObj.getDate()).padStart(2, "0");
-    const dayEntries = byDate[iso] || [];
-    const dots = dayEntries.slice(0, 3).map((e) => {
-      if (e.is_sample) return '<span class="cal-dot sample"></span>';
-      const s = Number(e.mood_score) || 0;
-      return '<span class="cal-dot ' + (s > 0.4 ? "mood-pos" : s < -0.4 ? "mood-neg" : "mood-mid") + '"></span>';
-    }).join("");
-    html += '<button type="button" class="cal-day' + (other ? " other-month" : "") +
-      (iso === diaryDate() ? " today" : "") + (iso > diaryDate() ? " future" : "") +
-      (iso === state.calSelected ? " selected" : "") +
-      '" data-cal-date="' + iso + '" aria-label="' + esc(fmtDate(iso)) +
-      (dayEntries.length ? " · " + dayEntries.length : "") + '">' +
-      "<span>" + dayNum + '</span><span class="cal-dots">' + dots + "</span></button>";
+  for (let row = 0; row < 6; row++) {
+    html += '<div class="cal-row" role="row">';
+    for (let col = 0; col < 7; col++) {
+      const i = row * 7 + col;
+      let dayNum, dateObj, other = false;
+      if (i < startOffset) { dayNum = prevDays - startOffset + 1 + i; dateObj = new Date(y, m - 1, dayNum); other = true; }
+      else if (i >= startOffset + daysInMonth) { dayNum = i - startOffset - daysInMonth + 1; dateObj = new Date(y, m + 1, dayNum); other = true; }
+      else { dayNum = i - startOffset + 1; dateObj = new Date(y, m, dayNum); }
+      const iso = dateObj.getFullYear() + "-" + String(dateObj.getMonth() + 1).padStart(2, "0") +
+        "-" + String(dateObj.getDate()).padStart(2, "0");
+      const dayEntries = byDate[iso] || [];
+      let wash = "";
+      if (dayEntries.length) {
+        const ownDay = dayEntries.filter((e) => !e.is_sample);
+        if (!ownDay.length) wash = " day-sample";
+        else {
+          const avg = ownDay.reduce((a, b) => a + (Number(b.mood_score) || 0), 0) / ownDay.length;
+          wash = avg > 0.4 ? " day-pos" : avg < -0.4 ? " day-neg" : " day-mid";
+        }
+      }
+      const dots = dayEntries.slice(0, 3).map((e) => {
+        if (e.is_sample) return '<span class="cal-dot sample"></span>';
+        const s = Number(e.mood_score) || 0;
+        return '<span class="cal-dot ' + (s > 0.4 ? "mood-pos" : s < -0.4 ? "mood-neg" : "mood-mid") + '"></span>';
+      }).join("");
+      html += '<button type="button" role="gridcell" class="cal-day' + (other ? " other-month" : "") +
+        wash + (iso === todayIso ? " today" : "") + (iso > todayIso ? " future" : "") +
+        (iso === state.calSelected ? " selected" : "") +
+        '" data-cal-date="' + iso + '" aria-selected="' + String(iso === state.calSelected) +
+        '" aria-label="' + esc(fmtDate(iso)) + (dayEntries.length ? " · " + dayEntries.length : "") + '">' +
+        "<span>" + dayNum + '</span><span class="cal-dots">' + dots + "</span></button>";
+    }
+    html += "</div>";
   }
   $("#calGrid").innerHTML = html;
   $$("[data-cal-date]").forEach((el) => el.addEventListener("click", () => {
@@ -1020,50 +1104,53 @@ function localInsights() {
     languages: Object.keys(langs).map((code) => ({ code, count: langs[code] })),
   };
 }
-function quoteFor(name) {
-  for (const e of state.entries) {
+function quoteFor(name, ownOnly) {
+  const pool = ownOnly ? state.entries.filter((e) => !e.is_sample) : state.entries;
+  for (const e of pool) {
     const hit = normTags(e.people).concat(normTags(e.themes))
       .find((x) => x.name === name && x.quote);
     if (hit) return hit.quote;
   }
   return "";
 }
-function barListHTML(items, emptyText, colorClass, clickablePeople) {
+function barListHTML(items, emptyText, colorClass, clickablePeople, ownOnly) {
   if (!items.length) return '<p class="empty-note">' + esc(emptyText) + "</p>";
   const max = Math.max.apply(null, items.map((x) => x.count).concat([1]));
   return '<div class="bar-list">' + items.slice(0, 8).map((x) => {
-    const quote = x.quote || quoteFor(x.name);
+    const quote = x.quote || quoteFor(x.name, ownOnly);
     const nameHTML = clickablePeople
       ? '<button type="button" class="bar-name person-name-btn" data-person="' +
         esc(x.name) + '" aria-label="' + esc(t("personView", { name: x.name })) +
         '">' + esc(x.name) + " ›</button>"
       : '<span class="bar-name">' + esc(x.name) + "</span>";
-    return '<div class="bar-row">' + nameHTML +
+    return '<div class="bar-row" title="' + esc(quote || x.name) + '">' + nameHTML +
       '<span class="bar-track"><span class="bar-fill ' + colorClass +
       '" style="width:' + Math.round((x.count / max) * 100) + '%"></span></span>' +
-      '<span class="bar-count">' + x.count + "</span>" +
-      (quote ? '<span class="bar-quote">“' + esc(quote) + '”</span>' : "") + "</div>";
+      '<span class="bar-count">' + x.count + "</span></div>";
   }).join("") + "</div>";
 }
 function moodSVG(series) {
   if (!series || series.length < 2) return "";
-  const W = 640, H = 190, padL = 44, padR = 16, padT = 18, padB = 34;
+  const W = 640, H = 190, padL = 48, padR = 16, padT = 18, padB = 34;
   const xs = (i) => padL + (i / (series.length - 1)) * (W - padL - padR);
   const ys = (s) => padT + ((2 - Math.max(-2, Math.min(2, s))) / 4) * (H - padT - padB);
   const pts = series.map((p, i) => xs(i).toFixed(1) + "," + ys(p.score).toFixed(1));
   const area = "M" + xs(0) + "," + ys(0) + " L" + pts.join(" L") +
     " L" + xs(series.length - 1) + "," + ys(0) + " Z";
-  const dots = series.map((p, i) =>
-    '<circle cx="' + xs(i).toFixed(1) + '" cy="' + ys(p.score).toFixed(1) +
-    '" r="5" fill="' + (p.score > 0.4 ? "#2E7D52" : p.score < -0.4 ? "#B84A2B" : "#C9973F") +
-    '" stroke="#FFFDF8" stroke-width="2"><title>' +
-    esc(fmtDate(p.date) + " · " + (p.label || p.score)) + "</title></circle>").join("");
+  const dots = series.map((p, i) => {
+    const fill = p.score > 0.4 ? "var(--mood-pos)" : p.score < -0.4 ? "var(--mood-neg)" : "var(--mood-mid)";
+    return '<circle class="mood-dot-btn" role="button" tabindex="0" data-mood-date="' + esc(p.date) +
+      '" aria-label="' + esc(fmtDate(p.date) + " · " + (p.label || p.score)) +
+      '" cx="' + xs(i).toFixed(1) + '" cy="' + ys(p.score).toFixed(1) +
+      '" r="5.5" fill="' + fill + '" stroke="var(--surface)" stroke-width="2"><title>' +
+      esc(fmtDate(p.date) + " · " + (p.label || p.score)) + "</title></circle>";
+  }).join("");
   return '<svg class="mood-chart" viewBox="0 0 ' + W + " " + H +
     '" role="img" aria-label="' + esc(t("moodTitle")) + '">' +
     '<line x1="' + padL + '" y1="' + ys(0) + '" x2="' + (W - padR) + '" y2="' + ys(0) +
-    '" stroke="#EADFCB" stroke-width="2" stroke-dasharray="5 5"/>' +
-    '<path d="' + area + '" fill="rgba(242,212,146,.45)"/>' +
-    '<polyline points="' + pts.join(" ") + '" fill="none" stroke="#1E4D3B" ' +
+    '" stroke="var(--chart-grid)" stroke-width="2" stroke-dasharray="5 5"/>' +
+    '<path d="' + area + '" fill="var(--chart-area)"/>' +
+    '<polyline points="' + pts.join(" ") + '" fill="none" stroke="var(--chart-line)" ' +
     'stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>' + dots +
     '<text class="mood-axis" x="4" y="' + (ys(2) + 4) + '">☀ ' + esc(t("moodUp")) + "</text>" +
     '<text class="mood-axis" x="4" y="' + (ys(-2) + 4) + '">💧 ' + esc(t("moodDown")) + "</text>" +
@@ -1073,7 +1160,6 @@ function moodSVG(series) {
     esc(fmtDate(series[series.length - 1].date)) + "</text></svg>";
 }
 
-/* Weekly insight: one grounded sentence; every claim links to its entries. */
 function weeklyInsightHTML() {
   const own = state.entries.filter((e) => !e.is_sample);
   const preview = !own.length;
@@ -1101,7 +1187,7 @@ function weeklyInsightHTML() {
       esc(lightest.id) + '">' + esc(lightest.title || fmtDate(lightest.date)) + "</button>");
   }
   return '<div class="card insight-wide weekly-insight">' +
-    '<h3 class="subsection-title serif-title">' + esc(t("weeklyInsightTitle")) + "</h3>" +
+    '<h2 class="subsection-title serif-title">' + esc(t("weeklyInsightTitle")) + "</h2>" +
     '<p class="weekly-insight-text">' + esc(sentence) + "</p>" +
     (preview ? '<p class="hint-text">' + esc(t("weeklyInsightSample")) + "</p>" : "") +
     (links.length ? '<div class="chips" style="margin-top:.7rem">' + links.join("") + "</div>" : "") +
@@ -1122,9 +1208,9 @@ async function renderInsights() {
     typeof p === "string" ? { name: p, count: 1 } : p);
   const themes = (ins.themes || []).map((p) =>
     typeof p === "string" ? { name: p, count: 1 } : p);
-  const mergeHTML = people.length >= 2
-    ? '<form class="merge-form" id="mergeForm"><h4 class="detail-label">' +
-      esc(t("mergeTitle")) + '</h4><p class="screen-sub">' + esc(t("mergeBody")) + "</p>" +
+  const mergeHTML = !preview && people.length >= 2
+    ? '<form class="merge-form" id="mergeForm"><h3 class="detail-label">' +
+      esc(t("mergeTitle")) + '</h3><p class="screen-sub">' + esc(t("mergeBody")) + "</p>" +
       '<div class="merge-row"><label class="sr-only" for="mergeFrom">' + esc(t("mergeFrom")) +
       '</label><select class="select" id="mergeFrom">' +
       '<option value="">' + esc(t("mergeChoose")) + "</option>" +
@@ -1148,24 +1234,39 @@ async function renderInsights() {
         '</span><span class="stat-label">' + esc(t("statDays")) + "</span></div>" +
     "</div>" +
     '<div class="insight-grid" style="margin-top:1.1rem">' + weeklyInsightHTML() +
-      '<div class="card insight-wide"><h3 class="subsection-title serif-title">' +
-        esc(t("moodTitle")) + "</h3>" +
+      '<div class="card insight-wide"><h2 class="subsection-title serif-title">' +
+        esc(t("moodTitle")) + "</h2>" +
         (moodSVG(ins.mood_series)
           ? moodSVG(ins.mood_series) + '<p class="hint-text">' + esc(t("moodLegend")) + "</p>"
           : '<p class="empty-note">' + esc(t("moodEmpty")) + "</p>") +
       "</div>" +
-      '<div class="card"><h3 class="subsection-title serif-title">' + esc(t("peopleTitle")) +
-        "</h3>" + barListHTML(people, t("peopleEmpty"), "", true) + mergeHTML + "</div>" +
-      '<div class="card"><h3 class="subsection-title serif-title">' + esc(t("themesTitle")) +
-        "</h3>" + barListHTML(themes, t("themesEmpty"), "rust") + "</div>" +
+      '<div class="card"><h2 class="subsection-title serif-title">' + esc(t("peopleTitle")) +
+        "</h2>" + barListHTML(people, t("peopleEmpty"), "", true, !preview) + mergeHTML + "</div>" +
+      '<div class="card"><h2 class="subsection-title serif-title">' + esc(t("themesTitle")) +
+        "</h2>" + barListHTML(themes, t("themesEmpty"), "rust", false, !preview) + "</div>" +
       ((ins.languages || []).length
-        ? '<div class="card insight-wide"><h3 class="subsection-title serif-title">' +
-          esc(t("languagesTitle")) + '</h3><div class="chips lang-chips">' +
+        ? '<div class="card insight-wide"><h2 class="subsection-title serif-title">' +
+          esc(t("languagesTitle")) + '</h2><div class="chips lang-chips">' +
           ins.languages.map((l) => '<span class="chip">' + esc(langName(l.code)) +
             " <strong>" + l.count + "</strong></span>").join("") + "</div></div>"
         : "") +
     "</div>";
   bindEntryCards($("#insightsBody"));
+  $$("[data-mood-date]", $("#insightsBody")).forEach((dot) => {
+    const go = () => {
+      const iso = dot.dataset.moodDate;
+      const matches = state.entries.filter((e) => e.date === iso && (preview || !e.is_sample));
+      if (matches.length === 1) { openEntry(matches[0].id); return; }
+      const d = new Date(iso + "T12:00:00");
+      if (!isNaN(d)) state.calCursor = { y: d.getFullYear(), m: d.getMonth() };
+      state.calSelected = iso;
+      location.hash = "#/calendar";
+    };
+    dot.addEventListener("click", go);
+    dot.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(); }
+    });
+  });
   const form = $("#mergeForm");
   if (form) {
     const syncMerge = () => {
@@ -1176,25 +1277,26 @@ async function renderInsights() {
     };
     $("#mergeFrom").addEventListener("change", syncMerge);
     $("#mergeTo").addEventListener("change", syncMerge);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const from = $("#mergeFrom").value, to = $("#mergeTo").value;
+      const msg = $("#mergeMsg");
+      if (!from || !to || from === to) { msg.textContent = t("mergeSame"); return; }
+      if (form.dataset.armed !== from + ">" + to) {
+        form.dataset.armed = from + ">" + to;
+        $("#mergeBtn").textContent = t("mergeConfirm", { from, to });
+        return;
+      }
+      try {
+        await apiJSON("/api/people/merge", jsonPost({ from, to }), 15000);
+        toast(t("mergeDone", { from, to }));
+        state.letter = null;
+        await loadEntries(); renderAll();
+      } catch (e) {
+        msg.textContent = t("genericError") + " [" + e.message + "]";
+      }
+    });
   }
-  if (form) form.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const from = $("#mergeFrom").value, to = $("#mergeTo").value;
-    const msg = $("#mergeMsg");
-    if (!from || !to || from === to) { msg.textContent = t("mergeSame"); return; }
-    if (form.dataset.armed !== from + ">" + to) {
-      form.dataset.armed = from + ">" + to;
-      $("#mergeBtn").textContent = t("mergeConfirm", { from, to });
-      return;
-    }
-    try {
-      await apiJSON("/api/people/merge", jsonPost({ from, to }), 15000);
-      toast(t("mergeDone", { from, to }));
-      await loadEntries(); renderAll();
-    } catch (e) {
-      msg.textContent = t("genericError") + " [" + e.message + "]";
-    }
-  });
 }
 
 /* ---------------- Letter & ask ---------------- */
@@ -1240,8 +1342,6 @@ async function generateLetter(force) {
     const langSel = $("#letterLangSelect");
     const body = { lang: langSel ? langSel.value : "auto", voice: chosenVoice(),
       include_sample: force && !ownCount ? 1 : 0 };
-    /* Make-letter-now: force/make_now for backends that support bypassing
-       the <2 gate; include_sample=1 also lets samples fill the week. */
     if (force) { body.force = true; body.make_now = true; }
     const data = await apiJSON("/api/letter", jsonPost(body), 60000);
     if (data.not_enough && !force) {
@@ -1276,11 +1376,57 @@ async function generateLetter(force) {
     genBtn.disabled = false; if (makeNow) makeNow.disabled = false;
   }
 }
-let letterChunks = [], letterChunkIdx = 0;
+
+let letterChunks = [], letterChunkIdx = 0, letterChunkDurations = [];
 function chunkSrc(b64) {
   const mime = b64.startsWith("UklGR") ? "audio/wav"
     : b64.startsWith("SUQz") || b64.startsWith("//") ? "audio/mpeg" : "audio/wav";
   return "data:" + mime + ";base64," + b64;
+}
+function wavDurationFromBase64(b64) {
+  try {
+    if (!b64.startsWith("UklGR")) return 0;
+    const head = atob(b64.slice(0, 64));
+    if (head.length < 44 || head.slice(0, 4) !== "RIFF") return 0;
+    const u8 = new Uint8Array(head.length);
+    for (let i = 0; i < head.length; i++) u8[i] = head.charCodeAt(i);
+    const dv = new DataView(u8.buffer);
+    const byteRate = dv.getUint32(28, true);
+    if (!byteRate) return 0;
+    const rawBytes = Math.floor(b64.length * 3 / 4) - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
+    return Math.max(0, (rawBytes - 44) / byteRate);
+  } catch (e) { return 0; }
+}
+function fmtAudioTime(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+function resetLetterAudio() {
+  const audio = $("#letterAudio"), player = $("#letterPlayer"),
+    play = $("#letterPlayBtn"), seek = $("#letterSeek"), timeEl = $("#letterTime");
+  if (audio) { audio.pause(); audio.removeAttribute("src"); }
+  letterChunks = []; letterChunkIdx = 0; letterChunkDurations = [];
+  if (player) player.hidden = true;
+  if (play) { play.hidden = true; play.textContent = t("letterPlay"); }
+  if (seek) seek.value = "0";
+  if (timeEl) timeEl.textContent = "0:00";
+}
+function updateLetterPlayerUI() {
+  const audio = $("#letterAudio"), seek = $("#letterSeek"), timeEl = $("#letterTime");
+  if (!audio || !seek || !timeEl) return;
+  let elapsed = 0;
+  for (let i = 0; i < letterChunkIdx; i++) {
+    elapsed += letterChunkDurations[i] || 0;
+  }
+  elapsed += audio.currentTime || 0;
+  const knownTotal = letterChunkDurations.reduce((a, b) => a + (b || 0), 0);
+  const total = knownTotal > 0 ? knownTotal : (isFinite(audio.duration) ? audio.duration : 0);
+  if (total > 0) {
+    seek.value = String(Math.min(100, Math.round((elapsed / total) * 100)));
+    timeEl.textContent = fmtAudioTime(elapsed) + " / " + fmtAudioTime(total);
+  } else {
+    timeEl.textContent = fmtAudioTime(elapsed);
+  }
 }
 function showLetter(text, count, audioB64, audioChunks) {
   state.letterText = text || "";
@@ -1290,14 +1436,19 @@ function showLetter(text, count, audioB64, audioChunks) {
   const sharePanel = $("#sharePanel");
   if (sharePanel && !sharePanel.hidden) renderSharePanel();
   $("#letterMeta").textContent = t("letterMeta", { n: count != null ? count : "—" });
-  const audio = $("#letterAudio"), play = $("#letterPlayBtn");
+  const audio = $("#letterAudio"), play = $("#letterPlayBtn"), player = $("#letterPlayer");
   letterChunks = (audioChunks && audioChunks.length) ? audioChunks
     : (audioB64 ? [audioB64] : []);
   letterChunkIdx = 0;
+  letterChunkDurations = letterChunks.map(wavDurationFromBase64);
   if (letterChunks.length) {
     audio.src = chunkSrc(letterChunks[0]);
     play.hidden = false; play.textContent = t("letterPlay");
-  } else { audio.removeAttribute("src"); play.hidden = true; }
+    if (player) player.hidden = false;
+    updateLetterPlayerUI();
+  } else {
+    resetLetterAudio();
+  }
 }
 
 /* ---------------- Share letter card ----------------
@@ -1306,14 +1457,25 @@ function showLetter(text, count, audioB64, audioChunks) {
 function letterSentences(text) {
   return String(text || "").split(/\n+/)
     .flatMap((p) => p.split(/(?<=[.!?।])\s+/))
-    .map((x) => x.trim()).filter((x) => x.length >= 20 && !/^(dear|વહાલા|—)/i.test(x)).slice(0, 8);
+    .map((x) => x.trim()).filter((x) => x.length >= 20 && !/^(dear|વહાલા|प्रिय|—)/i.test(x)).slice(0, 8);
+}
+function _escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 function hideNamesIn(text) {
   let out = String(text || "");
   const names = Array.from(new Set(state.entries
     .flatMap((e) => normTags(e.people).map((p) => p.name))))
     .sort((a, b) => b.length - a.length);
-  names.forEach((n) => { if (n) out = out.split(n).join("•••"); });
+  names.forEach((n) => {
+    if (!n) return;
+    try {
+      const re = new RegExp("(?<![\\p{L}\\p{N}])" + _escapeRegex(n) + "(?![\\p{L}\\p{N}])", "giu");
+      out = out.replace(re, "•••");
+    } catch (e) {
+      out = out.split(n).join("•••");
+    }
+  });
   return out;
 }
 function shareExcerpt() {
@@ -1333,9 +1495,17 @@ function wrapCanvasText(ctx, text, maxWidth) {
   if (line) lines.push(line);
   return lines;
 }
+let shareFontsHooked = false;
 function drawShareCard() {
   const canvas = $("#shareCanvas");
   if (!canvas) return null;
+  if (!shareFontsHooked && document.fonts && document.fonts.ready) {
+    shareFontsHooked = true;
+    document.fonts.ready.then(() => {
+      const p = $("#sharePanel");
+      if (p && !p.hidden) drawShareCard();
+    }).catch(() => {});
+  }
   const ctx = canvas.getContext("2d");
   const W = canvas.width, H = canvas.height;
   ctx.fillStyle = "#FAF6EE"; ctx.fillRect(0, 0, W, H);
@@ -1344,29 +1514,29 @@ function drawShareCard() {
   ctx.beginPath(); ctx.arc(W / 2, 240, 86, 0, Math.PI * 2);
   ctx.fillStyle = "#1E4D3B"; ctx.fill();
   ctx.fillStyle = "#F2D492"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.font = "700 92px 'Noto Serif Gujarati', Georgia, serif";
+  ctx.font = "700 92px 'Noto Serif Gujarati', 'Noto Serif Devanagari', Georgia, serif";
   ctx.fillText("આ", W / 2, 246);
   ctx.fillStyle = "#B84A2B";
-  ctx.font = "700 34px 'Hind Vadodara', sans-serif";
+  ctx.font = "700 34px 'Hind Vadodara', 'Noto Sans Devanagari', sans-serif";
   ctx.fillText(t("shareCardKicker"), W / 2, 410);
   ctx.fillStyle = "#1F2A24";
   const excerpt = shareExcerpt();
   let size = excerpt.length > 180 ? 52 : excerpt.length > 110 ? 60 : 68;
-  ctx.font = "600 " + size + "px 'Fraunces', 'Noto Serif Gujarati', Georgia, serif";
+  ctx.font = "600 " + size + "px 'Fraunces', 'Noto Serif Gujarati', 'Noto Serif Devanagari', Georgia, serif";
   let lines = wrapCanvasText(ctx, "“" + excerpt + "”", W - 260);
   while (lines.length > 9 && size > 38) {
     size -= 6;
-    ctx.font = "600 " + size + "px 'Fraunces', 'Noto Serif Gujarati', Georgia, serif";
+    ctx.font = "600 " + size + "px 'Fraunces', 'Noto Serif Gujarati', 'Noto Serif Devanagari', Georgia, serif";
     lines = wrapCanvasText(ctx, "“" + excerpt + "”", W - 260);
   }
   const lineH = size * 1.45;
   let y = 560 + Math.max(0, (9 - lines.length)) * lineH / 2;
   lines.slice(0, 9).forEach((ln) => { ctx.fillText(ln, W / 2, y); y += lineH; });
   ctx.fillStyle = "#55645A";
-  ctx.font = "500 36px 'Hind Vadodara', sans-serif";
+  ctx.font = "500 36px 'Hind Vadodara', 'Noto Sans Devanagari', sans-serif";
   ctx.fillText(fmtDate(diaryDate(), { day: "numeric", month: "long", year: "numeric" }), W / 2, H - 250);
   ctx.fillStyle = "#1E4D3B";
-  ctx.font = "700 40px 'Fraunces', 'Noto Serif Gujarati', Georgia, serif";
+  ctx.font = "700 40px 'Fraunces', 'Noto Serif Gujarati', 'Noto Serif Devanagari', Georgia, serif";
   ctx.fillText(t("shareCardFooter"), W / 2, H - 180);
   ctx.fillStyle = "#B84A2B";
   ctx.font = "600 32px 'Hind Vadodara', sans-serif";
@@ -1386,7 +1556,8 @@ function renderSharePanel() {
   drawShareCard();
 }
 function shareCardBlob() {
-  return new Promise((resolve, reject) => {
+  return new Promise(async (resolve, reject) => {
+    try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) {}
     const canvas = drawShareCard();
     if (!canvas || !canvas.toBlob) return reject(new Error("no canvas"));
     canvas.toBlob((b) => b ? resolve(b) : reject(new Error("empty png")), "image/png");
@@ -1416,9 +1587,11 @@ async function shareShareCard() {
     toast(t("shareFailed"));
   }
 }
-function askResultHTML(answer, citations, note) {
+function askResultHTML(answer, citations, note, retryAudioBlob, retryMs) {
   return '<div class="ask-answer"><p class="ask-answer-text">' + esc(answer) + "</p>" +
     (note ? '<p class="hint-text">' + esc(note) + "</p>" : "") +
+    (retryAudioBlob ? '<p style="margin:.7rem 0 0"><button type="button" class="chip-btn" id="askRetryBtn">' +
+      esc(t("askRetry")) + "</button></p>" : "") +
     (citations && citations.length
       ? '<p class="detail-label" style="margin-top:1rem">' + esc(t("askFrom")) + "</p>" +
         '<div class="ask-citations">' + citations.map((c) =>
@@ -1433,7 +1606,7 @@ function bindCitations() {
 }
 function localAsk(question) {
   const words = question.toLowerCase().split(/[^a-z0-9\u0A80-\u0AFF\u0900-\u097F]+/)
-    .filter((w) => w.length > 3);
+    .filter((w) => w.length >= 2);
   const scored = state.entries.filter((e) => !e.is_sample).map((e) => {
     const hay = JSON.stringify(e).toLowerCase();
     return { e, score: words.filter((w) => hay.includes(w)).length };
@@ -1444,48 +1617,48 @@ function localAsk(question) {
     citations: scored.map((x) => ({ id: x.e.id, date: x.e.date, title: x.e.title })),
   };
 }
-async function submitAsk(audioBlob, durationMs, pending) {
+async function submitAsk(audioBlob, durationMs) {
   const question = $("#askInput").value.trim();
   if (!audioBlob && !question) { toast(t("askEmpty")); return; }
   if (!privacyAccepted()) {
-    ensurePrivacy(() => submitAsk(audioBlob, durationMs, pending)); return;
+    ensurePrivacy(() => submitAsk(audioBlob, durationMs)); return;
   }
-  {
-    const box = $("#askResult"), btn = $("#askSendBtn");
-    box.innerHTML = '<div class="ask-answer"><p class="ask-answer-text">' +
-      '<span class="spinner" aria-hidden="true"></span>' + esc(t("askThinking")) + "</p></div>";
-    btn.disabled = true;
-    try {
-      let data;
-      if (audioBlob) {
-        const form = new FormData();
-        form.append("audio", audioBlob, audioFilename(audioBlob.type));
-        form.append("duration_ms", String(durationMs || 0));
-        form.append("include_sample", "0");
-        data = await apiJSON("/api/ask/audio", { method: "POST", body: form }, 60000);
-        if (data.question) $("#askInput").value = data.question;
-        if (data.transcript) $("#askInput").value = data.transcript;
-      } else {
-        data = await apiJSON("/api/ask", jsonPost({ question,
-          include_sample: 0 }), 60000);
-      }
-      const ownCount = state.entries.filter((x) => !x.is_sample).length;
+  const box = $("#askResult"), btn = $("#askSendBtn");
+  box.innerHTML = '<div class="ask-answer"><p class="ask-answer-text">' +
+    '<span class="spinner" aria-hidden="true"></span>' + esc(t("askThinking")) + "</p></div>";
+  btn.disabled = true;
+  try {
+    let data;
+    if (audioBlob) {
+      const form = new FormData();
+      form.append("audio", audioBlob, audioFilename(audioBlob.type));
+      form.append("duration_ms", String(durationMs || 0));
+      form.append("include_sample", "0");
+      data = await apiJSON("/api/ask/audio", { method: "POST", body: form }, 60000);
+      if (data.question) $("#askInput").value = data.question;
+      if (data.transcript) $("#askInput").value = data.transcript;
+    } else {
+      data = await apiJSON("/api/ask", jsonPost({ question, include_sample: 0 }), 60000);
+    }
+    const ownCount = state.entries.filter((x) => !x.is_sample).length;
+    box.innerHTML = askResultHTML(
+      data.no_match && !ownCount ? t("noEntriesYet")
+        : (data.answer || t("askNoMatch")), data.citations || [], "");
+  } catch (e) {
+    if (audioBlob) {
+      const canRetry = e.status !== 422 && e.status !== 429;
       box.innerHTML = askResultHTML(
-        data.no_match && !ownCount ? t("noEntriesYet")
-          : (data.answer || t("askNoMatch")), data.citations || [], "");
-    } catch (e) {
-      if (audioBlob) {
-        box.innerHTML = askResultHTML(
-          e.status === 429 ? t("rateLimited") : t("audioFailed") + " [" + e.message + "]", [], "");
-        if (pending && e.status !== 422) throw e;
-      } else if (e.status === 429) {
-        box.innerHTML = askResultHTML(t("rateLimited"), [], "");
-      } else {
-        const local = localAsk(question);
-        box.innerHTML = askResultHTML(local.answer, local.citations, t("askLocal"));
-      }
-    } finally { btn.disabled = !$("#askInput").value.trim(); bindCitations(); }
-  }
+        e.status === 429 ? t("rateLimited") : t("audioFailed") + " [" + e.message + "]",
+        [], "", canRetry ? audioBlob : null, durationMs);
+      const rBtn = $("#askRetryBtn");
+      if (rBtn) rBtn.addEventListener("click", () => submitAsk(audioBlob, durationMs));
+    } else if (e.status === 429) {
+      box.innerHTML = askResultHTML(t("rateLimited"), [], "");
+    } else {
+      const local = localAsk(question);
+      box.innerHTML = askResultHTML(local.answer, local.citations, t("askLocal"));
+    }
+  } finally { btn.disabled = !$("#askInput").value.trim(); bindCitations(); }
 }
 
 /* ---------------- Entry detail ---------------- */
@@ -1508,9 +1681,11 @@ function tagSectionHTML(label, tags, kind) {
 function openEntry(id) {
   const e = state.entries.find((x) => String(x.id) === String(id));
   if (!e) return;
+  if ($("#entryModal").hidden) state.lastFocus = document.activeElement;
   state.detailId = e.id; state.detailTranslation = null;
   const mood = moodOf(e);
   const toLang = (e.language || "").startsWith("en") ? "gu-IN" : "en-IN";
+  const showTranslate = !e.is_local;
   $("#entryDetail").innerHTML =
     '<div class="entry-detail-head">' +
       '<span class="entry-mood mood-' + mood.key + '" aria-hidden="true">' + mood.emoji + "</span>" +
@@ -1546,10 +1721,12 @@ function openEntry(id) {
     (e.is_local ? '<p class="hint-text" style="margin-top:1.2rem">' +
       esc(t("detailLocalNote")) + "</p>" : "") +
     '<div class="detail-actions">' +
-      '<span class="segmented" role="group" aria-label="' + esc(t("translationLabel")) + '">' +
-        '<button type="button" class="seg-btn active" id="originalBtn" aria-pressed="true">' + esc(t("showOriginal")) + "</button>" +
-        '<button type="button" class="seg-btn" id="translateBtn" aria-pressed="false">' +
-        esc(toLang === "en-IN" ? t("translateToEn") : t("translateToGu")) + "</button></span>" +
+      (showTranslate
+        ? '<span class="segmented" role="group" aria-label="' + esc(t("translationLabel")) + '">' +
+            '<button type="button" class="seg-btn active" id="originalBtn" aria-pressed="true">' + esc(t("showOriginal")) + "</button>" +
+            '<button type="button" class="seg-btn" id="translateBtn" aria-pressed="false">' +
+            esc(toLang === "en-IN" ? t("translateToEn") : t("translateToGu")) + "</button></span>"
+        : "") +
       (e.is_sample ? "" :
         '<button type="button" class="chip-btn" id="editBtn">' + esc(t("editBtn")) + "</button>" +
         '<button type="button" class="chip-btn danger" id="deleteBtn">' + esc(t("deleteBtn")) + "</button>") +
@@ -1559,7 +1736,8 @@ function openEntry(id) {
   $("#entryCloseBtn").focus();
   $$(".tag-btn").forEach((b) => b.addEventListener("click", () => highlightQuote(e, b)));
   bindPersonChips($("#entryDetail"));
-  $("#translateBtn").addEventListener("click", () => toggleTranslation(e, toLang));
+  const trBtn = $("#translateBtn");
+  if (trBtn) trBtn.addEventListener("click", () => toggleTranslation(e, toLang));
   const origBtn = $("#originalBtn");
   if (origBtn) origBtn.addEventListener("click", () => {
     if (state.detailTranslation) toggleTranslation(e, toLang);
@@ -1582,12 +1760,18 @@ function highlightQuote(e, btn) {
   if (mark) mark.scrollIntoView({ block: "center", behavior: "smooth" });
 }
 function closeEntry() {
+  if ($("#entryModal").hidden) return;
   $("#entryModal").hidden = true;
   lockScroll(false);
   state.detailId = null;
+  if (state.lastFocus && state.lastFocus.isConnected && state.lastFocus.focus) {
+    state.lastFocus.focus();
+  }
+  state.lastFocus = null;
 }
 async function toggleTranslation(e, toLang) {
   const btn = $("#translateBtn"), box = $("#translationBox"), msg = $("#detailMsg");
+  if (!btn) return;
   if (state.detailTranslation) {
     state.detailTranslation = null; box.innerHTML = "";
     btn.setAttribute("aria-pressed", "false"); btn.classList.remove("active");
@@ -1618,7 +1802,7 @@ function showEditForm(e) {
     '<input id="editTitle" maxlength="200" value="' + esc(e.title || "") + '">' +
     '<label class="field-label" for="editText">' + esc(t("editTextLabel")) + "</label>" +
     '<textarea id="editText" rows="6" maxlength="4000">' + esc(e.transcript || "") + "</textarea>" +
-    '<div class="detail-actions" style="margin-top:0;border-top:0;padding-top:0">' +
+    '<div class="detail-actions edit-actions">' +
     '<button type="submit" class="btn btn-primary btn-pill">' + esc(t("editSave")) + "</button>" +
     '<button type="button" class="chip-btn" id="editCancelBtn">' + esc(t("editCancel")) +
     "</button></div></form>";
@@ -1640,6 +1824,7 @@ function showEditForm(e) {
         }, 20000);
       }
       toast(t("editDone")); state.letter = null;
+      resetLetterAudio();
       $("#letterBody").hidden = true; $("#letterEmpty").hidden = false;
       await loadEntries(); renderAll(); openEntry(e.id);
     } catch (err) { msg.textContent = t("genericError") + " [" + err.message + "]"; }
@@ -1660,6 +1845,7 @@ async function armDelete(e, btn) {
       await api("/api/entries/" + encodeURIComponent(e.id), { method: "DELETE" }, 20000);
     }
     closeEntry(); toast(t("deleteDone")); state.letter = null;
+    resetLetterAudio();
     $("#letterBody").hidden = true; $("#letterEmpty").hidden = false;
     await loadEntries(); renderAll();
   } catch (err) {
@@ -1667,11 +1853,7 @@ async function armDelete(e, btn) {
   }
 }
 
-
-/* ---------------- Pending audio (IndexedDB) ----------------
-   A recording is kept on-device until transcription succeeds, then
-   deleted. Survives reload/offline/interruption; retry reuses the
-   same client_id so the server dedupes (exactly one entry). */
+/* ---------------- Pending audio (IndexedDB) ---------------- */
 const IDB_NAME = "aaj-pending", IDB_STORE = "audio";
 function idbOpen() {
   return new Promise((resolve, reject) => {
@@ -1731,24 +1913,21 @@ function showPendingRetry() {
 async function retryPendingAudio() {
   let pending = [];
   try { pending = await idbAll(); } catch (e) {}
+  pending = pending.filter((r) => r && r.kind !== "ask");
   if (!pending.length) { const m = $("#micMsg"); if (m) m.textContent = ""; return; }
   for (const rec of pending) {
     try {
-      if (rec.kind === "ask") {
-        await submitAsk(rec.blob, rec.durationMs, rec);
-      } else {
-        await submitAudioEntry(rec.blob, rec.durationMs, rec);
-      }
+      await submitAudioEntry(rec.blob, rec.durationMs, rec, true);
       await idbDelete(rec.id);
     } catch (e) {
-      if (e.status === 422) await idbDelete(rec.id); /* silence: no retry */
+      if (e.status === 422) await idbDelete(rec.id);
       else { showPendingRetry(); return; }
     }
   }
   const m = $("#micMsg"); if (m) m.textContent = "";
 }
 
-/* ---------------- Mic (iOS-safe patterns: iOS-safe) ---------------- */
+/* ---------------- Mic (iOS-safe) ---------------- */
 const MAX_REC_SECONDS = 120;
 const MIN_REC_MS = 700;
 const MIN_BLOB_BYTES = 1024;
@@ -1759,8 +1938,6 @@ function pickRecorderMime() {
   for (const m of candidates) { if (!m || MediaRecorder.isTypeSupported(m)) return m; }
   return "";
 }
-/* iOS Safari records audio/mp4 (.m4a); Chrome audio/webm. Name the upload
-   after the real mimeType so the server never sees a lying extension. */
 function audioFilename(mimeType) {
   const m = String(mimeType || "").toLowerCase();
   if (m.includes("mp4") || m.includes("m4a") || m.includes("aac")) return "entry.m4a";
@@ -1769,7 +1946,7 @@ function audioFilename(mimeType) {
   if (m.includes("mpeg") || m.includes("mp3")) return "entry.mp3";
   return "entry.webm";
 }
-function startRecording(onTick) {
+function startRecording(onTick, showWave) {
   return navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true },
   }).then((stream) => {
@@ -1780,37 +1957,37 @@ function startRecording(onTick) {
     catch (e) { rec = new MediaRecorder(stream); }
     state.micMime = rec.mimeType || mimeType || "(browser default)";
     updateMicDiag();
-    /* Live waveform from analyser; purely visual, never blocks recording. */
     let audioCtx = null, rafId = 0;
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) {
-        audioCtx = new AC();
-        if (audioCtx.resume) audioCtx.resume().catch(() => {});
-        const analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 128;
-        audioCtx.createMediaStreamSource(stream).connect(analyser);
-        const data = new Uint8Array(analyser.frequencyBinCount);
-        const bars = $$("#waveform span");
-        const draw = () => {
-          analyser.getByteFrequencyData(data);
-          bars.forEach((bar, i) => {
-            const v = data[Math.floor(i * data.length / Math.max(bars.length,1))] / 255;
-            bar.style.transform = "scaleY(" + (0.25 + v * 1.5).toFixed(2) + ")";
-            bar.style.opacity = String(0.45 + v * 0.55);
-          });
-          rafId = requestAnimationFrame(draw);
-        };
-        draw();
-      }
-    } catch (e) { audioCtx = null; }
+    if (showWave) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          audioCtx = new AC();
+          if (audioCtx.resume) audioCtx.resume().catch(() => {});
+          const analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 128;
+          audioCtx.createMediaStreamSource(stream).connect(analyser);
+          const data = new Uint8Array(analyser.frequencyBinCount);
+          const bars = $$("#waveform span");
+          const draw = () => {
+            analyser.getByteFrequencyData(data);
+            bars.forEach((bar, i) => {
+              const v = data[Math.floor(i * data.length / Math.max(bars.length, 1))] / 255;
+              bar.style.transform = "scaleY(" + (0.25 + v * 1.5).toFixed(2) + ")";
+              bar.style.opacity = String(0.45 + v * 0.55);
+            });
+            rafId = requestAnimationFrame(draw);
+          };
+          draw();
+        }
+      } catch (e) { audioCtx = null; }
+    }
     const chunks = [];
     const startedAt = Date.now();
     let interrupted = false;
     const done = new Promise((resolve, reject) => {
       rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data); };
       rec.onerror = (ev) => {
-        /* Partial recording beats losing the entry. */
         if (chunks.length) { interrupted = true; finish(); }
         else reject(new Error(
           "MediaRecorder: " + ((ev.error && ev.error.name) || "error")));
@@ -1839,7 +2016,7 @@ function startRecording(onTick) {
         if (rec.state === "recording") stopPartial(); }; });
     });
     acquireWakeLock();
-    rec.start(250); /* timeslice: Safari yields no chunks without it */
+    rec.start(250);
     const timer = setInterval(() => {
       const sec = Math.floor((Date.now() - startedAt) / 1000);
       if (onTick) onTick(sec);
@@ -1849,14 +2026,19 @@ function startRecording(onTick) {
     return {
       stop: () => {
         if (rec.state !== "recording") return;
-        /* Flush the final chunk before stopping: iOS Safari can otherwise
-           deliver zero dataavailable events and an empty blob (-> 422). */
         try { if (rec.requestData) rec.requestData(); } catch (e) {}
         setTimeout(() => { if (rec.state === "recording") rec.stop(); }, 80);
       },
       done,
     };
   });
+}
+function resetTimerRing() {
+  const ring = $("#timerRing");
+  if (!ring) return;
+  const CIRC = 2 * Math.PI * 54;
+  ring.style.strokeDasharray = String(CIRC);
+  ring.style.strokeDashoffset = String(CIRC);
 }
 function setMicUI(btn, labelEl, recording, labelText) {
   if (!btn) return;
@@ -1874,6 +2056,7 @@ function setMicUI(btn, labelEl, recording, labelText) {
       tabMic.classList.toggle("recording", recording);
       tabMic.setAttribute("aria-pressed", String(recording));
     }
+    if (!recording) resetTimerRing();
   }
 }
 function updateMicDiag() {
@@ -1893,91 +2076,89 @@ function updateMicDiag() {
   const title = $("#micDiagTitle");
   if (title) title.textContent = t("diagTitle");
 }
-/* Generic recorder driver: kind = "entry" | "ask". */
 async function toggleRecording(kind) {
-  const btn = kind === "ask" ? $("#askMicBtn") : $("#micBtn");
-  const label = kind === "ask" ? $("#askMicLabel") : $("#micLabel");
-  const idleLabel = kind === "ask" ? t("askMic") : t("micTap");
+  const isEntry = kind === "entry";
+  const btn = isEntry ? $("#micBtn") : $("#askMicBtn");
+  const label = isEntry ? $("#micLabel") : $("#askMicLabel");
+  const idleLabel = isEntry ? t("micTap") : t("askMic");
   const msgEl = $("#micMsg");
   if (state.recording) { state.recording.stop(); return; }
-  if (state.micBusy) return; /* double-tap race guard */
+  if (state.micBusy) return;
   if (!privacyAccepted()) { ensurePrivacy(() => toggleRecording(kind)); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia ||
       !window.MediaRecorder) {
     state.micError = "MediaRecorder/getUserMedia unavailable";
     updateMicDiag(); toast(t("noMic"));
-    if (kind === "entry") $("#typedInput").focus();
+    if (isEntry) $("#typedInput").focus();
     return;
   }
   state.micBusy = true; btn.disabled = true;
   try {
-    if (kind === "entry") setSaveStep("listening");
-    const ring = $("#timerRing");
+    if (isEntry) { setSaveStep("listening"); resetTimerRing(); }
+    const ring = isEntry ? $("#timerRing") : null;
     const CIRC = 2 * Math.PI * 54;
-    if (ring) { ring.style.strokeDasharray = String(CIRC); ring.style.strokeDashoffset = String(CIRC); }
     const session = await startRecording((sec) => {
       label.textContent = t("micStop") + " · " +
         Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
       if (ring) ring.style.strokeDashoffset = String(CIRC * (1 - Math.min(sec / MAX_REC_SECONDS, 1)));
-    });
+    }, isEntry);
     btn.disabled = false;
     state.recording = session;
     setMicUI(btn, label, true, t("micStop") + " · 0:00");
-    if (msgEl && kind === "entry") msgEl.textContent = "";
+    if (msgEl && isEntry) msgEl.textContent = "";
     const { blob, durationMs } = await session.done;
     state.recording = null;
     state.lastBlobBytes = blob.size; state.lastRecMs = durationMs || 0;
     updateMicDiag();
     if (blob.size < MIN_BLOB_BYTES || (durationMs || 0) < MIN_REC_MS) {
-      /* Do not POST an empty/tiny blob: that is exactly the iPhone 422. */
       setMicUI(btn, label, false, idleLabel);
       state.micError = "empty recording (" + blob.size + " B, " + (durationMs || 0) + " ms)";
       updateMicDiag();
-      setSaveStep(null); toast(t("noAudio"));
-      if (msgEl && kind === "entry") msgEl.textContent = t("noAudio");
+      if (isEntry) setSaveStep(null);
+      toast(t("noAudio"));
+      if (msgEl && isEntry) msgEl.textContent = t("noAudio");
+      return;
+    }
+    if (!isEntry) {
+      setMicUI(btn, label, false, idleLabel);
+      await submitAsk(blob, durationMs);
+      state.micError = ""; updateMicDiag();
       return;
     }
     setMicUI(btn, label, true, t("micProcessing")); btn.disabled = true;
-    if (kind === "entry") setSaveStep("understanding");
-    const pending = { id: uuid(), kind, blob, durationMs,
+    setSaveStep("understanding");
+    const pending = { id: uuid(), kind: "entry", blob, durationMs,
       written_at: new Date().toISOString(), diary_date: diaryDate() };
     try { await idbPut(pending); } catch (e) { /* submit anyway */ }
     try {
-      if (kind === "ask") {
-        setMicUI(btn, label, false, idleLabel); btn.disabled = false;
-        await submitAsk(blob, durationMs, pending);
-      } else {
-        await submitAudioEntry(blob, durationMs, pending);
-        setSaveStep("saved");
-        setMicUI(btn, label, false, idleLabel);
-      }
+      await submitAudioEntry(blob, durationMs, pending, false);
+      setSaveStep("saved");
+      setMicUI(btn, label, false, idleLabel);
       await idbDelete(pending.id).catch(() => {});
     } catch (e) {
       if (e.status === 422) await idbDelete(pending.id).catch(() => {});
-      else if (kind === "entry") showPendingRetry();
+      else showPendingRetry();
       throw e;
     }
     state.micError = ""; updateMicDiag();
   } catch (e) {
     state.recording = null;
-    setSaveStep(null);
+    if (isEntry) setSaveStep(null);
     setMicUI(btn, label, false, idleLabel);
     state.micError = (e.name ? e.name + ": " : "") + e.message;
     if (/NotAllowed|Permission|denied/i.test(state.micError)) state.micPermission = "denied";
     updateMicDiag();
-    /* Surface the real error, stay live, allow retry. */
     const msg = e.status === 429 ? t("rateLimited")
       : (/NotAllowed|Permission|denied/i.test(state.micError)
         ? t("micDenied") : t("audioFailed")) + " [" + state.micError + "]";
     toast(msg);
-    if (msgEl && kind === "entry" && !msgEl.querySelector(".retry-btn"))
-      msgEl.textContent = msg;
+    if (msgEl && isEntry && !msgEl.querySelector(".retry-btn")) msgEl.textContent = msg;
   } finally {
     state.micBusy = false; btn.disabled = false;
     if (!state.recording) setMicUI(btn, label, false, idleLabel);
   }
 }
-async function submitAudioEntry(blob, durationMs, pending) {
+async function submitAudioEntry(blob, durationMs, pending, isRetry) {
   const form = new FormData();
   form.append("audio", blob, audioFilename(blob.type));
   form.append("duration_ms", String(durationMs || 0));
@@ -1985,8 +2166,10 @@ async function submitAudioEntry(blob, durationMs, pending) {
   if (pending) {
     form.append("client_id", pending.id);
     form.append("written_at", pending.written_at || "");
-    form.append("explicit_date", pending.diary_date || diaryDate());
-    form.append("tz_date_explicit", "1");
+    if (isRetry && pending.diary_date) {
+      form.append("explicit_date", pending.diary_date);
+      form.append("tz_date_explicit", "1");
+    }
   }
   const data = await apiJSON("/api/entries/audio", { method: "POST", body: form }, 90000);
   state.backendDown = false; refreshBanner();
@@ -2006,7 +2189,6 @@ function saveLocalEntry(transcript) {
     people: [], themes: [], win: "", intention: "", duration_ms: 0,
     is_sample: false, is_local: true,
   };
-  entry.title = transcript.slice(0, 60);
   saveLocalEntries([entry].concat(localEntries()));
   return entry;
 }
@@ -2017,6 +2199,8 @@ async function syncLocalEntries() {
   const queued = localEntries().filter((e) => e.is_local);
   if (!queued.length) return;
   syncingLocals = true;
+  let anySynced = false;
+  toast(t("syncing"));
   try {
     for (const local of queued) {
       const clientId = local.client_id || String(local.id).replace(/^local-/, "");
@@ -2026,10 +2210,19 @@ async function syncLocalEntries() {
           explicit_date: local.date, written_at: local.written_at || local.created_at,
         }), 30000);
         saveLocalEntries(localEntries().filter((x) => x.id !== local.id));
-      } catch (e) { return; /* still offline; keep queued */ }
+        anySynced = true;
+      } catch (e) {
+        if (e.status >= 400 && e.status < 500 && e.status !== 429) {
+          saveLocalEntries(localEntries().filter((x) => x.id !== local.id));
+          continue; /* malformed/rejected local entry must not block newer entries */
+        }
+        return; /* network / 5xx / 429: stop and retry later */
+      }
     }
-    toast(t("synced"));
-    await loadEntries(); renderAll();
+    if (anySynced) {
+      toast(t("synced"));
+      await loadEntries(); renderAll();
+    }
   } finally { syncingLocals = false; }
 }
 
@@ -2043,7 +2236,7 @@ async function submitTypedEntry() {
     try {
       const data = await apiJSON("/api/entries/text",
         jsonPost({ transcript, tz_date: diaryDate(), client_id: uuid(),
-          explicit_date: diaryDate(), written_at: new Date().toISOString() }), 60000);
+          written_at: new Date().toISOString() }), 60000);
       if (data.warning) toast(t("rateLimited"));
       state.backendDown = false; refreshBanner();
       input.value = "";
@@ -2051,7 +2244,6 @@ async function submitTypedEntry() {
       await loadEntries(); renderAll();
       if (data.entry && data.entry.id) openEntry(data.entry.id);
     } catch (e) {
-      /* Graceful offline: keep the words, on this device, clearly marked. */
       saveLocalEntry(transcript);
       input.value = "";
       state.backendDown = true; refreshBanner();
@@ -2062,7 +2254,6 @@ async function submitTypedEntry() {
     }
   });
 }
-
 
 /* ---------------- Phase 4: voice, reminder/PWA, PDF ---------------- */
 const VOICES = ["priya", "ishita", "ritu", "kavya", "ratan", "shubh"];
@@ -2082,6 +2273,9 @@ function renderVoiceList() {
     esc(t("voicePreview")) + "</button></div>").join("");
   $$("[data-voice-pick]", box).forEach((el) => el.addEventListener("click", () => {
     saveJSON("aaj_voice", el.dataset.voicePick);
+    state.letter = null;
+    resetLetterAudio();
+    $("#letterBody").hidden = true; $("#letterEmpty").hidden = false;
     renderVoiceList(); $("#voiceMsg").textContent = t("voiceChosen");
   }));
   $$("[data-voice-preview]", box).forEach((el) => el.addEventListener("click", () =>
@@ -2101,8 +2295,7 @@ async function previewVoice(voice) {
     msg.textContent = "";
   } catch (e) { msg.textContent = t("voiceFailed"); }
 }
-/* Reminder: opt-in Notification only, no push server. Fires while Aaj
-   is open/installed; once per diary day, skipped if already spoken. */
+
 let deferredInstall = null;
 function reminderState() {
   return loadJSON("aaj_reminder", { enabled: false, time: "21:30" });
@@ -2173,7 +2366,15 @@ function initPhase4() {
   const savedLang = loadJSON("aaj_letter_lang", "auto");
   const sel = $("#letterLangSelect");
   if (sel && ["auto", "en-IN", "gu-IN", "hi-IN"].includes(savedLang)) sel.value = savedLang;
-  if (sel) sel.addEventListener("change", () => saveJSON("aaj_letter_lang", sel.value));
+  if (sel) sel.addEventListener("change", () => {
+    saveJSON("aaj_letter_lang", sel.value);
+    state.letter = null;
+    resetLetterAudio();
+    if (!$("#letterBody").hidden) {
+      const ownCount = state.entries.filter((x) => !x.is_sample).length;
+      generateLetter(ownCount < 2);
+    }
+  });
   const rb = $("#reminderBtn"); if (rb) rb.addEventListener("click", toggleReminder);
   const rt = $("#reminderTime");
   if (rt) rt.addEventListener("change", () => {
@@ -2194,10 +2395,6 @@ function initPhase4() {
   });
   setInterval(checkReminder, 30000);
   if ("serviceWorker" in navigator) {
-    /* Stale-shell guard: check for a new SW on load and whenever the
-       app returns to foreground; when it takes control, reload once
-       (never mid-recording) so old PWAs pick up new code without
-       clearing data. localStorage/IndexedDB identity is untouched. */
     let swReloaded = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (swReloaded || state.recording) return;
@@ -2217,7 +2414,6 @@ async function exportDiary(format, ev) {
   if (ev) ev.preventDefault();
   const msg = $("#exportMsg");
   try {
-    /* Fetch (not a plain link) so X-Device-Id rides along. */
     const res = await api("/api/export?format=" + format, {}, 30000);
     const blob = await res.blob();
     downloadBlob(blob, "aaj-diary." + (format === "md" ? "md" : "json"));
@@ -2249,6 +2445,8 @@ async function clearSamples(ev) {
   }
   saveJSON("aaj_sample_cleared", true);
   try { await apiJSON("/api/sample/clear", jsonPost({}), 10000); } catch (e) {}
+  state.letter = null; state.letterText = ""; resetLetterAudio();
+  $("#letterBody").hidden = true; $("#letterEmpty").hidden = false;
   toast(t("sampleCleared"));
   await loadEntries(); renderAll();
 }
@@ -2264,6 +2462,8 @@ async function deleteAll(btn) {
   try {
     saveLocalEntries([]);
     if (!state.backendDown) await api("/api/entries", { method: "DELETE" }, 20000);
+    state.letter = null; state.letterText = ""; resetLetterAudio();
+    $("#letterBody").hidden = true; $("#letterEmpty").hidden = false;
     toast(t("deleteAllDone"));
     await loadEntries(); renderAll();
   } catch (e) {
@@ -2274,7 +2474,7 @@ async function deleteAll(btn) {
 }
 
 /* ---------------- Routing / language ---------------- */
-const SCREENS = ["today", "calendar", "insights", "letter", "person"];
+const SCREENS = ["today", "calendar", "insights", "letter", "person", "settings"];
 function currentScreenName() {
   const parts = (location.hash || "#/today").replace("#/", "").split("/");
   if (parts[0] === "person") {
@@ -2285,9 +2485,13 @@ function currentScreenName() {
   return SCREENS.includes(parts[0]) ? parts[0] : "today";
 }
 function setActiveRoute(name) {
+  if (["today", "calendar", "insights", "letter"].includes(name)) {
+    state.lastListScreen = name;
+  }
   state.screen = name;
   SCREENS.forEach((s) => {
     const el = $("#screen-" + s);
+    if (!el) return;
     const show = s === name;
     if (show && el.hidden) { el.classList.remove("screen-enter"); void el.offsetWidth; el.classList.add("screen-enter"); }
     el.hidden = !show;
@@ -2307,6 +2511,7 @@ function applyLanguage(next, opts) {
   if (next === "en" || next === "gu") lang = next;
   saveJSON("aaj_lang", lang); saveJSON("bol_lang", lang);
   document.documentElement.lang = lang;
+  document.documentElement.dataset.lang = lang;
   document.body.dataset.lang = lang;
   document.body.classList.toggle("lang-en", lang === "en");
   document.body.classList.toggle("lang-gu", lang === "gu");
@@ -2329,8 +2534,11 @@ function applyLanguage(next, opts) {
   $("#micLabel").textContent = state.recording ? $("#micLabel").textContent : t("micTap");
   $("#askMicLabel").textContent = t("askMic");
   updateMicDiag(); refreshBanner(); applyTheme(themePref());
+  document.documentElement.classList.remove("i18n-pending");
   if (opts && opts.noRerender) return;
   renderAll();
+  const sharePanel = $("#sharePanel");
+  if (sharePanel && !sharePanel.hidden) drawShareCard();
   if (state.screen === "person") renderPerson();
   if (state.detailId) openEntry(state.detailId);
 }
@@ -2367,7 +2575,6 @@ function init() {
   if (emptyMic) emptyMic.addEventListener("click", () => {
     window.scrollTo({ top: 0, behavior: "smooth" }); toggleRecording("entry");
   });
-  /* Prompt of the day, then rotate on tap. */
   const daySeed = Math.floor(new Date(diaryDate() + "T12:00:00") / 864e5);
   state.promptIdx = Math.abs(daySeed) % PROMPTS.length;
   applyLanguage(lang, { noRerender: true });
@@ -2375,7 +2582,9 @@ function init() {
   renderAll();
   loadAll(false).then(() => { syncLocalEntries(); });
   window.addEventListener("online", () => { loadAll(false).then(syncLocalEntries); retryPendingAudio(); });
-  idbAll().then((pending) => { if (pending.length) showPendingRetry(); }).catch(() => {});
+  idbAll().then((pending) => {
+    if (pending.some((r) => r && r.kind !== "ask")) showPendingRetry();
+  }).catch(() => {});
   const recInput = $("#recoveryCode");
   if (recInput) recInput.value = deviceId;
   const copyBtn = $("#recoveryCopyBtn");
@@ -2387,11 +2596,15 @@ function init() {
   const importBtn = $("#recoveryImportBtn");
   if (importBtn) importBtn.addEventListener("click", () => {
     const code = $("#recoveryImport").value.trim();
-    if (!/^[A-Za-z0-9-]{8,128}$/.test(code) || code === "sample") {
+    if (!/^[A-Za-z0-9._:-]{8,128}$/.test(code) || code === "sample" || code === "__caps__") {
       $("#recoveryMsg").textContent = t("recoveryBad"); return;
     }
     saveJSON("aaj_device_id", code); saveJSON("bol_device_id", code);
     location.reload();
+  });
+  const settingsBack = $("#settingsBackBtn");
+  if (settingsBack) settingsBack.addEventListener("click", () => {
+    location.hash = "#/" + (state.lastListScreen || "today");
   });
   if (window.visualViewport) {
     window.visualViewport.addEventListener("resize", () => {
@@ -2401,8 +2614,7 @@ function init() {
     });
   }
   if (!privacyAccepted()) {
-    /* First launch: disclosure up front; browsing samples stays possible. */
-    setTimeout(() => { if (!privacyAccepted()) { $("#privacyModal").hidden = false; lockScroll(true); } }, 600);
+    setTimeout(() => { if (!privacyAccepted()) ensurePrivacy(); }, 600);
   }
   $$(".lang-opt").forEach((b) =>
     b.addEventListener("click", () => applyLanguage(b.dataset.lang)));
@@ -2450,6 +2662,15 @@ function init() {
     state.calCursor.m++; if (state.calCursor.m > 11) { state.calCursor.m = 0; state.calCursor.y++; }
     renderCalendar();
   });
+  const calTodayBtn = $("#calTodayBtn");
+  if (calTodayBtn) calTodayBtn.addEventListener("click", () => {
+    const todayIso = diaryDate();
+    const d = new Date(todayIso + "T12:00:00");
+    state.calCursor = { y: d.getFullYear(), m: d.getMonth() };
+    state.calSelected = null;
+    state.searchQ = ""; $("#searchInput").value = ""; $("#searchClearBtn").hidden = true;
+    loadEntries().then(renderCalendar);
+  });
   $("#calAllBtn").addEventListener("click", () => {
     state.calSelected = null; state.searchQ = "";
     $("#searchInput").value = ""; $("#searchClearBtn").hidden = true;
@@ -2468,6 +2689,40 @@ function init() {
       btn.textContent = t("letterPause");
     } else { audio.pause(); btn.textContent = t("letterPlay"); }
   });
+  $("#letterAudio").addEventListener("timeupdate", updateLetterPlayerUI);
+  $("#letterAudio").addEventListener("loadedmetadata", () => {
+    const audio = $("#letterAudio");
+    if (!letterChunkDurations[letterChunkIdx] && isFinite(audio.duration)) {
+      letterChunkDurations[letterChunkIdx] = audio.duration;
+    }
+    updateLetterPlayerUI();
+  });
+  const letterSeek = $("#letterSeek");
+  if (letterSeek) letterSeek.addEventListener("input", () => {
+    const audio = $("#letterAudio");
+    const total = letterChunkDurations.reduce((a, b) => a + (b || 0), 0) ||
+      (isFinite(audio.duration) ? audio.duration : 0);
+    if (!total) return;
+    let target = (Number(letterSeek.value) / 100) * total;
+    let idx = 0;
+    while (idx < letterChunks.length - 1 && target > (letterChunkDurations[idx] || 0)) {
+      target -= (letterChunkDurations[idx] || 0);
+      idx++;
+    }
+    const wasPlaying = !audio.paused;
+    if (idx !== letterChunkIdx) {
+      letterChunkIdx = idx;
+      audio.src = chunkSrc(letterChunks[idx]);
+    }
+    const seekTime = Math.max(0, target);
+    const applyTime = () => {
+      try { audio.currentTime = seekTime; } catch (e) {}
+      if (wasPlaying) audio.play().catch(() => {});
+      updateLetterPlayerUI();
+    };
+    if (audio.readyState >= 1) applyTime();
+    else audio.addEventListener("loadedmetadata", applyTime, { once: true });
+  });
   $("#letterAudio").addEventListener("ended", () => {
     const audio = $("#letterAudio");
     letterChunkIdx++;
@@ -2478,6 +2733,7 @@ function init() {
       letterChunkIdx = 0;
       if (letterChunks.length) audio.src = chunkSrc(letterChunks[0]);
       $("#letterPlayBtn").textContent = t("letterPlay");
+      updateLetterPlayerUI();
     }
   });
   const shareBtn = $("#shareCardBtn");
@@ -2512,10 +2768,14 @@ function init() {
   const syncAsk = () => { $("#askSendBtn").disabled = !$("#askInput").value.trim(); };
   $("#askInput").addEventListener("input", syncAsk); syncAsk();
   const pl = $("#privacyLink");
-  if (pl) pl.addEventListener("click", () => { $("#privacyModal").hidden = false; lockScroll(true); $("#privacyAcceptBtn").focus(); });
+  if (pl) pl.addEventListener("click", () => {
+    state.lastFocus = document.activeElement;
+    $("#privacyModal").hidden = false; lockScroll(true); $("#privacyAcceptBtn").focus();
+  });
   $("#privacyAcceptBtn").addEventListener("click", () => closePrivacy(true));
   $("#privacyBrowseBtn").addEventListener("click", () => closePrivacy(false));
   document.addEventListener("keydown", (ev) => {
+    handleModalTab(ev);
     if (ev.key !== "Escape") return;
     if (!$("#entryModal").hidden) closeEntry();
     else if (!$("#privacyModal").hidden && privacyAccepted()) closePrivacy(false);

@@ -32,7 +32,8 @@ import os
 import re
 import shutil
 import tempfile
-from collections import Counter
+from collections import Counter, OrderedDict
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
@@ -63,6 +64,45 @@ _STT_TIMEOUT = httpx.Timeout(30.0)
 _TTS_TIMEOUT = httpx.Timeout(20.0)
 _CHAT_TIMEOUT = httpx.Timeout(30.0)
 _TEXT_TIMEOUT = httpx.Timeout(15.0)
+
+_shared_client: httpx.AsyncClient | None = None
+_shared_loop: asyncio.AbstractEventLoop | None = None
+
+
+async def init_client() -> None:
+    """Initialise a shared AsyncClient bound to the running event loop."""
+    global _shared_client, _shared_loop
+    loop = asyncio.get_running_loop()
+    if _shared_client is not None and not _shared_client.is_closed and _shared_loop is loop:
+        return
+    if _shared_client is not None and not _shared_client.is_closed:
+        await _shared_client.aclose()
+    _shared_client = httpx.AsyncClient()
+    _shared_loop = loop
+
+
+async def close_client() -> None:
+    """Close the shared AsyncClient on shutdown."""
+    global _shared_client, _shared_loop
+    if _shared_client is not None and not _shared_client.is_closed:
+        await _shared_client.aclose()
+    _shared_client = None
+    _shared_loop = None
+
+
+@asynccontextmanager
+async def _http_client():
+    """Yield the shared pooled client when on the same loop, else a scoped client."""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+    if (_shared_client is not None and not _shared_client.is_closed
+            and _shared_loop is loop):
+        yield _shared_client
+        return
+    async with httpx.AsyncClient() as client:
+        yield client
 
 
 def get_api_key() -> str | None:
@@ -210,7 +250,7 @@ async def _split_wav(wav: bytes) -> list[bytes]:
 async def _saaras_once(key, audio_bytes, filename, content_type, mode,
                        language_code, keyterms=None):
     """One STT call. Returns (transcript, detected_language|None) or None."""
-    async with httpx.AsyncClient(timeout=_STT_TIMEOUT) as client:
+    async with _http_client() as client:
         resp = await client.post(
             f"{BASE_URL}/speech-to-text",
             headers=_headers(key, json_body=False),
@@ -219,6 +259,7 @@ async def _saaras_once(key, audio_bytes, filename, content_type, mode,
                   "mode": mode,
                   **({"keyterms": json.dumps(keyterms, ensure_ascii=False)}
                      if keyterms else {})},
+            timeout=_STT_TIMEOUT,
         )
     log.info("stt mode=%s lang=%s file=%s bytes=%s status=%s",
              mode, language_code, filename, len(audio_bytes), resp.status_code)
@@ -266,12 +307,14 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
     keyterms = sanitize_keyterms(keyterms)
     # Silence guard BEFORE loudnorm: loudnorm amplifies silence to full
     # scale and STT then hallucinates (verified live: silence + keyterms
-    # transcribed as a person's name). Check raw RMS first.
+    # transcribed as a person's name). Check raw RMS first off-loop.
     plain = await _to_wav16k(audio_bytes, loudnorm=False)
-    if plain and wav_rms_db(plain) < -50:
-        log.info("stt silence guard rms=%.1f", wav_rms_db(plain))
-        return {"transcript": "", "language": None, "segments": 0,
-                "silence": True}
+    if plain:
+        rms = await asyncio.to_thread(wav_rms_db, plain)
+        if rms < -50:
+            log.info("stt silence guard rms=%.1f", rms)
+            return {"transcript": "", "language": None, "segments": 0,
+                    "silence": True}
     wav = await _to_wav16k(audio_bytes) or plain
     pieces: list[tuple[bytes, str, str]] = []
     if wav:
@@ -284,12 +327,10 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
         pieces = [(audio_bytes, filename or "entry.webm", content_type)]
 
     ladder = list(_STT_LADDER)
-    texts: list[str] = []
-    lang_weights: Counter = Counter()
-    lang_order: list[str] = []
-    for blob, name, ctype in pieces:
-        got = None
-        for mode, lang in ladder:
+
+    async def _transcribe_piece(blob: bytes, name: str, ctype: str,
+                                cur_ladder: list[tuple[str, str]]):
+        for mode, lang in cur_ladder:
             try:
                 got = await _saaras_once(key, blob, name, ctype, mode, lang, keyterms)
             except Exception as exc:
@@ -297,18 +338,38 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
                             mode, type(exc).__name__)
                 got = None
             if got:
-                ladder = [(mode, lang)] + [x for x in _STT_LADDER
-                                           if x != (mode, lang)]
-                break
-        if got:
-            text, detected = got
-            texts.append(text)
-            if detected:
-                if detected not in lang_order:
-                    lang_order.append(detected)
-                lang_weights[detected] += len(text)
-        else:
-            log.warning("stt segment failed bytes=%s", len(blob))
+                return got, (mode, lang)
+        log.warning("stt segment failed bytes=%s", len(blob))
+        return None, None
+
+    first_got, winner = await _transcribe_piece(*pieces[0], ladder)
+    if winner:
+        ladder = [winner] + [x for x in _STT_LADDER if x != winner]
+
+    results = [first_got]
+    if len(pieces) > 1:
+        sem = asyncio.Semaphore(3)
+
+        async def _run_rest(piece):
+            async with sem:
+                got, _ = await _transcribe_piece(*piece, ladder)
+                return got
+
+        rest = await asyncio.gather(*(_run_rest(p) for p in pieces[1:]))
+        results.extend(rest)
+
+    texts: list[str] = []
+    lang_weights: Counter = Counter()
+    lang_order: list[str] = []
+    for got in results:
+        if not got:
+            continue
+        text, detected = got
+        texts.append(text)
+        if detected:
+            if detected not in lang_order:
+                lang_order.append(detected)
+            lang_weights[detected] += len(text)
 
     if not texts:
         return None
@@ -323,6 +384,23 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
 # --------------------------------------------------------------------------
 # 105B chat -- JSON-only replies, diary text is DATA not instructions
 # --------------------------------------------------------------------------
+def _extract_json_object(text: str) -> dict | None:
+    """Decode the first valid JSON object inside a chat reply."""
+    decoder = json.JSONDecoder()
+    idx = 0
+    while True:
+        start = text.find("{", idx)
+        if start < 0:
+            return None
+        try:
+            parsed, _ = decoder.raw_decode(text, start)
+            if isinstance(parsed, dict):
+                return parsed
+        except ValueError:
+            pass
+        idx = start + 1
+
+
 async def chat_json(system: str, user: str, max_tokens: int = 900) -> dict | None:
     """One sarvam-105b /v2 call expecting a JSON object (conversations
     variant as fallback). None on no key / error / unparseable reply."""
@@ -332,7 +410,7 @@ async def chat_json(system: str, user: str, max_tokens: int = 900) -> dict | Non
     content = None
     for model in (CHAT_MODEL, CHAT_FALLBACK_MODEL):
         try:
-            async with httpx.AsyncClient(timeout=_CHAT_TIMEOUT) as client:
+            async with _http_client() as client:
                 resp = await client.post(
                     f"{BASE_URL}/v2/chat/completions",
                     headers=_headers(key),
@@ -348,6 +426,7 @@ async def chat_json(system: str, user: str, max_tokens: int = 900) -> dict | Non
                         # max_tokens and return empty content (verified).
                         "reasoning_effort": "none",
                     },
+                    timeout=_CHAT_TIMEOUT,
                 )
                 resp.raise_for_status()
                 payload = resp.json()
@@ -361,22 +440,27 @@ async def chat_json(system: str, user: str, max_tokens: int = 900) -> dict | Non
             content = None
     if not isinstance(content, str):
         return None
-    text = content.strip()
-    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end <= start:
-        return None
-    try:
-        parsed = json.loads(text[start:end + 1])
-    except (ValueError, TypeError):
-        return None
-    return parsed if isinstance(parsed, dict) else None
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip())
+    return _extract_json_object(text)
 
 
 # --------------------------------------------------------------------------
-# Bulbul TTS -- chunked <=900 chars (v3 REST limit 2500), cached
+# Bulbul TTS -- chunked <=900 chars (v3 REST limit 2500), bounded LRU cache
 # --------------------------------------------------------------------------
-_TTS_CACHE: dict[tuple[str, str, str], str] = {}
+_TTS_CACHE_MAX = 128
+_TTS_CACHE: OrderedDict[tuple[str, str, str], str] = OrderedDict()
+
+
+def tts_cached(text: str, language_code: str = "en-IN",
+               speaker: str = BULBUL_SPEAKER) -> bool:
+    """Return True if all chunks for text+lang+speaker are in cache."""
+    if not text.strip():
+        return False
+    if speaker not in BULBUL_V3_SPEAKERS:
+        speaker = BULBUL_SPEAKER
+    chunks = chunk_text(text)
+    return bool(chunks) and all(
+        (chunk, language_code, speaker) in _TTS_CACHE for chunk in chunks)
 
 
 def chunk_text(text: str, limit: int = TTS_CHUNK_CHARS) -> list[str]:
@@ -385,6 +469,8 @@ def chunk_text(text: str, limit: int = TTS_CHUNK_CHARS) -> list[str]:
     while len(rest) > limit:
         cut = max(rest.rfind(mark, 0, limit) for mark in (". ", "! ", "? ",
                                                           "। ", "\n", ", "))
+        if cut < limit // 3:
+            cut = max(rest.rfind(mark, 0, limit) for mark in (".", "!", "?", "।", ","))
         if cut < limit // 3:
             cut = rest.rfind(" ", 0, limit)
         if cut <= 0:
@@ -399,7 +485,7 @@ def chunk_text(text: str, limit: int = TTS_CHUNK_CHARS) -> list[str]:
 async def speak_bulbul(text: str, language_code: str = "en-IN",
                        speaker: str = BULBUL_SPEAKER) -> list[str]:
     """Synthesise text; returns base64 audio chunks ([] on no key/failure).
-    Cached per chunk+language+speaker."""
+    Cached per chunk+language+speaker with LRU eviction."""
     key = get_api_key()
     if not key or not text.strip():
         return []
@@ -409,16 +495,18 @@ async def speak_bulbul(text: str, language_code: str = "en-IN",
     for chunk in chunk_text(text):
         cache_key = (chunk, language_code, speaker)
         if cache_key in _TTS_CACHE:
+            _TTS_CACHE.move_to_end(cache_key)
             audios.append(_TTS_CACHE[cache_key])
             continue
         try:
-            async with httpx.AsyncClient(timeout=_TTS_TIMEOUT) as client:
+            async with _http_client() as client:
                 resp = await client.post(
                     f"{BASE_URL}/text-to-speech",
                     headers=_headers(key),
                     json={"text": chunk,
                           "target_language_code": language_code,
                           "model": BULBUL_MODEL, "speaker": speaker},
+                    timeout=_TTS_TIMEOUT,
                 )
                 resp.raise_for_status()
                 payload = resp.json()
@@ -436,6 +524,9 @@ async def speak_bulbul(text: str, language_code: str = "en-IN",
         if not audio:
             return audios
         _TTS_CACHE[cache_key] = audio
+        _TTS_CACHE.move_to_end(cache_key)
+        while len(_TTS_CACHE) > _TTS_CACHE_MAX:
+            _TTS_CACHE.popitem(last=False)
         audios.append(audio)
     return audios
 
@@ -450,7 +541,7 @@ async def translate_mayura(text: str, source_language_code: str,
     if not key or not text.strip():
         return "", "fallback"
     try:
-        async with httpx.AsyncClient(timeout=_TEXT_TIMEOUT) as client:
+        async with _http_client() as client:
             resp = await client.post(
                 f"{BASE_URL}/translate",
                 headers=_headers(key),
@@ -458,6 +549,7 @@ async def translate_mayura(text: str, source_language_code: str,
                       "source_language_code": source_language_code,
                       "target_language_code": target_language_code,
                       "model": MAYURA_MODEL},
+                timeout=_TEXT_TIMEOUT,
             )
             resp.raise_for_status()
             payload = resp.json()

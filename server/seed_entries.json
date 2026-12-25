@@ -7,7 +7,7 @@
       "is_sample": true,
       "language": "gu-IN",
       "mood_label": "mixed",
-      "mood_score": 1,
+      "mood_score": 0,
       "people": [
         {
           "name": "Baa",
@@ -114,7 +114,7 @@
       "is_sample": true,
       "language": "en-IN",
       "mood_label": "calm",
-      "mood_score": 0,
+      "mood_score": 1,
       "people": [
         {
           "name": "Papa",
@@ -147,7 +147,7 @@
       "is_sample": true,
       "language": "gu-IN",
       "mood_label": "happy",
-      "mood_score": 1,
+      "mood_score": 2,
       "people": [
         {
           "name": "Rohan",
