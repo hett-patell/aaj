@@ -560,7 +560,8 @@ def test_idempotent_text_and_written_at(client, device_a):
     payload = {"transcript": "Offline entry written at night, calm.",
                "client_id": "local-abc-123",
                "explicit_date": "2026-12-24",
-               "written_at": "2026-12-24T23:30:00+05:30"}
+               "written_at": "2026-12-24T23:30:00+05:30",
+               "delete_generation": 0}
     first = client.post("/api/entries/text", json=payload,
                         headers=device_a).json()
     second = client.post("/api/entries/text", json=payload,
@@ -636,7 +637,7 @@ def test_audio_silence_creates_no_entry(client, device_a, monkeypatch):
     monkeypatch.setattr(sarvam_client, "transcribe_saaras", fake_stt)
     resp = client.post("/api/entries/audio",
                        files={"audio": ("entry.m4a", b"x" * 4096, "audio/mp4")},
-                       headers=device_a)
+                       data={"delete_generation": "0"}, headers=device_a)
     assert resp.status_code == 422
     assert client.get("/api/entries?include_sample=0",
                       headers=device_a).json()["entries"] == []
