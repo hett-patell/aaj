@@ -1033,6 +1033,13 @@ def sample_clear(x_device_id: str | None = Header(None)) -> dict:
 # ---------------------------------------------------------------------------
 # Entries CRUD
 # ---------------------------------------------------------------------------
+@app.get("/api/entries/generation")
+def entry_generation(x_device_id: str | None = Header(None)) -> dict:
+    device = device_id_header(x_device_id)
+    with closing(_db()) as conn:
+        return {"generation": _device_generation(conn, device)}
+
+
 @app.get("/api/entries")
 def list_entries(q: str = "", include_sample: int | None = None,
                  x_device_id: str | None = Header(None)) -> dict:
