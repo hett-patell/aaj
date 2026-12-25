@@ -74,6 +74,7 @@ const I18N = {
     micAria: "બોલવા માટે દબાવો", micTap: "બોલવા દબાવો",
     micStop: "અટકાવવા દબાવો", micProcessing: "સાંભળીને લખીએ છીએ…",
     micConsent: "માઇક દબાવો, દિવસની વાત બોલો (બે મિનિટ સુધી), ફરી દબાવીને અટકાવો. અવાજ લખાણ માટે સર્વર પર જાય છે અને સચવાતો નથી.",
+    typedToggle: "લખવું છે?", settingsTitle: "સેટિંગ્સ", privacyLink: "ગોપનીયતા", samplePreview: "નમૂના નોંધોની ઝલક — તમારા આંકડા પહેલી નોંધથી શરૂ થશે.", sampleChip: "{n} નમૂના નોંધો", totalChipOne: "કુલ 1 નોંધ", calSearchTitleOne: "\u201c{q}\u201d માટે 1 નોંધ", mergeChoose: "નામ પસંદ કરો", mergeConfirm: "{from} ને {to} માં ભેળવવું? ફરી દબાવો", clearSampleArm: "ખરેખર નમૂના કાઢવા? ફરી દબાવો", moodLegend: "દરેક ટપકું એક દિવસ — ઊંચું એટલે સારો મૂડ.", letterSampleNote: "નમૂનાથી પત્રની ઝલક મળશે; તમારો પત્ર તમારી નોંધોમાંથી બનશે.",
     typedLabel: "અથવા અહીં લખો:",
     typedPlaceholder: "આજે શું થયું? જેમ બોલો છો એમ લખો…",
     typedHint: "કોઈપણ ભાષા ચાલશે — ગુજરાતી, हिन्दी, English, Hinglish.",
@@ -188,14 +189,15 @@ const I18N = {
     navAria: "Main", navToday: "Today", navCalendar: "Calendar",
     navInsights: "Insights", navLetter: "Letter",
     sampleBadge: "Sample entries", langAria: "Choose language",
-    heroLede: "Speak your day, in your language. Hindi, Gujarati, Tamil, Bengali, English, Hinglish — any language, just as you talk.",
+    heroLede: "One minute, any language — just as you talk.",
     greetMorning: "Good morning", greetAfternoon: "Namaste", greetEvening: "Good evening",
     greetNight: "Up late", greetSub: "How was today?",
     streakLabel: "day streak", streakOne: "day streak",
     promptLabel: "Today's prompt", promptNext: "Another prompt",
     micAria: "Tap to talk", micTap: "Tap and talk",
     micStop: "Tap to stop", micProcessing: "Listening back, writing it down…",
-    micConsent: "Tap the mic, talk about your day (up to two minutes), tap again to stop. Your voice goes to the server to be written down and is not stored.",
+    micConsent: "Your voice is transcribed, never stored.",
+    typedToggle: "Prefer typing?", settingsTitle: "Settings", privacyLink: "Privacy", samplePreview: "Preview from sample entries — your own stats start with your first entry.", sampleChip: "{n} sample entries", totalChipOne: "1 entry in all", calSearchTitleOne: "1 entry for \u201c{q}\u201d", mergeChoose: "Choose a name", mergeConfirm: "Merge {from} into {to}? Tap again", clearSampleArm: "Really clear samples? Tap again", moodLegend: "Each dot is a day — higher is a better mood.", letterSampleNote: "Sample entries can preview your letter; your own letter uses your entries.",
     typedLabel: "Or type it here:",
     typedPlaceholder: "What happened today? Write it like you'd say it…",
     typedHint: "Any language works — Gujarati, हिन्दी, English, Hinglish.",
@@ -204,7 +206,7 @@ const I18N = {
     entrySavedLocal: "Server unreachable, so this entry is saved on this device.",
     typedEmpty: "Write something first, then save.",
     sampleBarTitle: "These are sample entries",
-    sampleBarBody: "So you can see how Aaj feels. They stay until you clear them, even after your first entry.",
+    sampleBarBody: "",
     clearSample: "Clear samples", sampleCleared: "Samples cleared. This diary is only yours now.",
     todayEntriesEyebrow: "Today's entries", todayEntriesTitle: "What you said today",
     todayEmpty: "Nothing today yet. Tap the mic above and start talking.",
@@ -247,7 +249,7 @@ const I18N = {
     deleteAllDone: "All your entries are deleted.",
     letterEyebrow: "Weekly letter", letterTitle: "A letter from your week",
     letterSub: "Your diary reads this week's entries and writes back to you — read it, or listen.",
-    letterEmpty: "No letter yet. It reads best after a few entries this week — but now works too.",
+    letterEmpty: "No letter yet. Write one now — with sample entries it\u2019s a preview; after your own entries, it\u2019s yours.",
     letterGen: "Write my letter", letterWriting: "Writing your letter…",
     letterPlay: "▶ Listen", letterPause: "⏸ Pause", letterRegen: "Write again",
     letterMeta: "From {n} entries · this week",
@@ -282,7 +284,7 @@ const I18N = {
     durationSec: "spoke for {n} seconds",
     mood_happy: "Happy", mood_calm: "Calm", mood_tired: "Tired",
     mood_stressed: "Stressed", mood_sad: "Sad", mood_mixed: "Mixed",
-    footerLine: "Aaj · Saaras listens · sarvam-105b understands · Bulbul reads your letter · Mayura translates",
+    footerLine: "Aaj · built with Sarvam AI",
     footerSub: "Made for the Sarvam year-end hackathon · your entries belong to this device",
     backendDown: "Server unreachable. Showing sample entries and this device's entries — typed entries will be saved here.",
     noKey: "Live voice isn't switched on yet. Browse the samples, or type an entry.",
@@ -298,7 +300,7 @@ const I18N = {
     diagError: "Last error", diagNone: "none", diagNotYet: "not yet",
     diagDevice: "Device",
     privacyEyebrow: "Before you start", privacyTitle: "Where does your voice go?",
-    privacyBody: "<p>What you speak or type goes to <strong>Sarvam</strong> — voice to text (Saaras), understanding (sarvam-105b), reading your letter aloud (Bulbul) and translation (Mayura).</p><p>Your voice itself is not stored. Entry text stays tied to this device — no account, no name.</p><p>Sample entries are clearly marked; they are not yours.</p>",
+    privacyBody: "<p>What you speak or type goes to <strong>Sarvam</strong> — voice to text (Saaras), understanding (sarvam-105b), reading your letter aloud (Bulbul) and translation (Mayura).</p><p>Your voice itself is not stored. Entry text is saved on the server under this device\u2019s anonymous ID — no account, no name. Delete or export it anytime in Insights \u2192 Settings.</p><p>Sample entries are clearly marked; they are not yours.</p>",
     privacyAccept: "Got it, let's start", privacyBrowse: "Look at samples first",
     toastClose: "Close", loading: "Loading…",
   },
@@ -499,9 +501,8 @@ async function loadEntries() {
     state.entries = remote.concat(locals)
       .sort((a, b) => String(b.date).localeCompare(String(a.date)) ||
         String(b.created_at || "").localeCompare(String(a.created_at || "")));
-    state.streak = typeof data.streak === "number" ? data.streak : computeStreak(state.entries);
-    state.total = typeof data.total === "number" ? data.total
-      : state.entries.filter((e) => !e.is_sample).length;
+    state.streak = computeStreak(state.entries);
+    state.total = state.entries.filter((e) => !e.is_sample).length;
   } catch (e) {
     state.backendDown = true;
     state.micError = "entries: " + e.message;
@@ -592,8 +593,11 @@ function renderToday() {
   bindEntryCards($("#todayList"));
   $("#todayEmpty").hidden = today.length > 0;
   const chip = $("#totalChip");
-  chip.hidden = state.total === 0;
-  chip.innerHTML = esc(t("totalChip", { n: state.total }));
+  const sampleCount = state.entries.filter((e) => e.is_sample).length;
+  chip.hidden = state.total === 0 && sampleCount === 0;
+  chip.textContent = state.total > 0
+    ? (state.total === 1 ? t("totalChipOne") : t("totalChip", { n: state.total }))
+    : t("sampleChip", { n: sampleCount });
   /* Resurface: prefer ~a week ago, else the oldest past entry. */
   const past = state.entries.filter((e) => e.date < diaryDate());
   let pick = past.find((e) => daysAgo(e.date) >= 6 && daysAgo(e.date) <= 8) ||
@@ -644,7 +648,7 @@ function renderCalendar() {
       return '<span class="cal-dot ' + (s > 0.4 ? "mood-pos" : s < -0.4 ? "mood-neg" : "mood-mid") + '"></span>';
     }).join("");
     html += '<button type="button" class="cal-day' + (other ? " other-month" : "") +
-      (iso === diaryDate() ? " today" : "") +
+      (iso === diaryDate() ? " today" : "") + (iso > diaryDate() ? " future" : "") +
       (iso === state.calSelected ? " selected" : "") +
       '" data-cal-date="' + iso + '" aria-label="' + esc(fmtDate(iso)) +
       (dayEntries.length ? " · " + dayEntries.length : "") + '">' +
@@ -663,7 +667,7 @@ function renderCalendar() {
     '<span><span class="cal-dot sample"></span>' + esc(t("legendSample")) + "</span>";
   let list = state.entries, title = t("calAllTitle"), empty = t("calEmptyAll");
   if (state.searchQ) {
-    title = t("calSearchTitle", { q: state.searchQ, n: list.length });
+    title = list.length === 1 ? t("calSearchTitleOne", { q: state.searchQ }) : t("calSearchTitle", { q: state.searchQ, n: list.length });
     empty = t("calEmptySearch", { q: state.searchQ });
   } else if (state.calSelected) {
     list = state.entries.filter((e) => e.date === state.calSelected);
@@ -672,6 +676,7 @@ function renderCalendar() {
     empty = t("calEmptyDay");
   }
   $("#calListTitle").textContent = title;
+  $("#searchClearBtn").hidden = !state.searchQ;
   $("#calAllBtn").hidden = !state.calSelected && !state.searchQ;
   $("#calList").innerHTML = list.map((e) => entryCardHTML(e)).join("");
   bindEntryCards($("#calList"));
@@ -757,13 +762,14 @@ function moodSVG(series) {
 async function renderInsights() {
   let ins = null;
   if (!state.backendDown) {
-    try { ins = await apiJSON("/api/insights?include_sample=" + (sampleCleared() ? 0 : 1), {}, 12000); }
+    try { ins = await apiJSON("/api/insights?include_sample=" + ((sampleCleared() || state.entries.some((e) => !e.is_sample)) ? 0 : 1), {}, 12000); }
     catch (e) { ins = null; }
   }
   if (!ins) ins = localInsights();
   state.insights = ins;
   const own = state.entries.filter((e) => !e.is_sample);
-  const days = new Set(own.map((e) => e.date)).size;
+  const preview = own.length === 0 && state.entries.some((e) => e.is_sample);
+  const days = new Set((preview ? state.entries : own).map((e) => e.date)).size;
   const people = (ins.people || []).map((p) =>
     typeof p === "string" ? { name: p, count: 1 } : p);
   const themes = (ins.themes || []).map((p) =>
@@ -773,18 +779,20 @@ async function renderInsights() {
       esc(t("mergeTitle")) + '</h4><p class="screen-sub">' + esc(t("mergeBody")) + "</p>" +
       '<div class="merge-row"><label class="sr-only" for="mergeFrom">' + esc(t("mergeFrom")) +
       '</label><select class="select" id="mergeFrom">' +
+      '<option value="">' + esc(t("mergeChoose")) + "</option>" +
       people.map((p) => '<option value="' + esc(p.name) + '">' + esc(p.name) + "</option>").join("") +
       '</select><span class="merge-arrow" aria-hidden="true">→</span>' +
       '<label class="sr-only" for="mergeTo">' + esc(t("mergeTo")) +
       '</label><select class="select" id="mergeTo">' +
-      people.map((p, i) => '<option value="' + esc(p.name) + '"' +
-        (i === 1 ? " selected" : "") + ">" + esc(p.name) + "</option>").join("") +
-      '</select><button class="chip-btn" type="submit">' + esc(t("mergeBtn")) +
+      '<option value="">' + esc(t("mergeChoose")) + "</option>" +
+      people.map((p) => '<option value="' + esc(p.name) + '">' + esc(p.name) + "</option>").join("") +
+      '</select><button class="chip-btn" type="submit" id="mergeBtn" disabled>' + esc(t("mergeBtn")) +
       '</button></div><p class="inline-msg" id="mergeMsg" role="status"></p></form>'
     : "";
   $("#insightsBody").innerHTML =
+    (preview ? '<p class="hint-text" style="margin:0 0 1.2rem">' + esc(t("samplePreview")) + "</p>" : "") +
     '<div class="stat-row">' +
-      '<div class="card stat-card"><span class="stat-num">🔥 ' + (ins.streak != null ? ins.streak : state.streak) +
+      '<div class="card stat-card"><span class="stat-num">' + (preview ? days : state.streak) +
         '</span><span class="stat-label">' + esc(t("statStreak")) + "</span></div>" +
       '<div class="card stat-card"><span class="stat-num">' + (ins.total != null ? ins.total : own.length) +
         '</span><span class="stat-label">' + esc(t("statTotal")) + "</span></div>" +
@@ -794,7 +802,9 @@ async function renderInsights() {
     '<div class="insight-grid" style="margin-top:1.1rem">' +
       '<div class="card insight-wide"><h3 class="subsection-title serif-title">' +
         esc(t("moodTitle")) + "</h3>" +
-        (moodSVG(ins.mood_series) || '<p class="empty-note">' + esc(t("moodEmpty")) + "</p>") +
+        (moodSVG(ins.mood_series)
+          ? moodSVG(ins.mood_series) + '<p class="hint-text">' + esc(t("moodLegend")) + "</p>"
+          : '<p class="empty-note">' + esc(t("moodEmpty")) + "</p>") +
       "</div>" +
       '<div class="card"><h3 class="subsection-title serif-title">' + esc(t("peopleTitle")) +
         "</h3>" + barListHTML(people, t("peopleEmpty"), "") + mergeHTML + "</div>" +
@@ -808,11 +818,26 @@ async function renderInsights() {
         : "") +
     "</div>";
   const form = $("#mergeForm");
+  if (form) {
+    const syncMerge = () => {
+      const f = $("#mergeFrom").value, tt = $("#mergeTo").value;
+      $("#mergeBtn").disabled = !f || !tt || f === tt;
+      $("#mergeBtn").textContent = t("mergeBtn");
+      delete form.dataset.armed;
+    };
+    $("#mergeFrom").addEventListener("change", syncMerge);
+    $("#mergeTo").addEventListener("change", syncMerge);
+  }
   if (form) form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const from = $("#mergeFrom").value, to = $("#mergeTo").value;
     const msg = $("#mergeMsg");
-    if (from === to) { msg.textContent = t("mergeSame"); return; }
+    if (!from || !to || from === to) { msg.textContent = t("mergeSame"); return; }
+    if (form.dataset.armed !== from + ">" + to) {
+      form.dataset.armed = from + ">" + to;
+      $("#mergeBtn").textContent = t("mergeConfirm", { from, to });
+      return;
+    }
     try {
       await apiJSON("/api/people/merge", jsonPost({ from, to }), 15000);
       toast(t("mergeDone", { from, to }));
@@ -965,7 +990,7 @@ async function submitAsk(audioBlob, durationMs) {
         const local = localAsk(question);
         box.innerHTML = askResultHTML(local.answer, local.citations, t("askLocal"));
       }
-    } finally { btn.disabled = false; bindCitations(); }
+    } finally { btn.disabled = !$("#askInput").value.trim(); bindCitations(); }
   });
 }
 
@@ -1210,7 +1235,6 @@ function updateMicDiag() {
       : t("diagNotYet")],
     [t("diagStatus"), state.lastHttpStatus ? "HTTP " + state.lastHttpStatus : t("diagNotYet")],
     [t("diagError"), state.micError || t("diagNone")],
-    [t("diagDevice"), deviceId.slice(0, 8) + "…"],
   ];
   el.innerHTML = rows.map((r) =>
     "<div><dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd></div>").join("");
@@ -1361,7 +1385,13 @@ function downloadBlob(blob, filename) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
-async function clearSamples() {
+async function clearSamples(ev) {
+  const btn = ev && ev.currentTarget;
+  if (btn && !btn.classList.contains("armed")) {
+    btn.classList.add("armed"); btn.textContent = t("clearSampleArm");
+    setTimeout(() => { if (btn.isConnected) { btn.classList.remove("armed"); btn.textContent = t("clearSample"); } }, 4000);
+    return;
+  }
   saveJSON("aaj_sample_cleared", true);
   try { await apiJSON("/api/sample/clear", jsonPost({}), 10000); } catch (e) {}
   toast(t("sampleCleared"));
@@ -1548,6 +1578,12 @@ function init() {
   $("#entryModal").addEventListener("click", (ev) => {
     if (ev.target === ev.currentTarget) closeEntry();
   });
+  const syncTyped = () => { $("#typedSendBtn").disabled = !$("#typedInput").value.trim(); };
+  $("#typedInput").addEventListener("input", syncTyped); syncTyped();
+  const syncAsk = () => { $("#askSendBtn").disabled = !$("#askInput").value.trim(); };
+  $("#askInput").addEventListener("input", syncAsk); syncAsk();
+  const pl = $("#privacyLink");
+  if (pl) pl.addEventListener("click", () => { $("#privacyModal").hidden = false; $("#privacyAcceptBtn").focus(); });
   $("#privacyAcceptBtn").addEventListener("click", () => closePrivacy(true));
   $("#privacyBrowseBtn").addEventListener("click", () => closePrivacy(false));
   document.addEventListener("keydown", (ev) => {

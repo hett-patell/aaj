@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="gu">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Aaj · speak your day, in your language</title>
-<meta name="description" content="આજ — તમારો દિવસ બોલો, તમારી ભાષામાં. Aaj — speak your day, in your language. Gujarati, Hindi, English or Hinglish voice diary.">
+<meta name="description" content="Aaj — speak your day, in your language. A one-minute voice diary in any Indian language.">
 <meta name="theme-color" content="#FAF6EE">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Noto+Serif+Gujarati:wght@500;600;700&family=Shrikhand&family=Hind+Vadodara:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261225-bol1">
+<link rel="stylesheet" href="styles.css?v=20261225-minimal">
 </head>
 <body>
 <a class="skip" href="#main" data-i18n="skip">ડાયરી પર જાઓ</a>
@@ -17,7 +17,7 @@
 <header class="topbar">
   <a class="brand" href="#/today" data-i18n-aria="brandAria" aria-label="Aaj home">
     <span class="brand-mark" aria-hidden="true">આ</span>
-    <span class="brand-text"><span class="brand-name" data-i18n="brandName">આજ</span><small data-i18n="brandSub">AAJ · SPEAK YOUR DAY</small></span>
+    <span class="brand-name" data-i18n="brandName">આજ</span>
   </a>
   <nav class="topnav" data-i18n-aria="navAria" aria-label="Main">
     <a href="#/today" data-route="today" data-i18n="navToday">આજ</a>
@@ -43,7 +43,6 @@
   <!-- ============ TODAY ============ -->
   <section class="screen" id="screen-today" data-screen="today" aria-labelledby="todayTitle">
     <div class="today-hero hero-card">
-      <span class="sun-disc" aria-hidden="true"></span>
       <div class="hero-top">
         <div>
           <p class="kicker eyebrow hero-kicker" id="todayDate"></p>
@@ -54,7 +53,7 @@
       </div>
 
       <div class="prompt-card" aria-live="polite">
-        <p class="eyebrow prompt-label" data-i18n="promptLabel">આજનો સવાલ</p>
+        <p class="eyebrow prompt-label sr-only" data-i18n="promptLabel">આજનો સવાલ</p>
         <p class="prompt-text quoted-serif" id="promptText"></p>
         <button type="button" class="chip-btn prompt-next" id="promptNextBtn">
           <span aria-hidden="true">↻</span> <span data-i18n="promptNext">બીજો સવાલ</span>
@@ -77,34 +76,28 @@
         <p class="inline-msg hero-msg" id="micMsg" role="status" aria-live="polite"></p>
       </div>
 
+      <details class="typed-details" id="typedDetails">
+        <summary data-i18n="typedToggle">Prefer typing?</summary>
       <form id="typedForm" class="typed-form hero-typed">
-        <p class="or-divider or-divider-light" aria-hidden="true"><span></span></p>
-        <label for="typedInput" data-i18n="typedLabel">અથવા અહીં લખો:</label>
+        <label class="sr-only" for="typedInput" data-i18n="typedLabel">અથવા અહીં લખો:</label>
         <div class="typed-row">
           <textarea id="typedInput" rows="2" maxlength="4000" autocomplete="off"
             data-i18n-placeholder="typedPlaceholder" placeholder="આજે શું થયું? જેમ બોલો છો એમ લખો…"></textarea>
           <button class="btn btn-primary btn-pill" type="submit" id="typedSendBtn" data-i18n="saveEntry">સાચવો</button>
         </div>
-        <p class="hint-text hero-hint" data-i18n="typedHint">કોઈપણ ભાષા ચાલશે — ગુજરાતી, हिन्दी, English, Hinglish.</p>
       </form>
-
-      <details class="mic-diag card" id="micDiag">
-        <summary id="micDiagTitle">માઇક ચકાસણી</summary>
-        <dl id="micDiagBody"></dl>
       </details>
+
     </div>
 
     <div id="sampleBar" class="sample-bar card" hidden>
-      <p><strong data-i18n="sampleBarTitle">આ નમૂના નોંધો છે</strong> — <span data-i18n="sampleBarBody">એપ કેવી દેખાશે એ બતાવવા માટે. તમારી પહેલી નોંધ પછી પણ રહેશે, જ્યાં સુધી તમે કાઢો નહીં.</span></p>
+      <p><strong data-i18n="sampleBarTitle">આ નમૂના નોંધો છે</strong></p>
       <button type="button" class="chip-btn" id="clearSampleBtn" data-i18n="clearSample">નમૂના કાઢો</button>
     </div>
 
     <section class="today-entries" aria-labelledby="todayEntriesTitle">
       <div class="section-head">
-        <div>
-          <p class="eyebrow" data-i18n="todayEntriesEyebrow">આજની નોંધો</p>
-          <h2 id="todayEntriesTitle" class="section-title serif-title" data-i18n="todayEntriesTitle">આજે શું બોલ્યા?</h2>
-        </div>
+<h2 id="todayEntriesTitle" class="section-title serif-title" data-i18n="todayEntriesTitle">આજે શું બોલ્યા?</h2>
         <span class="chip" id="totalChip" hidden></span>
       </div>
       <div id="todayList" class="entry-list"></div>
@@ -112,8 +105,7 @@
     </section>
 
     <section id="resurfaceSection" class="resurface" aria-labelledby="resurfaceTitle" hidden>
-      <p class="eyebrow" data-i18n="resurfaceEyebrow">યાદ આવે છે?</p>
-      <h2 id="resurfaceTitle" class="section-title serif-title" data-i18n="resurfaceTitle">એક જૂની નોંધ</h2>
+<h2 id="resurfaceTitle" class="section-title serif-title" data-i18n="resurfaceTitle">એક જૂની નોંધ</h2>
       <div id="resurfaceCard"></div>
     </section>
   </section>
@@ -121,9 +113,7 @@
   <!-- ============ CALENDAR ============ -->
   <section class="screen" id="screen-calendar" data-screen="calendar" aria-labelledby="calendarTitle" hidden>
     <div class="screen-head">
-      <p class="eyebrow" data-i18n="calendarEyebrow">કૅલેન્ડર</p>
       <h2 id="calendarTitle" class="section-title serif-title" data-i18n="calendarTitle">દિવસે દિવસે</h2>
-      <p class="screen-sub" data-i18n="calendarSub">રંગીન ટપકું એટલે એ દિવસે નોંધ છે. દિવસ દબાવો, નોંધો જુઓ. અથવા શોધો.</p>
     </div>
 
     <form id="searchForm" class="search-form" role="search">
@@ -158,12 +148,12 @@
   <!-- ============ INSIGHTS ============ -->
   <section class="screen" id="screen-insights" data-screen="insights" aria-labelledby="insightsTitle" hidden>
     <div class="screen-head">
-      <p class="eyebrow" data-i18n="insightsEyebrow">ઝલક</p>
       <h2 id="insightsTitle" class="section-title serif-title" data-i18n="insightsTitle">તમારા દિવસોની ઝલક</h2>
-      <p class="screen-sub" data-i18n="insightsSub">મૂડ, લોકો અને વિષયો — તમારી નોંધોમાંથી જ.</p>
     </div>
     <div id="insightsBody"></div>
 
+    <details class="settings-details" id="settingsDetails">
+      <summary data-i18n="settingsTitle">Settings</summary>
     <div class="card export-card">
       <h3 class="subsection-title serif-title" data-i18n="exportTitle">તમારી ડાયરી, તમારી પાસે</h3>
       <p class="screen-sub" data-i18n="exportBody">બધી નોંધો ડાઉનલોડ કરો. કોઈ લોક-ઇન નહીં.</p>
@@ -179,14 +169,17 @@
       <p class="screen-sub" data-i18n="dangerBody">તમારી બધી નોંધો આ ડિવાઇસ પરથી કાયમ માટે જશે. નમૂના નોંધોને અસર નહીં થાય.</p>
       <button type="button" class="chip-btn danger" id="deleteAllBtn" data-i18n="deleteAll">મારી બધી નોંધો ભૂંસો</button>
     </div>
+    <details class="mic-diag card" id="micDiag">
+      <summary id="micDiagTitle">માઇક ચકાસણી</summary>
+      <dl id="micDiagBody"></dl>
+    </details>
+    </details>
   </section>
 
   <!-- ============ LETTER + ASK ============ -->
   <section class="screen" id="screen-letter" data-screen="letter" aria-labelledby="letterTitle" hidden>
     <div class="screen-head">
-      <p class="eyebrow" data-i18n="letterEyebrow">અઠવાડિયાનો પત્ર</p>
       <h2 id="letterTitle" class="section-title serif-title" data-i18n="letterTitle">તમારા અઠવાડિયા તરફથી પત્ર</h2>
-      <p class="screen-sub" data-i18n="letterSub">તમારી નોંધો વાંચીને ડાયરી તમને પત્ર લખે છે — વાંચો, અથવા સાંભળો.</p>
     </div>
 
     <div class="letter-card card" id="letterCard">
@@ -208,12 +201,10 @@
     </div>
 
     <div class="ask-card card">
-      <p class="eyebrow" data-i18n="askEyebrow">ડાયરીને પૂછો</p>
-      <h3 class="subsection-title serif-title" data-i18n="askTitle">“મેં ક્યારે કહ્યું હતું…?”</h3>
-      <p class="screen-sub" data-i18n="askSub">તમારી નોંધોમાંથી જ જવાબ મળશે, સાથે કઈ નોંધમાંથી એ પણ.</p>
+<h3 class="subsection-title serif-title" data-i18n="askTitle">“મેં ક્યારે કહ્યું હતું…?”</h3>
       <div class="ask-examples chips" id="askExamples"></div>
       <form id="askForm" class="typed-form">
-        <label for="askInput" data-i18n="askLabel">તમારો સવાલ</label>
+        <label class="sr-only" for="askInput" data-i18n="askLabel">તમારો સવાલ</label>
         <div class="typed-row">
           <input id="askInput" type="text" autocomplete="off" maxlength="500"
                  data-i18n-placeholder="askPlaceholder" placeholder="દા.ત. આ અઠવાડિયે સૌથી સારી વાત કઈ હતી?">
@@ -235,9 +226,7 @@
 </main>
 
 <footer class="footer">
-  <p class="footer-brand serif-title" data-i18n="brandName">આજ</p>
-  <p data-i18n="footerLine">આજ · Saaras સાંભળે · sarvam-105b સમજે · Bulbul પત્ર વાંચે · Mayura અનુવાદ કરે</p>
-  <p class="roman" data-i18n="footerSub">Sarvam year-end hackathon માટે બનાવ્યું · તમારી નોંધો આ ડિવાઇસ સાથે જોડાયેલી છે</p>
+  <p><span data-i18n="footerLine">Aaj · built with Sarvam AI</span> · <button type="button" class="footer-link" id="privacyLink" data-i18n="privacyLink">Privacy</button></p>
 </footer>
 
 <!-- ============ ENTRY DETAIL MODAL ============ -->
@@ -283,6 +272,6 @@
   </a>
 </nav>
 
-<script src="app.js?v=20261225-micfix"></script>
+<script src="app.js?v=20261225-minimal"></script>
 </body>
 </html>
