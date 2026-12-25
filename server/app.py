@@ -400,7 +400,10 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
 
 def _db(isolation_level: str | None = "") -> sqlite3.Connection:
     path = _db_path().resolve()
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    os.close(fd)
+    os.chmod(path, 0o600)
     conn = sqlite3.connect(path, timeout=10.0, isolation_level=isolation_level)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout=5000")
