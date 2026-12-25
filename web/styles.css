@@ -748,3 +748,171 @@ body.modal-open{overflow:hidden; position:fixed; width:100%}
 .retry-btn{margin-left:.5rem}
 .sync-state{font-size:.8rem; opacity:.75}
 @media (max-width:640px){.recovery-card .typed-row{flex-wrap:wrap}.recovery-card .typed-row input{flex:1 1 100%}}
+
+/* ==========================================================================
+   Phase 2 UI — dark tokens, recording feel, motion (2026-12-25)
+   ========================================================================== */
+:root{--heading:#1E4D3B; --topbar-bg:rgba(250,246,238,.92);
+  --bottombar-bg:rgba(255,253,248,.94); --input-bg:#FFFDF8;
+  --chart-line:#1E4D3B; --chart-grid:#EADFCB}
+html[data-theme="dark"]{
+  --cream:#101812; --surface:#1A241E; --surface-warm:#222E25;
+  --green:#1B4634; --green-deep:#0E2C20; --green-soft:#24382C;
+  --rust:#E07856; --rust-deep:#C85A3A; --rust-tint:#3A2620;
+  --mustard:#F2D492; --mustard-tint:#38301C; --brass:#D9B36A;
+  --ink:#F3EDE0; --muted:#B9C4B4; --border:#33443A; --hairline:#2A382F;
+  --cream-on-green:#FAF6EE; --muted-on-green:#E9DFC9;
+  --heading:#A8D5BA; --topbar-bg:rgba(16,24,18,.92);
+  --bottombar-bg:rgba(26,36,30,.95); --input-bg:#141E17;
+  --chart-line:#A8D5BA; --chart-grid:#33443A;
+  --shadow-card:0 10px 30px rgba(0,0,0,.35);
+  --shadow-lift:0 16px 38px rgba(0,0,0,.45);
+  --mood-pos:#6FCF97; --mood-mid:#D9B36A; --mood-neg:#E07856;
+  color-scheme:dark;
+}
+html[data-theme="dark"] body{background:var(--cream); color:var(--ink)}
+html[data-theme="dark"] h1,html[data-theme="dark"] h2,html[data-theme="dark"] h3,
+html[data-theme="dark"] .serif-title,html[data-theme="dark"] .section-title,
+html[data-theme="dark"] .subsection-title,html[data-theme="dark"] .brand-name,
+html[data-theme="dark"] .stat-num,html[data-theme="dark"] .bar-count,
+html[data-theme="dark"] .quote-name,html[data-theme="dark"] .inline-msg,
+html[data-theme="dark"] .footer-link,html[data-theme="dark"] a{color:var(--heading)}
+html[data-theme="dark"] .hero-card h1,html[data-theme="dark"] .giant-title{color:var(--cream-on-green)}
+html[data-theme="dark"] .topbar{background:var(--topbar-bg)}
+html[data-theme="dark"] .bottombar{background:var(--bottombar-bg)}
+html[data-theme="dark"] .tab.active,html[data-theme="dark"] .tab[aria-current="page"]{color:var(--heading)}
+html[data-theme="dark"] .typed-row input,html[data-theme="dark"] .typed-row textarea,
+html[data-theme="dark"] .select,html[data-theme="dark"] .edit-form input,
+html[data-theme="dark"] .edit-form textarea{background:var(--input-bg); color:var(--ink)}
+html[data-theme="dark"] .cal-day.future{color:#5F7263}
+html[data-theme="dark"] .cal-day.other-month{color:#66786A}
+html[data-theme="dark"] .bar-track{background:#2A382F}
+html[data-theme="dark"] .mood-happy{background:#38301C}
+html[data-theme="dark"] .mood-tired{background:#2E2A3D}
+html[data-theme="dark"] .mood-sad{background:#22303D}
+html[data-theme="dark"] .pill-badge{background:var(--mustard-tint); color:var(--mustard)}
+html[data-theme="dark"] .entry-tags .pill-badge{background:transparent}
+html[data-theme="dark"] .entry-tags .pill-sample{color:var(--mustard)}
+html[data-theme="dark"] .modal-backdrop{background:rgba(0,0,0,.6)}
+html[data-theme="dark"] .tab-mic{border-color:var(--cream)}
+html[data-theme="dark"] mark{background:var(--mustard); color:#143729}
+body,.card,.topbar,.bottombar,.hero-card,.entry-card,.typed-row input,
+.typed-row textarea{transition:background-color .35s ease,color .35s ease,border-color .35s ease}
+.theme-btn{min-width:44px; min-height:44px; border-radius:50%; cursor:pointer;
+  background:var(--surface); color:var(--heading); border:1px solid var(--border);
+  font-size:1.05rem; display:grid; place-items:center; flex:0 0 auto}
+.theme-btn:hover{background:var(--surface-warm)}
+/* tap targets */
+.chip-btn{min-height:44px}.lang-opt{min-height:44px}.prompt-next{min-height:44px}
+.footer-link{min-height:44px}.settings-details>summary{min-height:48px}
+.typed-details summary{min-height:44px}.cal-nav{min-height:48px; min-width:48px}
+button.chip{min-height:44px}.citation-btn{min-height:48px}
+
+/* Hero depth */
+.hero-card{background:
+  radial-gradient(560px 300px at 88% -10%, rgba(242,212,146,.28), transparent 60%),
+  radial-gradient(420px 260px at -10% 110%, rgba(184,74,43,.22), transparent 60%),
+  linear-gradient(155deg,#245C46 0%,var(--green) 48%,var(--green-deep) 100%)}
+.hero-card::before{content:""; position:absolute; inset:0; pointer-events:none; opacity:.5;
+  background-image:radial-gradient(rgba(250,246,238,.14) 1px, transparent 1.4px);
+  background-size:22px 22px;
+  -webkit-mask-image:linear-gradient(180deg,black,transparent 55%);
+  mask-image:linear-gradient(180deg,black,transparent 55%)}
+.hero-kicker{letter-spacing:.16em}
+.prompt-in{animation:promptIn .45s cubic-bezier(.2,.8,.3,1) both}
+@keyframes promptIn{from{opacity:0; transform:translateY(8px)}to{opacity:1; transform:none}}
+
+/* Recording feel */
+.mic-icon{animation:breathe 3.2s ease-in-out infinite}
+.mic-btn:hover .mic-icon{animation:none}
+.mic-btn.recording .mic-icon{animation:none}
+@keyframes breathe{0%,100%{transform:scale(1); box-shadow:0 14px 30px rgba(184,74,43,.28)}
+  50%{transform:scale(1.045); box-shadow:0 18px 42px rgba(184,74,43,.42)}}
+.timer-ring{position:absolute; left:50%; top:calc(.2rem - 16px); width:116px; height:116px;
+  transform:translateX(-50%) rotate(-90deg); pointer-events:none; z-index:0}
+.timer-ring circle{fill:none; stroke-width:4}
+.ring-track{stroke:rgba(250,246,238,.18)}
+.ring-prog{stroke:var(--mustard); stroke-linecap:round;
+  stroke-dasharray:339.3; stroke-dashoffset:339.3; transition:stroke-dashoffset .3s linear}
+.waveform.recording span{animation:none; transform-origin:center}
+.success-tick{position:absolute; left:50%; top:calc(.2rem + 18px); z-index:3;
+  width:52px; height:52px; margin-left:-26px; border-radius:50%;
+  background:var(--mustard); color:var(--green-deep); display:grid; place-items:center;
+  opacity:0; transform:scale(.5); pointer-events:none}
+.success-tick svg{width:28px; height:28px}
+.success-tick.show{animation:tickPop 2.4s cubic-bezier(.2,.9,.3,1) both}
+@keyframes tickPop{0%{opacity:0; transform:scale(.5)}12%{opacity:1; transform:scale(1.12)}
+  22%{transform:scale(1)}80%{opacity:1}100%{opacity:0; transform:scale(.92)}}
+.save-steps{list-style:none; display:flex; gap:1.1rem; justify-content:center;
+  margin:.4rem 0 0; padding:0; font-size:.82rem; font-weight:700; color:var(--muted-on-green)}
+.save-steps li{display:flex; align-items:center; gap:.4rem; opacity:.55; transition:opacity .3s}
+.save-steps li.active,.save-steps li.done{opacity:1; color:var(--cream-on-green)}
+.step-dot{width:9px; height:9px; border-radius:50%; border:2px solid var(--mustard); flex:0 0 9px}
+.save-steps li.active .step-dot{background:var(--mustard); animation:stepPulse 1s ease-in-out infinite}
+.save-steps li.done .step-dot{background:var(--mustard)}
+@keyframes stepPulse{50%{transform:scale(1.5)}}
+
+/* Entry detail */
+.transcript{font-family:var(--font-gu-display); font-size:1.12rem; line-height:1.9;
+  max-width:38rem}
+body.lang-en .transcript{font-family:var(--font-display)}
+.transcript mark{animation:markIn .5s ease both}
+@keyframes markIn{from{background:transparent}to{background:var(--mustard)}}
+.tag-btn{width:100%; text-align:left; cursor:pointer; font:inherit; color:var(--ink);
+  border:1px solid transparent; min-height:52px; transition:border-color .2s, background .2s, transform .15s}
+.tag-btn:hover{transform:translateX(3px); border-color:var(--border)}
+.tag-btn.active{border-color:var(--brass); background:var(--mustard-tint)}
+.quote-hint{margin:.2rem 0 .6rem}
+.segmented{display:inline-flex; padding:3px; gap:2px; background:var(--surface-warm);
+  border:1px solid var(--border); border-radius:999px}
+.seg-btn{min-height:44px; padding:.45rem 1rem; border:0; border-radius:999px; cursor:pointer;
+  background:transparent; color:var(--muted); font:inherit; font-weight:700; font-size:.9rem}
+.seg-btn.active{background:var(--green); color:var(--cream-on-green)}
+html[data-theme="dark"] .seg-btn.active{background:var(--mustard); color:#143729}
+
+/* Empty states + onboarding */
+.empty-state{text-align:center; padding:2rem 1rem; display:grid; gap:.8rem; justify-items:center}
+.empty-state p{color:var(--muted); margin:0; max-width:26rem}
+.empty-art{width:132px; height:auto}
+.art-moon{fill:var(--mustard)} .art-line{stroke:var(--brass); stroke-width:3; stroke-linecap:round}
+.art-mic{fill:var(--rust)} .art-paper{fill:var(--surface-warm); stroke:var(--border)}
+.letter-empty .empty-art{margin-bottom:.2rem}
+.onboard-steps{list-style:none; margin:1.1rem 0 .4rem; padding:0; display:grid; gap:.9rem}
+.onboard-steps li{display:flex; gap:.9rem; align-items:flex-start;
+  background:var(--surface-warm); border:1px solid var(--hairline);
+  border-radius:18px; padding:.85rem 1rem}
+.onboard-icon{font-size:1.35rem; line-height:1.3; flex:0 0 auto}
+.onboard-steps strong{color:var(--heading); display:block}
+.onboard-steps p{margin:.1rem 0 0; color:var(--muted); font-size:.92rem}
+
+/* Motion + skeleton */
+.screen-enter{animation:screenIn .45s cubic-bezier(.2,.8,.3,1) both}
+.entry-card{transition:background .2s ease}
+.entry-card:active{transform:scale(.995)}
+.skeleton{display:grid; gap:.7rem; padding:1rem .2rem}
+.skeleton span{display:block; height:18px; border-radius:9px;
+  background:linear-gradient(90deg,var(--hairline) 25%,var(--surface-warm) 50%,var(--hairline) 75%);
+  background-size:200% 100%; animation:shimmer 1.3s linear infinite}
+.skeleton span:nth-child(2){width:72%}.skeleton span:nth-child(3){width:48%}
+@keyframes shimmer{to{background-position:-200% 0}}
+.toast{border-radius:18px}
+@media(max-width:640px){
+  .theme-btn{min-width:44px}
+  .save-steps{gap:.7rem; font-size:.76rem; flex-wrap:wrap}
+  .timer-ring{width:112px; height:112px}
+}
+@media (prefers-reduced-motion: reduce){
+  .mic-icon,.success-tick.show,.save-steps li.active .step-dot,
+  .skeleton span,.prompt-in,.screen-enter{animation:none !important}
+  .success-tick.show{opacity:1; transform:none}
+  body,.card,.topbar,.bottombar,.hero-card{transition:none}
+}
+html[data-theme="dark"] .mood-chart polyline{stroke:#A8D5BA}
+html[data-theme="dark"] .mood-chart line{stroke:#3D5446}
+html[data-theme="dark"] .mood-chart path{fill:rgba(242,212,146,.22)}
+html[data-theme="dark"] .bar-fill{background:#6FA98A}
+html[data-theme="dark"] .bar-fill.rust{background:#E07856}
+html[data-theme="dark"] .topnav a.active{color:var(--heading)}
+html[data-theme="dark"] .chip-btn{color:var(--heading)}
+html[data-theme="dark"] .btn{color:var(--heading)}
+html[data-theme="dark"] .btn-primary{color:#143729}

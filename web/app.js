@@ -189,6 +189,13 @@ const I18N = {
     askRetry: "ફરી પૂછો", letterRetry: "ફરી અજમાવો",
     noEntriesYet: "હજી તમારી નોંધો નથી. આજે રાત્રે એક મિનિટ બોલો, પછી પૂછો.",
     toastClose: "બંધ કરો", loading: "લોડ થાય છે…",
+    themeAuto: "થીમ: ઓટો", themeLight: "થીમ: લાઇટ", themeDark: "થીમ: ડાર્ક",
+    stepListening: "સાંભળીએ છીએ", stepUnderstanding: "સમજીએ છીએ", stepSaved: "સચવાયું",
+    emptyMicAction: "એક મિનિટ બોલો",
+    onboard1Title: "કોઈપણ ભાષામાં બોલો", onboard1Body: "રાત્રે એક મિનિટ, જેમ બોલો છો એમ જ.",
+    onboard2Title: "તમારા જીવનને પૂછો", onboard2Body: "મમ્મી સાથે છેલ્લે ક્યારે વાત થઈ? તમારી નોંધોમાંથી જવાબ.",
+    onboard3Title: "રવિવારનો પત્ર", onboard3Body: "તમારું અઠવાડિયું, પત્રરૂપે અને અવાજમાં.",
+    quoteTapHint: "ટેગ દબાવો, મૂળ શબ્દો દેખાશે",
   },
   en: {
     docTitle: "Aaj — speak your day, in your language",
@@ -321,6 +328,13 @@ const I18N = {
     askRetry: "Ask again", letterRetry: "Try again",
     noEntriesYet: "No entries of your own yet. Speak for a minute tonight, then ask.",
     toastClose: "Close", loading: "Loading…",
+    themeAuto: "Theme: auto", themeLight: "Theme: light", themeDark: "Theme: dark",
+    stepListening: "Listening", stepUnderstanding: "Understanding", stepSaved: "Saved",
+    emptyMicAction: "Speak for a minute",
+    onboard1Title: "Speak any language", onboard1Body: "One minute at night, just as you talk.",
+    onboard2Title: "Ask your life", onboard2Body: "When did I last talk to Mummy? Answered from your entries.",
+    onboard3Title: "Sunday letter", onboard3Body: "Your week, written back and read aloud.",
+    quoteTapHint: "Tap a tag to see your exact words",
   },
 };
 let lang = loadJSON("aaj_lang", null) || loadJSON("bol_lang", null) || "en";
@@ -389,6 +403,40 @@ const state = {
 };
 const sampleCleared = () => !!loadJSON("aaj_sample_cleared", false);
 const privacyAccepted = () => !!loadJSON("aaj_privacy_accepted", false);
+/* Theme: auto (system) / light / dark, persisted. Inline head script
+   resolves before paint; this keeps toggle + system changes in sync. */
+function themePref() { const v = loadJSON("aaj_theme", "auto"); return ["auto","light","dark"].includes(v) ? v : "auto"; }
+function applyTheme(pref) {
+  const dark = pref === "dark" || (pref === "auto" &&
+    window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  document.documentElement.dataset.themePref = pref;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", dark ? "#101812" : "#FAF6EE");
+  const btn = $("#themeBtn");
+  if (btn) {
+    btn.textContent = pref === "dark" ? "☾" : pref === "light" ? "☀" : "◐";
+    btn.setAttribute("aria-label", t(pref === "dark" ? "themeDark" : pref === "light" ? "themeLight" : "themeAuto"));
+    btn.title = btn.getAttribute("aria-label");
+  }
+}
+function setSaveStep(step) {
+  const box = $("#saveSteps"); if (!box) return;
+  if (!step) { box.hidden = true; return; }
+  box.hidden = false;
+  const order = ["listening", "understanding", "saved"];
+  const idx = order.indexOf(step);
+  $$("#saveSteps li").forEach((li) => {
+    const i = order.indexOf(li.dataset.step);
+    li.classList.toggle("done", i < idx || step === "saved");
+    li.classList.toggle("active", i === idx && step !== "saved");
+  });
+  if (step === "saved") {
+    const tick = $("#successTick");
+    if (tick) { tick.classList.remove("show"); void tick.offsetWidth; tick.classList.add("show"); }
+    setTimeout(() => setSaveStep(null), 2600);
+  }
+}
 const localEntries = () => loadJSON("aaj_local_entries", []);
 function saveLocalEntries(list) { saveJSON("aaj_local_entries", list); }
 
@@ -1038,10 +1086,12 @@ async function submitAsk(audioBlob, durationMs, pending) {
 function tagSectionHTML(label, tags) {
   if (!tags.length) return "";
   return '<div class="detail-section"><p class="detail-label">' + esc(label) + "</p>" +
+    '<p class="hint-text quote-hint">' + esc(t("quoteTapHint")) + "</p>" +
     '<ul class="quote-list">' + tags.map((x) =>
-      '<li class="quote-item"><span class="quote-name">' + esc(x.name) + "</span>" +
+      '<li><button type="button" class="quote-item tag-btn" data-quote="' + esc(x.quote || "") +
+      '" aria-pressed="false"><span class="quote-name">' + esc(x.name) + "</span>" +
       (x.quote ? '<span class="quote-text">“' + esc(x.quote) + '”</span>' : "") +
-      "</li>").join("") + "</ul></div>";
+      "</button></li>").join("") + "</ul></div>";
 }
 function openEntry(id) {
   const e = state.entries.find((x) => String(x.id) === String(id));
@@ -1084,8 +1134,10 @@ function openEntry(id) {
     (e.is_local ? '<p class="hint-text" style="margin-top:1.2rem">' +
       esc(t("detailLocalNote")) + "</p>" : "") +
     '<div class="detail-actions">' +
-      '<button type="button" class="chip-btn" id="translateBtn" aria-pressed="false">' +
-        esc(toLang === "en-IN" ? t("translateToEn") : t("translateToGu")) + "</button>" +
+      '<span class="segmented" role="group" aria-label="' + esc(t("translationLabel")) + '">' +
+        '<button type="button" class="seg-btn active" id="originalBtn" aria-pressed="true">' + esc(t("showOriginal")) + "</button>" +
+        '<button type="button" class="seg-btn" id="translateBtn" aria-pressed="false">' +
+        esc(toLang === "en-IN" ? t("translateToEn") : t("translateToGu")) + "</button></span>" +
       (e.is_sample ? "" :
         '<button type="button" class="chip-btn" id="editBtn">' + esc(t("editBtn")) + "</button>" +
         '<button type="button" class="chip-btn danger" id="deleteBtn">' + esc(t("deleteBtn")) + "</button>") +
@@ -1093,10 +1145,28 @@ function openEntry(id) {
   $("#entryModal").hidden = false;
   lockScroll(true);
   $("#entryCloseBtn").focus();
+  $$(".tag-btn").forEach((b) => b.addEventListener("click", () => highlightQuote(e, b)));
   $("#translateBtn").addEventListener("click", () => toggleTranslation(e, toLang));
+  const origBtn = $("#originalBtn");
+  if (origBtn) origBtn.addEventListener("click", () => {
+    if (state.detailTranslation) toggleTranslation(e, toLang);
+  });
   const editBtn = $("#editBtn"), deleteBtn = $("#deleteBtn");
   if (editBtn) editBtn.addEventListener("click", () => showEditForm(e));
   if (deleteBtn) deleteBtn.addEventListener("click", () => armDelete(e, deleteBtn));
+}
+function highlightQuote(e, btn) {
+  const el = $("#detailTranscript"); if (!el) return;
+  const quote = btn.dataset.quote || "";
+  const wasOn = btn.getAttribute("aria-pressed") === "true";
+  $$(".tag-btn").forEach((b) => { b.setAttribute("aria-pressed", "false"); b.classList.remove("active"); });
+  const text = e.transcript || "";
+  if (wasOn || !quote || !text.includes(quote)) { el.textContent = text; return; }
+  btn.setAttribute("aria-pressed", "true"); btn.classList.add("active");
+  const i = text.indexOf(quote);
+  el.innerHTML = esc(text.slice(0, i)) + "<mark>" + esc(quote) + "</mark>" + esc(text.slice(i + quote.length));
+  const mark = el.querySelector("mark");
+  if (mark) mark.scrollIntoView({ block: "center", behavior: "smooth" });
 }
 function closeEntry() {
   $("#entryModal").hidden = true;
@@ -1107,8 +1177,8 @@ async function toggleTranslation(e, toLang) {
   const btn = $("#translateBtn"), box = $("#translationBox"), msg = $("#detailMsg");
   if (state.detailTranslation) {
     state.detailTranslation = null; box.innerHTML = "";
-    btn.setAttribute("aria-pressed", "false");
-    btn.textContent = toLang === "en-IN" ? t("translateToEn") : t("translateToGu");
+    btn.setAttribute("aria-pressed", "false"); btn.classList.remove("active");
+    const ob = $("#originalBtn"); if (ob) { ob.classList.add("active"); ob.setAttribute("aria-pressed", "true"); }
     return;
   }
   ensurePrivacy(async () => {
@@ -1120,8 +1190,8 @@ async function toggleTranslation(e, toLang) {
       box.innerHTML = '<div class="translation-box"><p class="detail-label">' +
         esc(t("translationLabel")) + '</p><p class="transcript">' +
         esc(state.detailTranslation) + "</p></div>";
-      btn.setAttribute("aria-pressed", "true");
-      btn.textContent = t("showOriginal");
+      btn.setAttribute("aria-pressed", "true"); btn.classList.add("active");
+      const ob = $("#originalBtn"); if (ob) { ob.classList.remove("active"); ob.setAttribute("aria-pressed", "false"); }
       msg.textContent = "";
     } catch (err) {
       msg.textContent = t("genericError") + " [" + err.message + "]";
@@ -1297,6 +1367,30 @@ function startRecording(onTick) {
     catch (e) { rec = new MediaRecorder(stream); }
     state.micMime = rec.mimeType || mimeType || "(browser default)";
     updateMicDiag();
+    /* Live waveform from analyser; purely visual, never blocks recording. */
+    let audioCtx = null, rafId = 0;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        audioCtx = new AC();
+        if (audioCtx.resume) audioCtx.resume().catch(() => {});
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 128;
+        audioCtx.createMediaStreamSource(stream).connect(analyser);
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        const bars = $$("#waveform span");
+        const draw = () => {
+          analyser.getByteFrequencyData(data);
+          bars.forEach((bar, i) => {
+            const v = data[Math.floor(i * data.length / Math.max(bars.length,1))] / 255;
+            bar.style.transform = "scaleY(" + (0.25 + v * 1.5).toFixed(2) + ")";
+            bar.style.opacity = String(0.45 + v * 0.55);
+          });
+          rafId = requestAnimationFrame(draw);
+        };
+        draw();
+      }
+    } catch (e) { audioCtx = null; }
     const chunks = [];
     const startedAt = Date.now();
     let interrupted = false;
@@ -1309,6 +1403,9 @@ function startRecording(onTick) {
           "MediaRecorder: " + ((ev.error && ev.error.name) || "error")));
       };
       const finish = () => {
+        if (rafId) cancelAnimationFrame(rafId);
+        if (audioCtx) audioCtx.close().catch(() => {});
+        $$("#waveform span").forEach((b) => { b.style.transform = ""; b.style.opacity = ""; });
         document.removeEventListener("visibilitychange", onVis);
         releaseWakeLock();
         stream.getTracks().forEach((tr) => tr.stop());
@@ -1401,9 +1498,14 @@ async function toggleRecording(kind) {
   }
   state.micBusy = true; btn.disabled = true;
   try {
+    if (kind === "entry") setSaveStep("listening");
+    const ring = $("#timerRing");
+    const CIRC = 2 * Math.PI * 54;
+    if (ring) { ring.style.strokeDasharray = String(CIRC); ring.style.strokeDashoffset = String(CIRC); }
     const session = await startRecording((sec) => {
       label.textContent = t("micStop") + " · " +
         Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
+      if (ring) ring.style.strokeDashoffset = String(CIRC * (1 - Math.min(sec / MAX_REC_SECONDS, 1)));
     });
     btn.disabled = false;
     state.recording = session;
@@ -1418,11 +1520,12 @@ async function toggleRecording(kind) {
       setMicUI(btn, label, false, idleLabel);
       state.micError = "empty recording (" + blob.size + " B, " + (durationMs || 0) + " ms)";
       updateMicDiag();
-      toast(t("noAudio"));
+      setSaveStep(null); toast(t("noAudio"));
       if (msgEl && kind === "entry") msgEl.textContent = t("noAudio");
       return;
     }
     setMicUI(btn, label, true, t("micProcessing")); btn.disabled = true;
+    if (kind === "entry") setSaveStep("understanding");
     const pending = { id: uuid(), kind, blob, durationMs,
       written_at: new Date().toISOString(), diary_date: diaryDate() };
     try { await idbPut(pending); } catch (e) { /* submit anyway */ }
@@ -1432,6 +1535,7 @@ async function toggleRecording(kind) {
         await submitAsk(blob, durationMs, pending);
       } else {
         await submitAudioEntry(blob, durationMs, pending);
+        setSaveStep("saved");
         setMicUI(btn, label, false, idleLabel);
       }
       await idbDelete(pending.id).catch(() => {});
@@ -1443,6 +1547,7 @@ async function toggleRecording(kind) {
     state.micError = ""; updateMicDiag();
   } catch (e) {
     state.recording = null;
+    setSaveStep(null);
     setMicUI(btn, label, false, idleLabel);
     state.micError = (e.name ? e.name + ": " : "") + e.message;
     if (/NotAllowed|Permission|denied/i.test(state.micError)) state.micPermission = "denied";
@@ -1614,7 +1719,12 @@ function currentScreenName() {
 }
 function setActiveRoute(name) {
   state.screen = name;
-  SCREENS.forEach((s) => { $("#screen-" + s).hidden = s !== name; });
+  SCREENS.forEach((s) => {
+    const el = $("#screen-" + s);
+    const show = s === name;
+    if (show && el.hidden) { el.classList.remove("screen-enter"); void el.offsetWidth; el.classList.add("screen-enter"); }
+    el.hidden = !show;
+  });
   $$("[data-route]").forEach((el) => {
     const on = el.dataset.route === name;
     el.classList.toggle("active", on);
@@ -1650,7 +1760,7 @@ function applyLanguage(next, opts) {
   if (sw) sw.style.setProperty("--idx", lang === "en" ? "1" : "0");
   $("#micLabel").textContent = state.recording ? $("#micLabel").textContent : t("micTap");
   $("#askMicLabel").textContent = t("askMic");
-  updateMicDiag(); refreshBanner();
+  updateMicDiag(); refreshBanner(); applyTheme(themePref());
   if (opts && opts.noRerender) return;
   renderAll();
   if (state.detailId) openEntry(state.detailId);
@@ -1672,6 +1782,21 @@ function buildWaveform() {
 }
 function init() {
   buildWaveform();
+  applyTheme(themePref());
+  const themeBtn = $("#themeBtn");
+  if (themeBtn) themeBtn.addEventListener("click", () => {
+    const order = ["auto", "light", "dark"];
+    const next = order[(order.indexOf(themePref()) + 1) % order.length];
+    saveJSON("aaj_theme", next); applyTheme(next);
+  });
+  try {
+    window.matchMedia("(prefers-color-scheme: dark)")
+      .addEventListener("change", () => { if (themePref() === "auto") applyTheme("auto"); });
+  } catch (e) {}
+  const emptyMic = $("#emptyMicBtn");
+  if (emptyMic) emptyMic.addEventListener("click", () => {
+    window.scrollTo({ top: 0, behavior: "smooth" }); toggleRecording("entry");
+  });
   /* Prompt of the day, then rotate on tap. */
   const daySeed = Math.floor(new Date(diaryDate() + "T12:00:00") / 864e5);
   state.promptIdx = Math.abs(daySeed) % PROMPTS.length;
@@ -1717,7 +1842,10 @@ function init() {
   });
   $("#promptNextBtn").addEventListener("click", () => {
     state.promptIdx = (state.promptIdx + 1) % PROMPTS.length;
-    $("#promptText").textContent = PROMPTS[state.promptIdx][lang];
+    const pt = $("#promptText");
+    pt.classList.remove("prompt-in"); void pt.offsetWidth;
+    pt.textContent = PROMPTS[state.promptIdx][lang];
+    pt.classList.add("prompt-in");
   });
   $("#micBtn").addEventListener("click", () => toggleRecording("entry"));
   $("#askMicBtn").addEventListener("click", () => toggleRecording("ask"));

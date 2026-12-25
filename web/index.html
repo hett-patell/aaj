@@ -9,7 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Noto+Serif+Gujarati:wght@500;600;700&family=Shrikhand&family=Hind+Vadodara:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261225-phase1">
+<script>(function(){try{var p=JSON.parse(localStorage.getItem("aaj_theme")||'"auto"');var d=p==="dark"||(p!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.themePref=p;}catch(e){document.documentElement.dataset.theme="light";}})();</script>
+<link rel="stylesheet" href="styles.css?v=20261225-phase2">
 </head>
 <body>
 <a class="skip" href="#main" data-i18n="skip">ડાયરી પર જાઓ</a>
@@ -27,6 +28,7 @@
   </nav>
   <div class="top-actions">
     <span id="sampleBadge" class="demo-badge" data-i18n="sampleBadge" hidden>નમૂના નોંધો</span>
+    <button type="button" id="themeBtn" class="theme-btn" aria-label="Theme: auto">◐</button>
     <div class="lang-switch" role="group" data-i18n-aria="langAria" aria-label="Language">
       <span class="lang-thumb" aria-hidden="true"></span>
       <button type="button" class="lang-opt" data-lang="gu" aria-pressed="true">ગુજરાતી</button>
@@ -64,6 +66,8 @@
 
       <div class="mic-row">
         <span class="mic-halo">
+          <svg class="timer-ring" viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-track" cx="60" cy="60" r="54"/><circle class="ring-prog" id="timerRing" cx="60" cy="60" r="54"/></svg>
+          <span class="success-tick" id="successTick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
           <button id="micBtn" class="mic-btn" type="button" aria-pressed="false" data-i18n-aria="micAria" aria-label="Tap to talk">
             <span class="mic-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="42" height="42"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 1 0-7 0v5A3.5 3.5 0 0 0 12 15Z" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -74,6 +78,11 @@
         </span>
         <p class="mic-consent privacy-line" data-i18n="micConsent">માઇક દબાવો, દિવસની વાત બોલો (બે મિનિટ સુધી), ફરી દબાવીને અટકાવો. અવાજ લખાણ માટે સર્વર પર જાય છે અને સચવાતો નથી.</p>
         <p class="inline-msg hero-msg" id="micMsg" role="status" aria-live="polite"></p>
+        <ol class="save-steps" id="saveSteps" hidden aria-live="polite">
+          <li data-step="listening"><span class="step-dot"></span><span data-i18n="stepListening">Listening</span></li>
+          <li data-step="understanding"><span class="step-dot"></span><span data-i18n="stepUnderstanding">Understanding</span></li>
+          <li data-step="saved"><span class="step-dot"></span><span data-i18n="stepSaved">Saved</span></li>
+        </ol>
       </div>
 
       <details class="typed-details" id="typedDetails">
@@ -100,8 +109,12 @@
 <h2 id="todayEntriesTitle" class="section-title serif-title" data-i18n="todayEntriesTitle">આજે શું બોલ્યા?</h2>
         <span class="chip" id="totalChip" hidden></span>
       </div>
-      <div id="todayList" class="entry-list"></div>
-      <p id="todayEmpty" class="empty-note" data-i18n="todayEmpty" hidden>હજી આજે કંઈ નથી. ઉપર માઇક દબાવો અને બોલવાનું શરૂ કરો.</p>
+      <div id="todayList" class="entry-list"><div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div></div>
+      <div id="todayEmpty" class="empty-state" hidden>
+        <svg class="empty-art" viewBox="0 0 120 80" aria-hidden="true"><circle cx="88" cy="20" r="10" class="art-moon"/><path d="M8 68 Q40 38 66 58 T114 52" fill="none" class="art-line"/><rect x="52" y="18" width="16" height="30" rx="8" class="art-mic"/><path d="M44 38a16 16 0 0 0 32 0M60 54v10" fill="none" class="art-line"/></svg>
+        <p data-i18n="todayEmpty">હજી આજે કંઈ નથી.</p>
+        <button type="button" class="chip-btn" id="emptyMicBtn" data-i18n="emptyMicAction">Speak for a minute</button>
+      </div>
     </section>
 
     <section id="resurfaceSection" class="resurface" aria-labelledby="resurfaceTitle" hidden>
@@ -198,6 +211,7 @@
 
     <div class="letter-card card" id="letterCard">
       <div class="letter-empty" id="letterEmpty">
+        <svg class="empty-art" viewBox="0 0 120 80" aria-hidden="true"><rect x="22" y="18" width="76" height="48" rx="8" class="art-paper"/><path d="M24 24l36 26 36-26" fill="none" class="art-line"/><circle cx="94" cy="16" r="8" class="art-moon"/></svg>
         <p class="letter-empty-text" data-i18n="letterEmpty">હજી પત્ર બન્યો નથી. થોડી નોંધો પછી સૌથી સરસ લાગશે — પણ અત્યારે પણ ચાલશે.</p>
         <button type="button" class="btn btn-primary btn-big btn-pill" id="letterGenBtn" data-i18n="letterGen">પત્ર લખો</button>
         <button type="button" class="chip-btn" id="letterMakeNowBtn" data-i18n="letterMakeNow" hidden>તો પણ અત્યારે પત્ર બનાવો</button>
@@ -256,6 +270,11 @@
   <div class="modal card privacy-modal" role="dialog" aria-modal="true" aria-labelledby="privacyTitle">
     <p class="eyebrow" data-i18n="privacyEyebrow">શરૂ કરતાં પહેલાં</p>
     <h2 id="privacyTitle" class="section-title serif-title" data-i18n="privacyTitle">તમારો અવાજ ક્યાં જાય છે?</h2>
+    <ol class="onboard-steps">
+      <li><span class="onboard-icon" aria-hidden="true">🎙️</span><div><strong data-i18n="onboard1Title">Speak any language</strong><p data-i18n="onboard1Body">One minute at night, just as you talk.</p></div></li>
+      <li><span class="onboard-icon" aria-hidden="true">💬</span><div><strong data-i18n="onboard2Title">Ask your life</strong><p data-i18n="onboard2Body">When did I last talk to Mummy? Answered from your entries.</p></div></li>
+      <li><span class="onboard-icon" aria-hidden="true">✉️</span><div><strong data-i18n="onboard3Title">Sunday letter</strong><p data-i18n="onboard3Body">Your week, written back and read aloud.</p></div></li>
+    </ol>
     <div class="privacy-body" data-i18n-html="privacyBody"></div>
     <div class="privacy-actions">
       <button type="button" class="btn btn-primary btn-big btn-pill" id="privacyAcceptBtn" data-i18n="privacyAccept">સમજાયું, શરૂ કરીએ</button>
@@ -286,6 +305,6 @@
   </a>
 </nav>
 
-<script src="app.js?v=20261225-phase1"></script>
+<script src="app.js?v=20261225-phase2"></script>
 </body>
 </html>

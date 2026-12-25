@@ -53,12 +53,15 @@ is the recorded rollback point. Live: https://arm.kingfisher-typhon.ts.net
 - Offline typed queue: Saved on phone → syncing on reconnect → Synced,
   exactly once via `client_id`.
 
-## Phase 2 — UI (next)
+## Phase 2 — UI (done 25 Dec 2026)
 
-Dark mode (colour tokens first), recording experience (breathing mic, live
-waveform, timer ring, success tick), entry-detail quote highlighting, hero
-texture/time-of-day greeting, empty states + onboarding, motion. Check
-Gujarati overflow, reduced motion, contrast, tap targets.
+Dark mode via colour tokens (auto system + manual auto/light/dark toggle,
+persisted), recording experience (breathing mic, analyser live waveform,
+timer ring, Listening→Understanding→Saved steps, success tick),
+entry-detail tap-tag quote highlighting + segmented translation toggle,
+hero gradient/texture + time-of-day greeting, illustrated empty states,
+3-step onboarding inside privacy disclosure, screen/prompt/skeleton/toast
+motion, reduced-motion respected, tap targets ≥44px.
 
 ## Phase 3 — features (next)
 
