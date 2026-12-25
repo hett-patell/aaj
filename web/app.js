@@ -182,13 +182,13 @@ const I18N = {
   },
   en: {
     docTitle: "Aaj — speak your day, in your language",
-    docDesc: "Aaj — speak your day, in your language. A voice diary in Gujarati, Hindi, English or Hinglish.",
+    docDesc: "Aaj — speak your day, in your language. A voice diary in any Indian language.",
     skip: "Skip to your diary", brandAria: "Aaj home",
     brandName: "Aaj", brandSub: "AAJ · SPEAK YOUR DAY",
     navAria: "Main", navToday: "Today", navCalendar: "Calendar",
     navInsights: "Insights", navLetter: "Letter",
     sampleBadge: "Sample entries", langAria: "Choose language",
-    heroLede: "Speak your day, in your language. Gujarati, Hindi, English or Hinglish — just as you talk.",
+    heroLede: "Speak your day, in your language. Hindi, Gujarati, Tamil, Bengali, English, Hinglish — any language, just as you talk.",
     greetMorning: "Good morning", greetAfternoon: "Namaste", greetEvening: "Good evening",
     greetNight: "Up late", greetSub: "How was today?",
     streakLabel: "day streak", streakOne: "day streak",
@@ -303,7 +303,7 @@ const I18N = {
     toastClose: "Close", loading: "Loading…",
   },
 };
-let lang = loadJSON("aaj_lang", null) || loadJSON("bol_lang", null) || "gu";
+let lang = loadJSON("aaj_lang", null) || loadJSON("bol_lang", null) || "en";
 if (lang !== "en") lang = "gu";
 function t(key, vars) {
   let s = (I18N[lang] && I18N[lang][key]) || I18N.gu[key] || key;
