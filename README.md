@@ -3,7 +3,7 @@
 **આજ · आज · Aaj.** A voice diary for people who don't think in one language.
 
 > **Live:** https://arm.kingfisher-typhon.ts.net
-> **Demo video:** https://x.com/hett_pxtell/status/2136368856642052433
+> **Demo video:** https://x.com/hett_pxtell/status/2136402963300290611
 > **Repo:** [hett-patell/aaj](https://github.com/hett-patell/aaj)
 > **Team ShardListeners** — Het Patel (lead) · Aman Verasia (riding along)
 > Built for the **Sarvam Year-End Hackathon (25–30 December 2026)**.
