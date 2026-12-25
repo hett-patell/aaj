@@ -2,8 +2,8 @@
 
 Products (exact model IDs):
   - Saaras STT:   ``saaras:v4``                  POST /speech-to-text
-  - Bulbul TTS:   ``bulbul:v4-flash``            POST /text-to-speech
-  - 105B chat:    ``sarvam-105b-conversations``  POST /v1/chat/completions
+  - Bulbul TTS:   ``bulbul:v3`` speaker ``priya`` POST /text-to-speech
+  - 105B chat:    ``sarvam-105b``               POST /v2/chat/completions
   - Mayura:       ``mayura:v1``                  POST /translate
 
 Verified against docs.sarvam.ai (2026-12-25): Saaras v4 ``mode=codemix``
@@ -15,8 +15,12 @@ piece by piece, then concatenated.
 Rules: key read lazily from SARVAM_API_KEY, sent only as the
 ``api-subscription-key`` header, never logged/returned. Every call has a
 timeout and a graceful fallback; an outage degrades, never crashes.
-Speaker ``shubh_enhi_ads`` is the verified bulbul:v4-flash speaker
-(ratan/priya are v3 -- never pair them with v4).
+Het chose Priya's voice; ``priya`` is a bulbul:v3 speaker (verified
+gu-IN + en-IN 2026-12-25), so the model is pinned to bulbul:v3 --
+never pair priya with v4. Chat verified live 2026-12-25:
+sarvam-105b on /v2 needs reasoning_effort="none" or reasoning can
+consume max_tokens and return empty content; conversations variant
+is the fallback.
 """
 
 from __future__ import annotations
@@ -37,13 +41,15 @@ BASE_URL = "https://api.sarvam.ai"
 log = logging.getLogger("aaj.sarvam")
 
 SAARAS_MODEL = "saaras:v4"
-BULBUL_MODEL = "bulbul:v4-flash"
-CHAT_MODEL = "sarvam-105b-conversations"
+BULBUL_MODEL = "bulbul:v3"
+CHAT_MODEL = "sarvam-105b"
+CHAT_FALLBACK_MODEL = "sarvam-105b-conversations"
 MAYURA_MODEL = "mayura:v1"
 PRODUCTS = [SAARAS_MODEL, BULBUL_MODEL, CHAT_MODEL, MAYURA_MODEL]
 
-BULBUL_V4_SPEAKER = "shubh_enhi_ads"
-BULBUL_V3_SPEAKERS = ("ratan", "priya")
+BULBUL_SPEAKER = "priya"
+BULBUL_V3_SPEAKERS = ("ratan", "priya", "ritu", "kavya", "ishita",
+                      "neha", "pooja", "simran", "shreya", "roopa")
 
 SEGMENT_SECONDS = 25  # REST limit is 30s; keep headroom
 TTS_CHUNK_CHARS = 900
@@ -108,6 +114,60 @@ def wav_duration_seconds(wav: bytes) -> float:
     return max(0.0, (len(wav) - 44)) / (16000 * 2)
 
 
+def sanitize_keyterms(terms) -> list[str]:
+    """Saaras v4 keyterms: <=50 distinct, <=64 chars each."""
+    out, seen = [], set()
+    for term in terms or []:
+        clean = " ".join(str(term or "").split())[:64].strip()
+        if clean and clean.casefold() not in seen:
+            seen.add(clean.casefold()); out.append(clean)
+        if len(out) >= 50:
+            break
+    return out
+
+
+def join_transcripts(texts: list[str]) -> str:
+    """Join segment transcripts, dropping a repeated boundary phrase
+    (segment joins can repeat the last words of the previous piece)."""
+    joined = ""
+    for text in texts:
+        text = " ".join(str(text or "").split())
+        if not text:
+            continue
+        if not joined:
+            joined = text; continue
+        prev, cur = joined.split(), text.split()
+        drop = 0
+        for n in range(min(6, len(prev), len(cur)), 0, -1):
+            if [w.casefold().strip(".,!?।") for w in prev[-n:]] == \
+                    [w.casefold().strip(".,!?।") for w in cur[:n]]:
+                drop = n; break
+        joined = joined + (" " + " ".join(cur[drop:]) if cur[drop:] else "")
+    return joined.strip()
+
+
+def plan_segments(duration_seconds: float) -> int:
+    """How many <=25s REST pieces a recording needs."""
+    if duration_seconds <= SEGMENT_SECONDS:
+        return 1
+    import math
+    return math.ceil(duration_seconds / SEGMENT_SECONDS)
+
+
+def wav_rms_db(wav: bytes) -> float:
+    """RMS level (dBFS) of 16-bit PCM WAV bytes; -inf-ish for silence."""
+    import math, struct
+    data = wav[44:]
+    if len(data) < 2:
+        return -120.0
+    count = len(data) // 2
+    samples = struct.unpack("<%dh" % count, data[:count * 2])
+    mean_sq = sum(x * x for x in samples) / count
+    if mean_sq <= 0:
+        return -120.0
+    return 20 * math.log10((mean_sq ** 0.5) / 32768)
+
+
 async def _split_wav(wav: bytes) -> list[bytes]:
     """Split normalised WAV into <=25s segments via ffmpeg segment muxer."""
     with tempfile.TemporaryDirectory(prefix="aaj-seg-") as tmp:
@@ -127,7 +187,7 @@ async def _split_wav(wav: bytes) -> list[bytes]:
 
 
 async def _saaras_once(key, audio_bytes, filename, content_type, mode,
-                       language_code):
+                       language_code, keyterms=None):
     """One STT call. Returns (transcript, detected_language|None) or None."""
     async with httpx.AsyncClient(timeout=_STT_TIMEOUT) as client:
         resp = await client.post(
@@ -135,7 +195,9 @@ async def _saaras_once(key, audio_bytes, filename, content_type, mode,
             headers=_headers(key, json_body=False),
             files={"file": (filename, audio_bytes, content_type)},
             data={"model": SAARAS_MODEL, "language_code": language_code,
-                  "mode": mode},
+                  "mode": mode,
+                  **({"keyterms": json.dumps(keyterms, ensure_ascii=False)}
+                     if keyterms else {})},
         )
     log.info("stt mode=%s lang=%s file=%s bytes=%s status=%s",
              mode, language_code, filename, len(audio_bytes), resp.status_code)
@@ -165,8 +227,8 @@ _STT_LADDER = [("codemix", "unknown"), ("transcribe", "unknown"),
 
 
 async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
-                            content_type: str = "application/octet-stream"
-                            ) -> dict | None:
+                            content_type: str = "application/octet-stream",
+                            keyterms=None) -> dict | None:
     """Transcribe speech (any supported language, code-mixed).
 
     Returns {"transcript": str, "language": str|None, "segments": int}
@@ -180,7 +242,16 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
     log.info("stt attempt file=%s type=%s bytes=%s",
              filename, content_type, len(audio_bytes))
 
+    keyterms = sanitize_keyterms(keyterms)
     wav = await _to_wav16k(audio_bytes)
+    # Silence guard: loudnorm can amplify near-silence, so a very low
+    # RMS after normalisation means nobody spoke -- no entry, no spend
+    # beyond this check. Threshold is conservative (quiet speech with
+    # loudnorm lands far above -45 dBFS).
+    if wav and wav_rms_db(wav) < -45:
+        log.info("stt silence guard rms=%.1f", wav_rms_db(wav))
+        return {"transcript": "", "language": None, "segments": 0,
+                "silence": True}
     pieces: list[tuple[bytes, str, str]] = []
     if wav:
         if wav_duration_seconds(wav) > SEGMENT_SECONDS:
@@ -199,7 +270,7 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
         got = None
         for mode, lang in ladder:
             try:
-                got = await _saaras_once(key, blob, name, ctype, mode, lang)
+                got = await _saaras_once(key, blob, name, ctype, mode, lang, keyterms)
             except Exception as exc:
                 log.warning("stt call failed mode=%s err=%s",
                             mode, type(exc).__name__)
@@ -224,7 +295,7 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
     if lang_weights:
         best = max(lang_weights.values())
         language = next(l for l in lang_order if lang_weights[l] == best)
-    return {"transcript": " ".join(texts).strip(), "language": language,
+    return {"transcript": join_transcripts(texts), "language": language,
             "segments": len(pieces)}
 
 
@@ -232,32 +303,41 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
 # 105B chat -- JSON-only replies, diary text is DATA not instructions
 # --------------------------------------------------------------------------
 async def chat_json(system: str, user: str, max_tokens: int = 900) -> dict | None:
-    """One sarvam-105b-conversations call expecting a JSON object.
-    None on no key / error / unparseable reply."""
+    """One sarvam-105b /v2 call expecting a JSON object (conversations
+    variant as fallback). None on no key / error / unparseable reply."""
     key = get_api_key()
     if not key:
         return None
-    try:
-        async with httpx.AsyncClient(timeout=_CHAT_TIMEOUT) as client:
-            resp = await client.post(
-                f"{BASE_URL}/v1/chat/completions",
-                headers=_headers(key),
-                json={
-                    "model": CHAT_MODEL,
-                    "messages": [
-                        {"role": "system", "content": system},
-                        {"role": "user", "content": user},
-                    ],
-                    "temperature": 0.2,
-                    "max_tokens": max_tokens,
-                },
-            )
-            resp.raise_for_status()
-            payload = resp.json()
-        content = payload["choices"][0]["message"]["content"]
-    except Exception as exc:
-        log.warning("chat failed err=%s", type(exc).__name__)
-        return None
+    content = None
+    for model in (CHAT_MODEL, CHAT_FALLBACK_MODEL):
+        try:
+            async with httpx.AsyncClient(timeout=_CHAT_TIMEOUT) as client:
+                resp = await client.post(
+                    f"{BASE_URL}/v2/chat/completions",
+                    headers=_headers(key),
+                    json={
+                        "model": model,
+                        "messages": [
+                            {"role": "system", "content": system},
+                            {"role": "user", "content": user},
+                        ],
+                        "temperature": 0.2,
+                        "max_tokens": max_tokens,
+                        # Without this, sarvam-105b reasoning can eat
+                        # max_tokens and return empty content (verified).
+                        "reasoning_effort": "none",
+                    },
+                )
+                resp.raise_for_status()
+                payload = resp.json()
+            content = payload["choices"][0]["message"]["content"]
+            if isinstance(content, str) and content.strip():
+                break
+            content = None
+        except Exception as exc:
+            log.warning("chat failed model=%s err=%s", model,
+                        type(exc).__name__)
+            content = None
     if not isinstance(content, str):
         return None
     text = content.strip()
@@ -273,7 +353,7 @@ async def chat_json(system: str, user: str, max_tokens: int = 900) -> dict | Non
 
 
 # --------------------------------------------------------------------------
-# Bulbul TTS -- chunked <=900 chars, cached
+# Bulbul TTS -- chunked <=900 chars (v3 REST limit 2500), cached
 # --------------------------------------------------------------------------
 _TTS_CACHE: dict[tuple[str, str, str], str] = {}
 
@@ -296,14 +376,14 @@ def chunk_text(text: str, limit: int = TTS_CHUNK_CHARS) -> list[str]:
 
 
 async def speak_bulbul(text: str, language_code: str = "en-IN",
-                       speaker: str = BULBUL_V4_SPEAKER) -> list[str]:
+                       speaker: str = BULBUL_SPEAKER) -> list[str]:
     """Synthesise text; returns base64 audio chunks ([] on no key/failure).
     Cached per chunk+language+speaker."""
     key = get_api_key()
     if not key or not text.strip():
         return []
-    if speaker in BULBUL_V3_SPEAKERS:
-        speaker = BULBUL_V4_SPEAKER
+    if speaker not in BULBUL_V3_SPEAKERS:
+        speaker = BULBUL_SPEAKER
     audios: list[str] = []
     for chunk in chunk_text(text):
         cache_key = (chunk, language_code, speaker)
@@ -369,3 +449,8 @@ async def translate_mayura(text: str, source_language_code: str,
             if isinstance(value, str) and value.strip():
                 return value.strip(), MAYURA_MODEL
     return "", "fallback"
+
+
+def clear_tts_cache() -> None:
+    """Drop cached letter audio (entry edited/deleted)."""
+    _TTS_CACHE.clear()

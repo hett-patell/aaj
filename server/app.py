@@ -199,6 +199,12 @@ def _db() -> sqlite3.Connection:
         );
         """
     )
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(entries)")}
+    if "client_id" not in cols:
+        conn.execute("ALTER TABLE entries ADD COLUMN client_id TEXT")
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_entries_device_client "
+        "ON entries(device_id, client_id) WHERE client_id IS NOT NULL")
     conn.commit()
     return conn
 
@@ -350,6 +356,7 @@ def row_to_entry(row: sqlite3.Row) -> dict:
         "intention": row["intention"],
         "duration_ms": row["duration_ms"],
         "is_sample": bool(row["is_sample"]),
+        "client_id": row["client_id"] if "client_id" in row.keys() else None,
     }
 
 
@@ -423,19 +430,86 @@ def resolve_entry_date(explicit: str | None, tz_date: str | None,
     return diary_today()
 
 
+def find_by_client_id(conn, device: str, client_id: str | None) -> dict | None:
+    if not client_id:
+        return None
+    row = conn.execute(
+        "SELECT * FROM entries WHERE device_id=? AND client_id=?",
+        (device, client_id)).fetchone()
+    return row_to_entry(row) if row else None
+
+
+def invalidate_letter_cache(conn, device: str) -> None:
+    """Edited/deleted/merged entries must not leave stale letter/audio."""
+    conn.execute("DELETE FROM letter_cache WHERE cache_key LIKE ?",
+                 (f"{device}:%",))
+    sarvam_client.clear_tts_cache()
+
+
+def people_keyterms(conn, device: str) -> list[str]:
+    """Most-mentioned own people/nicknames as Saaras keyterms."""
+    counter: Counter = Counter()
+    display: dict[str, str] = {}
+    for row in conn.execute(
+            "SELECT people FROM entries WHERE device_id=?", (device,)):
+        try:
+            people = json.loads(row["people"] or "[]")
+        except (ValueError, TypeError):
+            continue
+        for person in people:
+            name = str(person.get("name") or "").strip() \
+                if isinstance(person, dict) else ""
+            if name:
+                counter[name.casefold()] += 1
+                display.setdefault(name.casefold(), name)
+    return [display[k] for k, _ in counter.most_common(50)]
+
+
+def week_bounds(today: date) -> tuple[date, date]:
+    start = today - timedelta(days=today.weekday())
+    return start, start + timedelta(days=6)
+
+
+def parse_written_at(raw: str | None) -> str | None:
+    """Client written-at timestamp, kept as-is if parseable (offline
+    entries keep when they were written, not when they synced)."""
+    if not raw:
+        return None
+    try:
+        parsed = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=IST)
+    return parsed.astimezone(IST).isoformat()
+
+
 def insert_entry(conn, device: str, entry_date: date, transcript: str,
                  language: str, analysis: dict,
-                 duration_ms: int | None) -> dict:
-    cursor = conn.execute(
-        "INSERT INTO entries(device_id,date,created_at,transcript,language,"
-        "title,summary,mood_label,mood_score,people,themes,win,intention,"
-        "duration_ms,is_sample) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)",
-        (device, entry_date.isoformat(), ist_now().isoformat(), transcript,
-         language, analysis["title"], analysis["summary"],
-         analysis["mood_label"], analysis["mood_score"],
-         json.dumps(analysis["people"], ensure_ascii=False),
-         json.dumps(analysis["themes"], ensure_ascii=False),
-         analysis["win"], analysis["intention"], duration_ms))
+                 duration_ms: int | None, client_id: str | None = None,
+                 created_at: str | None = None) -> dict:
+    existing = find_by_client_id(conn, device, client_id)
+    if existing:
+        return existing
+    try:
+        cursor = conn.execute(
+            "INSERT INTO entries(device_id,date,created_at,transcript,language,"
+            "title,summary,mood_label,mood_score,people,themes,win,intention,"
+            "duration_ms,is_sample,client_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)",
+            (device, entry_date.isoformat(),
+             created_at or ist_now().isoformat(), transcript,
+             language, analysis["title"], analysis["summary"],
+             analysis["mood_label"], analysis["mood_score"],
+             json.dumps(analysis["people"], ensure_ascii=False),
+             json.dumps(analysis["themes"], ensure_ascii=False),
+             analysis["win"], analysis["intention"], duration_ms,
+             client_id or None))
+    except sqlite3.IntegrityError:
+        conn.rollback()
+        existing = find_by_client_id(conn, device, client_id)
+        if existing:
+            return existing
+        raise
     conn.commit()
     row = conn.execute("SELECT * FROM entries WHERE id=?",
                        (cursor.lastrowid,)).fetchone()
@@ -722,6 +796,8 @@ class TextEntry(BaseModel):
     date: str | None = None
     language: str | None = None
     duration_ms: int | None = None
+    client_id: str | None = Field(None, max_length=128)
+    written_at: str | None = None
 
 
 @app.post("/api/entries/text")
@@ -736,14 +812,27 @@ async def create_text_entry(payload: TextEntry, request: Request,
     entry_date = resolve_entry_date(
         payload.explicit_date or payload.diary_date or payload.date,
         payload.tz_date, payload.tz_date_explicit)
-    live = count_if_live(request)
+    with _db() as conn:
+        existing = find_by_client_id(conn, device, payload.client_id)
+    if existing:
+        return {"entry": existing, "deduped": True}
+    warning = None
+    try:
+        live = count_if_live(request)
+    except HTTPException as exc:
+        if exc.status_code != 429:
+            raise
+        live = False  # typed entries always save; analysis degrades
+        warning = exc.detail
     analysis = await analyse(transcript, live)
     language = payload.language if payload.language and LANG_RE.match(payload.language) \
         else heuristic.detect_language(transcript)
     with _db() as conn:
         entry = insert_entry(conn, device, entry_date, transcript, language,
-                             analysis, payload.duration_ms)
-    return {"entry": entry}
+                             analysis, payload.duration_ms,
+                             client_id=payload.client_id,
+                             created_at=parse_written_at(payload.written_at))
+    return {"entry": entry, **({"warning": warning} if warning else {})}
 
 
 @app.post("/api/entries/audio")
@@ -754,6 +843,8 @@ async def create_audio_entry(
         tz_date: str | None = Form(None),
         tz_date_explicit: bool = Form(False),
         explicit_date: str | None = Form(None),
+        client_id: str | None = Form(None),
+        written_at: str | None = Form(None),
         x_device_id: str | None = Header(None)) -> dict:
     device = device_id_header(x_device_id)
     if device == SAMPLE_DEVICE:
@@ -774,21 +865,33 @@ async def create_audio_entry(
             "No Sarvam key is configured for live audio. "
             "Type your entry instead."))
     entry_date = resolve_entry_date(explicit_date, tz_date, tz_date_explicit)
+    with _db() as conn:
+        existing = find_by_client_id(conn, device, client_id)
+        keyterms = people_keyterms(conn, device)
+    if existing:
+        return {"entry": existing, "deduped": True}
     check_and_count(request)
     stt = await sarvam_client.transcribe_saaras(
         audio_bytes,
         filename=audio_filename(audio.filename, audio.content_type),
-        content_type=audio.content_type or "application/octet-stream")
+        content_type=audio.content_type or "application/octet-stream",
+        keyterms=keyterms)
+    if stt and stt.get("silence"):
+        raise HTTPException(status_code=422, detail=(
+            "We didn't hear speech in that recording, so no entry was "
+            "created. Tap the mic and talk a little closer."))
     if not stt or not stt.get("transcript"):
         raise HTTPException(status_code=503, detail=(
             "Speech recognition did not return a transcript. "
-            "Try again, closer to the mic, or type your entry."))
+            "Your recording is kept on this device — tap Retry, or type "
+            "your entry."))
     transcript = stt["transcript"].strip()[:MAX_TRANSCRIPT_CHARS]
     language = stt.get("language") or heuristic.detect_language(transcript)
     analysis = await analyse(transcript, live=True)
     with _db() as conn:
         entry = insert_entry(conn, device, entry_date, transcript, language,
-                             analysis, duration_ms)
+                             analysis, duration_ms, client_id=client_id,
+                             created_at=parse_written_at(written_at))
     return {"entry": entry}
 
 
@@ -836,6 +939,7 @@ async def patch_entry(entry_id: int, payload: EntryPatch, request: Request,
             conn.execute(f"UPDATE entries SET {assignments} "
                          "WHERE id=? AND device_id=?",
                          (*updates.values(), entry_id, device))
+            invalidate_letter_cache(conn, device)
             conn.commit()
         return {"entry": fetch_own_entry(conn, device, entry_id)}
 
@@ -851,6 +955,7 @@ def delete_entry(entry_id: int,
                                 detail="Sample entries are read-only.")
         conn.execute("DELETE FROM entries WHERE id=? AND device_id=?",
                      (entry_id, device))
+        invalidate_letter_cache(conn, device)
         conn.commit()
     return {"ok": True, "deleted": entry_id}
 
@@ -862,8 +967,7 @@ def delete_all_entries(x_device_id: str | None = Header(None)) -> dict:
         raise HTTPException(status_code=403, detail="Sample diary is read-only.")
     with _db() as conn:
         cursor = conn.execute("DELETE FROM entries WHERE device_id=?", (device,))
-        conn.execute("DELETE FROM letter_cache WHERE cache_key LIKE ?",
-                     (f"{device}:%",))
+        invalidate_letter_cache(conn, device)
         conn.commit()
     return {"ok": True, "deleted": cursor.rowcount}
 
@@ -929,6 +1033,8 @@ def merge_people(payload: dict,
                 conn.execute("UPDATE entries SET people=? WHERE id=?",
                              (json.dumps(merged, ensure_ascii=False), row["id"]))
                 updated += 1
+        if updated:
+            invalidate_letter_cache(conn, device)
         conn.commit()
     return {"ok": True, "from": src, "to": dst, "updated_entries": updated}
 
@@ -947,9 +1053,14 @@ async def _ask(device: str, question: str, request: Request,
     if not question:
         raise HTTPException(status_code=422, detail="question is required.")
     with _db() as conn:
-        entries = fetch_entries(conn, device,
-                                want_sample(conn, device, include_sample))
-    live = count_if_live(request)
+        # Ask answers from your entries; samples only if explicitly asked.
+        entries = fetch_entries(conn, device, include_sample == 1)
+    try:
+        live = count_if_live(request)
+    except HTTPException as exc:
+        if exc.status_code != 429:
+            raise
+        live = False
     raw_filter = None
     if live:
         raw_filter = await sarvam_client.chat_json(
@@ -1005,11 +1116,17 @@ async def ask_audio(request: Request,
     if kill_switch_on() or not sarvam_client.key_configured():
         raise HTTPException(status_code=503, detail=(
             "Live audio is unavailable right now. Type your question instead."))
+    with _db() as conn:
+        keyterms = people_keyterms(conn, device)
     check_and_count(request)
     stt = await sarvam_client.transcribe_saaras(
         audio_bytes,
         filename=audio_filename(audio.filename, audio.content_type),
-        content_type=audio.content_type or "application/octet-stream")
+        content_type=audio.content_type or "application/octet-stream",
+        keyterms=keyterms)
+    if stt and stt.get("silence"):
+        raise HTTPException(status_code=422, detail=(
+            "We didn't hear a question in that recording. Try again or type it."))
     if not stt or not stt.get("transcript"):
         raise HTTPException(status_code=503, detail=(
             "Speech recognition did not return a question. Try again or type it."))
@@ -1033,8 +1150,7 @@ async def letter(payload: LetterPayload, request: Request,
                  x_device_id: str | None = Header(None)) -> dict:
     device = device_id_header(x_device_id)
     today = diary_today()
-    week_start = today - timedelta(days=today.weekday())  # Monday
-    week_end = week_start + timedelta(days=6)
+    week_start, week_end = week_bounds(today)
     with _db() as conn:
         # Letter is about *your* week: own entries unless sample explicitly
         # requested (frontend sends no include_sample).
@@ -1062,7 +1178,12 @@ async def letter(payload: LetterPayload, request: Request,
         cached = json.loads(row["payload"])
         cached["cached"] = True
         return cached
-    live = count_if_live(request)
+    try:
+        live = count_if_live(request)
+    except HTTPException as exc:
+        if exc.status_code != 429:
+            raise
+        live = False  # heuristic letter still works at the cap
     letter_text = None
     if live:
         digest = "\n\n".join(

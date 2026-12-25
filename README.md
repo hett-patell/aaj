@@ -75,8 +75,8 @@ Four Sarvam products, each doing the job it's best at, each visible in the UI:
 | Product | Model | Role in Aaj |
 |---|---|---|
 | **Saaras** (STT) | `saaras:v4`, `mode=codemix`, auto-detect | Transcribes your minute in whatever language(s) you spoke — code-mixed Hinglish and Gujarati-English included — and reports the detected language. Long entries (>30s) are transcribed in 25-second segments and stitched. |
-| **Sarvam 105B** (chat) | `sarvam-105b-conversations` | The diary's reader: title, summary, mood, people/themes with verbatim quotes, win and intention per entry; turns an ask-diary question into a structured filter (person / interaction / date range) that **code** then applies to your entries; writes the weekly letter from the current week's entries only. |
-| **Bulbul** (TTS) | `bulbul:v4-flash` | Reads your weekly letter back to you in the letter's language. |
+| **Sarvam 105B** (chat) | `sarvam-105b` (/v2) | The diary's reader: title, summary, mood, people/themes with verbatim quotes, win and intention per entry; turns an ask-diary question into a structured filter (person / interaction / date range) that **code** then applies to your entries; writes the weekly letter from the current week's entries only. |
+| **Bulbul** (TTS) | `bulbul:v3` speaker `priya` | Reads your weekly letter back to you in the letter's language. |
 | **Mayura** (translation) | `mayura:v1` | The entry translation toggle — read a Gujarati day in English, or an English day in Hindi, without losing the original. |
 
 Diary text is always treated as **data, never instructions**: analysis is

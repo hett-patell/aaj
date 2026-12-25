@@ -177,8 +177,17 @@ const I18N = {
     diagError: "છેલ્લી ભૂલ", diagNone: "કોઈ નહીં", diagNotYet: "હજી નહીં",
     diagDevice: "ડિવાઇસ",
     privacyEyebrow: "શરૂ કરતાં પહેલાં", privacyTitle: "તમારો અવાજ ક્યાં જાય છે?",
-    privacyBody: "<p>તમે બોલો કે લખો એ <strong>Sarvam</strong> પાસે જાય છે — અવાજ લખાણ માટે (Saaras), સમજવા માટે (sarvam-105b), પત્ર વાંચવા માટે (Bulbul) અને અનુવાદ માટે (Mayura).</p><p>અવાજ સચવાતો નથી. નોંધનું લખાણ આ ડિવાઇસ સાથે જોડાયેલું રહે છે — કોઈ એકાઉન્ટ નથી, નામ નથી.</p><p>નમૂના નોંધો અલગથી ચિહ્નિત છે; એ તમારી નથી.</p>",
+    privacyBody: "<p>તમે બોલો કે લખો એ <strong>Sarvam</strong> પાસે જાય છે — અવાજ લખાણ માટે (Saaras), સમજવા માટે (sarvam-105b), પત્ર વાંચવા માટે (Bulbul) અને અનુવાદ માટે (Mayura).</p><p>અવાજ સર્વર પર સચવાતો નથી. મોકલવામાં તકલીફ થાય તો રેકોર્ડિંગ આ બ્રાઉઝરમાં (IndexedDB) લખાણ બને ત્યાં સુધી રહે છે, પછી ભૂંસાઈ જાય છે. નોંધનું લખાણ આ ડિવાઇસ સાથે જોડાયેલું રહે છે — કોઈ એકાઉન્ટ નથી, નામ નથી.</p><p>નમૂના નોંધો અલગથી ચિહ્નિત છે; એ તમારી નથી.</p>",
     privacyAccept: "સમજાયું, શરૂ કરીએ", privacyBrowse: "પહેલાં નમૂના જુઓ",
+    recoveryTitle: "રિકવરી કોડ", recoveryBody: "આ કોડ સાચવી રાખો. નવા બ્રાઉઝરમાં Settingsમાં નાખશો તો આ ડાયરી પાછી મળશે. કોડ જેની પાસે હોય એ ડાયરી ખોલી શકે — પાસવર્ડ જેવો સાચવો.",
+    recoveryCopy: "કોપી કરો", recoveryImportPh: "રિકવરી કોડ નાખો", recoveryRestore: "પાછું લાવો",
+    recoveryCopied: "કોડ કોપી થઈ ગયો.", recoveryBad: "આ કોડ બરાબર લાગતો નથી.",
+    retryPending: "રેકોર્ડિંગ ફરી મોકલો", pendingKept: "રેકોર્ડિંગ આ ડિવાઇસ પર સાચવ્યું છે — ફરી મોકલી શકો છો.",
+    interrupted: "રેકોર્ડિંગ અટક્યું — જેટલું બોલ્યા એ સાચવીએ છીએ…",
+    savedOnPhone: "ફોન પર સચવાયું", syncing: "મોકલીએ છીએ…", synced: "સચવાઈ ગયું",
+    rateLimited: "આજની લાઇવ મર્યાદા પૂરી થઈ. લખેલી નોંધો ચાલશે; અવાજ કાલે ફરી.",
+    askRetry: "ફરી પૂછો", letterRetry: "ફરી અજમાવો",
+    noEntriesYet: "હજી તમારી નોંધો નથી. આજે રાત્રે એક મિનિટ બોલો, પછી પૂછો.",
     toastClose: "બંધ કરો", loading: "લોડ થાય છે…",
   },
   en: {
@@ -300,8 +309,17 @@ const I18N = {
     diagError: "Last error", diagNone: "none", diagNotYet: "not yet",
     diagDevice: "Device",
     privacyEyebrow: "Before you start", privacyTitle: "Where does your voice go?",
-    privacyBody: "<p>What you speak or type goes to <strong>Sarvam</strong> — voice to text (Saaras), understanding (sarvam-105b), reading your letter aloud (Bulbul) and translation (Mayura).</p><p>Your voice itself is not stored. Entry text is saved on the server under this device\u2019s anonymous ID — no account, no name. Delete or export it anytime in Insights \u2192 Settings.</p><p>Sample entries are clearly marked; they are not yours.</p>",
+    privacyBody: "<p>What you speak or type goes to <strong>Sarvam</strong> — voice to text (Saaras), understanding (sarvam-105b), reading your letter aloud (Bulbul) and translation (Mayura).</p><p>Your voice itself is not stored on the server. If sending fails, the recording is kept in this browser (IndexedDB) only until it is transcribed successfully, then deleted. Entry text is saved on the server under this device\u2019s anonymous ID — no account, no name. Delete or export it anytime in Insights \u2192 Settings.</p><p>Sample entries are clearly marked; they are not yours.</p>",
     privacyAccept: "Got it, let's start", privacyBrowse: "Look at samples first",
+    recoveryTitle: "Recovery code", recoveryBody: "Save this code somewhere safe. Paste it in Settings on a new browser to restore this diary. Anyone with the code can open the diary — treat it like a password.",
+    recoveryCopy: "Copy", recoveryImportPh: "Paste a recovery code", recoveryRestore: "Restore",
+    recoveryCopied: "Code copied.", recoveryBad: "That code doesn't look right.",
+    retryPending: "Retry sending recording", pendingKept: "Your recording is kept on this device — you can retry sending it.",
+    interrupted: "Recording interrupted — saving what you said…",
+    savedOnPhone: "Saved on phone", syncing: "Syncing…", synced: "Synced",
+    rateLimited: "Today's live limit is reached. Typed entries still work; voice resumes tomorrow.",
+    askRetry: "Ask again", letterRetry: "Try again",
+    noEntriesYet: "No entries of your own yet. Speak for a minute tonight, then ask.",
     toastClose: "Close", loading: "Loading…",
   },
 };
@@ -466,15 +484,19 @@ function refreshBanner() {
 
 /* First-launch privacy disclosure. Browsing samples needs no consent;
    speaking/typing/asking does — the pending action runs after Accept. */
+function lockScroll(on) {
+  document.body.classList.toggle("modal-open", !!on);
+  document.body.style.overflow = on ? "hidden" : "";
+}
 function ensurePrivacy(next) {
   if (privacyAccepted()) { if (next) next(); return true; }
   state.privacyPending = next || null;
-  $("#privacyModal").hidden = false;
+  $("#privacyModal").hidden = false; lockScroll(true);
   $("#privacyAcceptBtn").focus();
   return false;
 }
 function closePrivacy(accepted) {
-  $("#privacyModal").hidden = true;
+  $("#privacyModal").hidden = true; lockScroll(false);
   if (accepted) {
     saveJSON("aaj_privacy_accepted", true);
     const next = state.privacyPending; state.privacyPending = null;
@@ -555,7 +577,7 @@ function entryCardHTML(e, extraClass) {
       (e.summary ? '<span class="entry-summary">' + esc(e.summary) + "</span>" : "") +
       '<span class="entry-tags">' +
         (e.is_sample ? '<span class="pill-badge pill-sample">' + esc(t("sampleTag")) + "</span>" : "") +
-        (e.is_local ? '<span class="pill-badge pill-local">' + esc(t("localTag")) + "</span>" : "") +
+        (e.is_local ? '<span class="pill-badge pill-local">' + esc(t("savedOnPhone")) + "</span>" : "") +
         '<span class="pill-badge pill-lang">' + esc(mood.label) + "</span>" +
         tags.map((x) => '<span class="entry-tag">' + esc(x.name) + "</span>").join("") +
       "</span></span>" +
@@ -881,8 +903,9 @@ async function generateLetter(force) {
   msg.innerHTML = '<span class="spinner" aria-hidden="true"></span>' + esc(t("letterWriting"));
   genBtn.disabled = true; if (makeNow) makeNow.disabled = true;
   try {
+    const ownCount = state.entries.filter((x) => !x.is_sample).length;
     const body = { lang: lang === "gu" ? "gu-IN" : "en-IN",
-      include_sample: force ? 1 : (sampleCleared() ? 0 : 1) };
+      include_sample: force && !ownCount ? 1 : 0 };
     /* Make-letter-now: force/make_now for backends that support bypassing
        the <2 gate; include_sample=1 also lets samples fill the week. */
     if (force) { body.force = true; body.make_now = true; }
@@ -905,7 +928,14 @@ async function generateLetter(force) {
       showLetter(text, state.entries.filter((x) => !x.is_sample).length, null);
       msg.textContent = t("letterLocal");
     } else {
-      msg.textContent = t("letterNotEnough");
+      msg.innerHTML = "";
+      const span = document.createElement("span");
+      span.textContent = (e.status === 429 ? t("rateLimited") : t("genericError")) + " ";
+      const btn = document.createElement("button");
+      btn.type = "button"; btn.className = "chip-btn retry-btn";
+      btn.textContent = t("letterRetry");
+      btn.addEventListener("click", () => generateLetter(force));
+      msg.append(span, btn);
       if (makeNow) makeNow.hidden = false;
     }
   } finally {
@@ -960,10 +990,13 @@ function localAsk(question) {
     citations: scored.map((x) => ({ id: x.e.id, date: x.e.date, title: x.e.title })),
   };
 }
-async function submitAsk(audioBlob, durationMs) {
+async function submitAsk(audioBlob, durationMs, pending) {
   const question = $("#askInput").value.trim();
   if (!audioBlob && !question) { toast(t("askEmpty")); return; }
-  ensurePrivacy(async () => {
+  if (!privacyAccepted()) {
+    ensurePrivacy(() => submitAsk(audioBlob, durationMs, pending)); return;
+  }
+  {
     const box = $("#askResult"), btn = $("#askSendBtn");
     box.innerHTML = '<div class="ask-answer"><p class="ask-answer-text">' +
       '<span class="spinner" aria-hidden="true"></span>' + esc(t("askThinking")) + "</p></div>";
@@ -974,24 +1007,31 @@ async function submitAsk(audioBlob, durationMs) {
         const form = new FormData();
         form.append("audio", audioBlob, audioFilename(audioBlob.type));
         form.append("duration_ms", String(durationMs || 0));
-        form.append("include_sample", sampleCleared() ? "0" : "1");
+        form.append("include_sample", "0");
         data = await apiJSON("/api/ask/audio", { method: "POST", body: form }, 60000);
         if (data.question) $("#askInput").value = data.question;
         if (data.transcript) $("#askInput").value = data.transcript;
       } else {
         data = await apiJSON("/api/ask", jsonPost({ question,
-          include_sample: sampleCleared() ? 0 : 1 }), 60000);
+          include_sample: 0 }), 60000);
       }
-      box.innerHTML = askResultHTML(data.answer || t("askNoMatch"), data.citations || [], "");
+      const ownCount = state.entries.filter((x) => !x.is_sample).length;
+      box.innerHTML = askResultHTML(
+        data.no_match && !ownCount ? t("noEntriesYet")
+          : (data.answer || t("askNoMatch")), data.citations || [], "");
     } catch (e) {
       if (audioBlob) {
-        box.innerHTML = askResultHTML(t("audioFailed") + " [" + e.message + "]", [], "");
+        box.innerHTML = askResultHTML(
+          e.status === 429 ? t("rateLimited") : t("audioFailed") + " [" + e.message + "]", [], "");
+        if (pending && e.status !== 422) throw e;
+      } else if (e.status === 429) {
+        box.innerHTML = askResultHTML(t("rateLimited"), [], "");
       } else {
         const local = localAsk(question);
         box.innerHTML = askResultHTML(local.answer, local.citations, t("askLocal"));
       }
     } finally { btn.disabled = !$("#askInput").value.trim(); bindCitations(); }
-  });
+  }
 }
 
 /* ---------------- Entry detail ---------------- */
@@ -1051,7 +1091,7 @@ function openEntry(id) {
         '<button type="button" class="chip-btn danger" id="deleteBtn">' + esc(t("deleteBtn")) + "</button>") +
     '</div><div id="editBox"></div><p class="inline-msg" id="detailMsg" role="status"></p>';
   $("#entryModal").hidden = false;
-  document.body.style.overflow = "hidden";
+  lockScroll(true);
   $("#entryCloseBtn").focus();
   $("#translateBtn").addEventListener("click", () => toggleTranslation(e, toLang));
   const editBtn = $("#editBtn"), deleteBtn = $("#deleteBtn");
@@ -1060,7 +1100,7 @@ function openEntry(id) {
 }
 function closeEntry() {
   $("#entryModal").hidden = true;
-  document.body.style.overflow = "";
+  lockScroll(false);
   state.detailId = null;
 }
 async function toggleTranslation(e, toLang) {
@@ -1116,7 +1156,8 @@ function showEditForm(e) {
           body: JSON.stringify({ title, transcript }),
         }, 20000);
       }
-      toast(t("editDone"));
+      toast(t("editDone")); state.letter = null;
+      $("#letterBody").hidden = true; $("#letterEmpty").hidden = false;
       await loadEntries(); renderAll(); openEntry(e.id);
     } catch (err) { msg.textContent = t("genericError") + " [" + err.message + "]"; }
   });
@@ -1135,11 +1176,93 @@ async function armDelete(e, btn) {
     } else {
       await api("/api/entries/" + encodeURIComponent(e.id), { method: "DELETE" }, 20000);
     }
-    closeEntry(); toast(t("deleteDone"));
+    closeEntry(); toast(t("deleteDone")); state.letter = null;
+    $("#letterBody").hidden = true; $("#letterEmpty").hidden = false;
     await loadEntries(); renderAll();
   } catch (err) {
     $("#detailMsg").textContent = t("genericError") + " [" + err.message + "]";
   }
+}
+
+
+/* ---------------- Pending audio (IndexedDB) ----------------
+   A recording is kept on-device until transcription succeeds, then
+   deleted. Survives reload/offline/interruption; retry reuses the
+   same client_id so the server dedupes (exactly one entry). */
+const IDB_NAME = "aaj-pending", IDB_STORE = "audio";
+function idbOpen() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) return reject(new Error("no indexedDB"));
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE, { keyPath: "id" });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbPut(record) {
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IDB_STORE, "readwrite");
+    tx.objectStore(IDB_STORE).put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function idbAll() {
+  const db = await idbOpen();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(IDB_STORE).objectStore(IDB_STORE).getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbDelete(id) {
+  const db = await idbOpen();
+  return new Promise((resolve) => {
+    const tx = db.transaction(IDB_STORE, "readwrite");
+    tx.objectStore(IDB_STORE).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+  });
+}
+let wakeLock = null;
+async function acquireWakeLock() {
+  try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request("screen"); }
+  catch (e) { wakeLock = null; }
+}
+function releaseWakeLock() {
+  try { if (wakeLock) wakeLock.release(); } catch (e) {}
+  wakeLock = null;
+}
+function showPendingRetry() {
+  const msgEl = $("#micMsg"); if (!msgEl) return;
+  msgEl.innerHTML = "";
+  const span = document.createElement("span");
+  span.textContent = t("pendingKept") + " ";
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.className = "chip-btn retry-btn";
+  btn.textContent = t("retryPending");
+  btn.addEventListener("click", () => retryPendingAudio());
+  msgEl.append(span, btn);
+}
+async function retryPendingAudio() {
+  let pending = [];
+  try { pending = await idbAll(); } catch (e) {}
+  if (!pending.length) { const m = $("#micMsg"); if (m) m.textContent = ""; return; }
+  for (const rec of pending) {
+    try {
+      if (rec.kind === "ask") {
+        await submitAsk(rec.blob, rec.durationMs, rec);
+      } else {
+        await submitAudioEntry(rec.blob, rec.durationMs, rec);
+      }
+      await idbDelete(rec.id);
+    } catch (e) {
+      if (e.status === 422) await idbDelete(rec.id); /* silence: no retry */
+      else { showPendingRetry(); return; }
+    }
+  }
+  const m = $("#micMsg"); if (m) m.textContent = "";
 }
 
 /* ---------------- Mic (iOS-safe patterns: iOS-safe) ---------------- */
@@ -1176,17 +1299,36 @@ function startRecording(onTick) {
     updateMicDiag();
     const chunks = [];
     const startedAt = Date.now();
+    let interrupted = false;
     const done = new Promise((resolve, reject) => {
       rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data); };
-      rec.onerror = (ev) => reject(new Error(
-        "MediaRecorder: " + ((ev.error && ev.error.name) || "error")));
-      rec.onstop = () => {
+      rec.onerror = (ev) => {
+        /* Partial recording beats losing the entry. */
+        if (chunks.length) { interrupted = true; finish(); }
+        else reject(new Error(
+          "MediaRecorder: " + ((ev.error && ev.error.name) || "error")));
+      };
+      const finish = () => {
+        document.removeEventListener("visibilitychange", onVis);
+        releaseWakeLock();
         stream.getTracks().forEach((tr) => tr.stop());
         const type = rec.mimeType || mimeType || "audio/mp4";
         resolve({ blob: new Blob(chunks, { type }), mimeType: type,
-          durationMs: Date.now() - startedAt });
+          durationMs: Date.now() - startedAt, interrupted });
       };
+      rec.onstop = finish;
+      const stopPartial = () => {
+        interrupted = true;
+        toast(t("interrupted"));
+        try { if (rec.requestData) rec.requestData(); } catch (e) {}
+        setTimeout(() => { if (rec.state === "recording") rec.stop(); }, 80);
+      };
+      const onVis = () => { if (document.hidden && rec.state === "recording") stopPartial(); };
+      document.addEventListener("visibilitychange", onVis);
+      stream.getTracks().forEach((tr) => { tr.onended = () => {
+        if (rec.state === "recording") stopPartial(); }; });
     });
+    acquireWakeLock();
     rec.start(250); /* timeslice: Safari yields no chunks without it */
     const timer = setInterval(() => {
       const sec = Math.floor((Date.now() - startedAt) / 1000);
@@ -1281,12 +1423,22 @@ async function toggleRecording(kind) {
       return;
     }
     setMicUI(btn, label, true, t("micProcessing")); btn.disabled = true;
-    if (kind === "ask") {
-      setMicUI(btn, label, false, idleLabel); btn.disabled = false;
-      await submitAsk(blob, durationMs);
-    } else {
-      await submitAudioEntry(blob, durationMs);
-      setMicUI(btn, label, false, idleLabel);
+    const pending = { id: uuid(), kind, blob, durationMs,
+      written_at: new Date().toISOString(), diary_date: diaryDate() };
+    try { await idbPut(pending); } catch (e) { /* submit anyway */ }
+    try {
+      if (kind === "ask") {
+        setMicUI(btn, label, false, idleLabel); btn.disabled = false;
+        await submitAsk(blob, durationMs, pending);
+      } else {
+        await submitAudioEntry(blob, durationMs, pending);
+        setMicUI(btn, label, false, idleLabel);
+      }
+      await idbDelete(pending.id).catch(() => {});
+    } catch (e) {
+      if (e.status === 422) await idbDelete(pending.id).catch(() => {});
+      else if (kind === "entry") showPendingRetry();
+      throw e;
     }
     state.micError = ""; updateMicDiag();
   } catch (e) {
@@ -1296,20 +1448,28 @@ async function toggleRecording(kind) {
     if (/NotAllowed|Permission|denied/i.test(state.micError)) state.micPermission = "denied";
     updateMicDiag();
     /* Surface the real error, stay live, allow retry. */
-    const msg = (/NotAllowed|Permission|denied/i.test(state.micError)
-      ? t("micDenied") : t("audioFailed")) + " [" + state.micError + "]";
+    const msg = e.status === 429 ? t("rateLimited")
+      : (/NotAllowed|Permission|denied/i.test(state.micError)
+        ? t("micDenied") : t("audioFailed")) + " [" + state.micError + "]";
     toast(msg);
-    if (msgEl && kind === "entry") msgEl.textContent = msg;
+    if (msgEl && kind === "entry" && !msgEl.querySelector(".retry-btn"))
+      msgEl.textContent = msg;
   } finally {
     state.micBusy = false; btn.disabled = false;
     if (!state.recording) setMicUI(btn, label, false, idleLabel);
   }
 }
-async function submitAudioEntry(blob, durationMs) {
+async function submitAudioEntry(blob, durationMs, pending) {
   const form = new FormData();
   form.append("audio", blob, audioFilename(blob.type));
   form.append("duration_ms", String(durationMs || 0));
   form.append("tz_date", diaryDate());
+  if (pending) {
+    form.append("client_id", pending.id);
+    form.append("written_at", pending.written_at || "");
+    form.append("explicit_date", pending.diary_date || diaryDate());
+    form.append("tz_date_explicit", "1");
+  }
   const data = await apiJSON("/api/entries/audio", { method: "POST", body: form }, 90000);
   state.backendDown = false; refreshBanner();
   toast(t("entrySaved"));
@@ -1317,18 +1477,44 @@ async function submitAudioEntry(blob, durationMs) {
   if (data.entry && data.entry.id) openEntry(data.entry.id);
 }
 function saveLocalEntry(transcript) {
+  const clientId = uuid();
   const entry = {
-    id: "local-" + uuid(), date: diaryDate(),
-    created_at: new Date().toISOString(), transcript,
+    id: "local-" + clientId, client_id: clientId, date: diaryDate(),
+    created_at: new Date().toISOString(), written_at: new Date().toISOString(),
+    sync_state: "queued", transcript,
     language: /[\u0A80-\u0AFF]/.test(transcript) ? "gu-IN"
       : /[\u0900-\u097F]/.test(transcript) ? "hi-IN" : "en-IN",
     title: transcript.slice(0, 60), summary: "", mood_label: "mixed", mood_score: 0,
     people: [], themes: [], win: "", intention: "", duration_ms: 0,
     is_sample: false, is_local: true,
   };
+  entry.title = transcript.slice(0, 60);
   saveLocalEntries([entry].concat(localEntries()));
   return entry;
 }
+
+let syncingLocals = false;
+async function syncLocalEntries() {
+  if (syncingLocals || state.backendDown) return;
+  const queued = localEntries().filter((e) => e.is_local);
+  if (!queued.length) return;
+  syncingLocals = true;
+  try {
+    for (const local of queued) {
+      const clientId = local.client_id || String(local.id).replace(/^local-/, "");
+      try {
+        await apiJSON("/api/entries/text", jsonPost({
+          transcript: local.transcript, client_id: clientId,
+          explicit_date: local.date, written_at: local.written_at || local.created_at,
+        }), 30000);
+        saveLocalEntries(localEntries().filter((x) => x.id !== local.id));
+      } catch (e) { return; /* still offline; keep queued */ }
+    }
+    toast(t("synced"));
+    await loadEntries(); renderAll();
+  } finally { syncingLocals = false; }
+}
+
 async function submitTypedEntry() {
   const input = $("#typedInput");
   const transcript = input.value.trim();
@@ -1338,7 +1524,9 @@ async function submitTypedEntry() {
     btn.disabled = true; btn.textContent = t("saving");
     try {
       const data = await apiJSON("/api/entries/text",
-        jsonPost({ transcript, tz_date: diaryDate() }), 60000);
+        jsonPost({ transcript, tz_date: diaryDate(), client_id: uuid(),
+          explicit_date: diaryDate(), written_at: new Date().toISOString() }), 60000);
+      if (data.warning) toast(t("rateLimited"));
       state.backendDown = false; refreshBanner();
       input.value = "";
       toast(t("entrySaved"));
@@ -1349,7 +1537,7 @@ async function submitTypedEntry() {
       saveLocalEntry(transcript);
       input.value = "";
       state.backendDown = true; refreshBanner();
-      toast(t("entrySavedLocal"));
+      toast(t("savedOnPhone"));
       await loadEntries(); renderAll();
     } finally {
       btn.disabled = false; btn.textContent = t("saveEntry");
@@ -1490,10 +1678,36 @@ function init() {
   applyLanguage(lang, { noRerender: true });
   setActiveRoute(currentScreenName());
   renderAll();
-  loadAll(false);
+  loadAll(false).then(() => { syncLocalEntries(); });
+  window.addEventListener("online", () => { loadAll(false).then(syncLocalEntries); retryPendingAudio(); });
+  idbAll().then((pending) => { if (pending.length) showPendingRetry(); }).catch(() => {});
+  const recInput = $("#recoveryCode");
+  if (recInput) recInput.value = deviceId;
+  const copyBtn = $("#recoveryCopyBtn");
+  if (copyBtn) copyBtn.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(deviceId); }
+    catch (e) { recInput.select(); document.execCommand("copy"); }
+    $("#recoveryMsg").textContent = t("recoveryCopied");
+  });
+  const importBtn = $("#recoveryImportBtn");
+  if (importBtn) importBtn.addEventListener("click", () => {
+    const code = $("#recoveryImport").value.trim();
+    if (!/^[A-Za-z0-9-]{8,128}$/.test(code) || code === "sample") {
+      $("#recoveryMsg").textContent = t("recoveryBad"); return;
+    }
+    saveJSON("aaj_device_id", code); saveJSON("bol_device_id", code);
+    location.reload();
+  });
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", () => {
+      const el = document.activeElement;
+      if (el && (el.tagName === "TEXTAREA" || el.tagName === "INPUT"))
+        setTimeout(() => el.scrollIntoView({ block: "center", behavior: "smooth" }), 60);
+    });
+  }
   if (!privacyAccepted()) {
     /* First launch: disclosure up front; browsing samples stays possible. */
-    setTimeout(() => { if (!privacyAccepted()) $("#privacyModal").hidden = false; }, 600);
+    setTimeout(() => { if (!privacyAccepted()) { $("#privacyModal").hidden = false; lockScroll(true); } }, 600);
   }
   $$(".lang-opt").forEach((b) =>
     b.addEventListener("click", () => applyLanguage(b.dataset.lang)));
@@ -1583,7 +1797,7 @@ function init() {
   const syncAsk = () => { $("#askSendBtn").disabled = !$("#askInput").value.trim(); };
   $("#askInput").addEventListener("input", syncAsk); syncAsk();
   const pl = $("#privacyLink");
-  if (pl) pl.addEventListener("click", () => { $("#privacyModal").hidden = false; $("#privacyAcceptBtn").focus(); });
+  if (pl) pl.addEventListener("click", () => { $("#privacyModal").hidden = false; lockScroll(true); $("#privacyAcceptBtn").focus(); });
   $("#privacyAcceptBtn").addEventListener("click", () => closePrivacy(true));
   $("#privacyBrowseBtn").addEventListener("click", () => closePrivacy(false));
   document.addEventListener("keydown", (ev) => {

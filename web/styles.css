@@ -739,3 +739,12 @@ button.chip{box-shadow:none}
   .cal-day{height:46px; min-height:46px}
   .search-form .btn{padding:.65rem 1.05rem}
 }
+
+/* Phase 1: iPhone/keyboard/recovery/retry */
+html{scroll-padding-bottom:calc(var(--bottombar-h) + env(safe-area-inset-bottom,0px) + 24px)}
+.typed-form,.ask-card,.recovery-card{scroll-margin-bottom:calc(var(--bottombar-h) + env(safe-area-inset-bottom,0px) + 24px)}
+body.modal-open{overflow:hidden; position:fixed; width:100%}
+.recovery-card .typed-row input{font-family:var(--font-mono,monospace); font-size:.82rem}
+.retry-btn{margin-left:.5rem}
+.sync-state{font-size:.8rem; opacity:.75}
+@media (max-width:640px){.recovery-card .typed-row{flex-wrap:wrap}.recovery-card .typed-row input{flex:1 1 100%}}

@@ -276,7 +276,10 @@ def test_caps_and_kill_switch(client, device_a, monkeypatch):
     resp = client.post("/api/entries/text",
                        json={"transcript": "Three calm entry."},
                        headers=device_a)
-    assert resp.status_code == 429
+    # Typed entries always save at the cap (heuristic analysis) with a
+    # clear warning instead of a hard 429 losing the entry.
+    assert resp.status_code == 200
+    assert "Daily live limit" in resp.json()["warning"]
 
     # Kill switch: no live calls counted, typed entries still work,
     # audio is refused with a typed fallback message.
@@ -311,7 +314,7 @@ def test_audio_entry_mocked_stt(client, device_a, monkeypatch):
     monkeypatch.setenv("SARVAM_API_KEY", "test-key-not-real")
 
     async def fake_stt(audio_bytes, filename="entry.webm",
-                       content_type="application/octet-stream"):
+                       content_type="application/octet-stream", keyterms=None):
         assert filename == "entry.m4a"  # iOS naming preserved
         return {"transcript": "આજે બા સાથે ચા પીધી, બહુ મજા આવી.",
                 "language": "gu-IN", "segments": 3}
@@ -378,8 +381,8 @@ def test_letter_bulbul_audio_mocked(client, device_a, monkeypatch):
         return {"letter": "Dear diarist, a good week."}
 
     async def fake_speak(text, language_code="en-IN",
-                         speaker=sarvam_client.BULBUL_V4_SPEAKER):
-        assert speaker == "shubh_enhi_ads"
+                         speaker=sarvam_client.BULBUL_SPEAKER):
+        assert speaker == "priya"  # Het chose Priya (bulbul:v3)
         return ["ZmFrZS1hdWRpbw=="]
 
     monkeypatch.setattr(sarvam_client, "chat_json", fake_chat)
@@ -456,7 +459,7 @@ def test_stt_segmentation_and_language_majority(monkeypatch):
     """Long WAV -> <=25s segments, codemix/unknown, majority language."""
     monkeypatch.setenv("SARVAM_API_KEY", "test-key-not-real")
     # 60s of 16kHz mono 16-bit WAV (header + silence).
-    wav = b"RIFF" + b"\x00" * 40 + b"\x00\x00" * 16000 * 60
+    wav = b"RIFF" + b"\x00" * 40 + b"\x00\x40" * 16000 * 60  # loud tone
 
     async def fake_wav(audio_bytes):
         return wav
@@ -469,7 +472,7 @@ def test_stt_segmentation_and_language_majority(monkeypatch):
                     ("दूसरा हिस्सा यहाँ है लंबा", "hi-IN"),
                     ("ત્રીજો ભાગ", "gu-IN")])
 
-    async def fake_once(key, blob, name, ctype, mode, lang):
+    async def fake_once(key, blob, name, ctype, mode, lang, keyterms=None):
         seen.append((mode, lang))
         return next(replies)
 
@@ -488,3 +491,104 @@ def test_heuristic_language_detection():
     assert heuristic.detect_language("आज बहुत अच्छा दिन था") == "hi-IN"
     assert heuristic.detect_language("Aaj bahut thak gaya, kaam zyada tha") == "hi-IN"
     assert heuristic.detect_language("Today was a good day at work") == "en-IN"
+
+
+# ------------------------------------------------- Phase 0/1 robustness
+def test_new_year_rollover():
+    from datetime import datetime, timezone, timedelta, date
+    ist = timezone(timedelta(hours=5, minutes=30))
+    # 1 Jan 02:00 IST still counts as 31 Dec diary day.
+    assert app_mod.diary_today(datetime(2027, 1, 1, 2, 0, tzinfo=ist)) == date(2026, 12, 31)
+    assert app_mod.diary_today(datetime(2027, 1, 1, 4, 0, tzinfo=ist)) == date(2027, 1, 1)
+    assert app_mod.diary_today(datetime(2026, 12, 31, 23, 59, tzinfo=ist)) == date(2026, 12, 31)
+    entries = [{"date": "2026-12-30"}, {"date": "2026-12-31"},
+               {"date": "2027-01-01"}]
+    assert app_mod.compute_streak(entries, today=date(2027, 1, 1)) == 3
+    start, end = app_mod.week_bounds(date(2027, 1, 1))  # Friday
+    assert (start, end) == (date(2026, 12, 28), date(2027, 1, 3))
+
+
+def test_idempotent_text_and_written_at(client, device_a):
+    payload = {"transcript": "Offline entry written at night, calm.",
+               "client_id": "local-abc-123",
+               "explicit_date": "2026-12-24",
+               "written_at": "2026-12-24T23:30:00+05:30"}
+    first = client.post("/api/entries/text", json=payload,
+                        headers=device_a).json()
+    second = client.post("/api/entries/text", json=payload,
+                         headers=device_a).json()
+    assert first["entry"]["id"] == second["entry"]["id"]
+    assert second["deduped"] is True
+    assert first["entry"]["date"] == "2026-12-24"  # written date kept
+    assert first["entry"]["created_at"].startswith("2026-12-24T23:30")
+    entries = client.get("/api/entries?include_sample=0",
+                         headers=device_a).json()["entries"]
+    assert len(entries) == 1  # exactly once
+
+
+def test_letter_cache_invalidated_on_edit_and_delete(client, device_a):
+    today = app_mod.diary_today()
+    e1 = make_entry(client, device_a, "Happy day with Mummy.",
+                    explicit_date=today.isoformat())
+    make_entry(client, device_a, "Calm evening at home.",
+               explicit_date=today.isoformat())
+    body = client.post("/api/letter", json={"include_sample": 0,
+                       "lang": "en-IN"}, headers=device_a).json()
+    assert body["cached"] is False
+    again = client.post("/api/letter", json={"include_sample": 0,
+                        "lang": "en-IN"}, headers=device_a).json()
+    assert again["cached"] is True
+    client.patch(f"/api/entries/{e1['id']}",
+                 json={"transcript": "Sad day, argued with Mummy."},
+                 headers=device_a)
+    after = client.post("/api/letter", json={"include_sample": 0,
+                        "lang": "en-IN"}, headers=device_a).json()
+    assert after["cached"] is False  # stale letter cleared
+    client.delete(f"/api/entries/{e1['id']}", headers=device_a)
+    after2 = client.post("/api/letter", json={"include_sample": 0,
+                         "lang": "en-IN", "force": True},
+                         headers=device_a).json()
+    assert after2["cached"] is False and after2["entry_count"] == 1
+
+
+def test_ask_excludes_samples_by_default(client, device_a):
+    # Sample entries mention people; own diary is empty -> no match,
+    # never answer from samples unless explicitly requested.
+    body = client.post("/api/ask", json={"question": "When did I talk to Mummy?"},
+                       headers=device_a).json()
+    assert body["no_match"] is True and body["citations"] == []
+
+
+def test_silence_guard_and_join_and_keyterms():
+    assert sarvam_client.wav_rms_db(b"RIFF" + b"\x00" * 40 +
+                                    b"\x00\x00" * 16000) < -45
+    assert sarvam_client.wav_rms_db(b"RIFF" + b"\x00" * 40 +
+                                    b"\x00\x40" * 16000) > -45
+    assert sarvam_client.join_transcripts(
+        ["I talked to Mummy today", "Mummy today about chai"]) == \
+        "I talked to Mummy today about chai"
+    assert sarvam_client.plan_segments(29) == 2
+    assert sarvam_client.plan_segments(25) == 1
+    assert sarvam_client.plan_segments(31) == 2
+    assert sarvam_client.plan_segments(180) == 8
+    terms = sarvam_client.sanitize_keyterms(
+        ["Mummy", "mummy", "  Baa  ", "x" * 100] + [f"p{i}" for i in range(60)])
+    assert terms[:2] == ["Mummy", "Baa"] and len(terms) == 50
+    assert all(len(t) <= 64 for t in terms)
+
+
+def test_audio_silence_creates_no_entry(client, device_a, monkeypatch):
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key-not-real")
+
+    async def fake_stt(audio_bytes, filename="entry.webm",
+                       content_type="application/octet-stream", keyterms=None):
+        return {"transcript": "", "language": None, "segments": 0,
+                "silence": True}
+
+    monkeypatch.setattr(sarvam_client, "transcribe_saaras", fake_stt)
+    resp = client.post("/api/entries/audio",
+                       files={"audio": ("entry.m4a", b"x" * 4096, "audio/mp4")},
+                       headers=device_a)
+    assert resp.status_code == 422
+    assert client.get("/api/entries?include_sample=0",
+                      headers=device_a).json()["entries"] == []

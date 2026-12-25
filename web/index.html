@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Noto+Serif+Gujarati:wght@500;600;700&family=Shrikhand&family=Hind+Vadodara:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=20261225-minimal">
+<link rel="stylesheet" href="styles.css?v=20261225-phase1">
 </head>
 <body>
 <a class="skip" href="#main" data-i18n="skip">ડાયરી પર જાઓ</a>
@@ -164,6 +164,20 @@
       <p class="inline-msg" id="exportMsg" role="status" aria-live="polite"></p>
     </div>
 
+    <div class="card recovery-card">
+      <h3 class="subsection-title serif-title" data-i18n="recoveryTitle">Recovery code</h3>
+      <p class="screen-sub" data-i18n="recoveryBody">Save this code somewhere safe. Paste it in Settings on a new browser to restore this diary. Anyone with the code can open the diary — treat it like a password.</p>
+      <div class="typed-row">
+        <input id="recoveryCode" type="text" readonly autocomplete="off" aria-label="Recovery code">
+        <button type="button" class="chip-btn" id="recoveryCopyBtn" data-i18n="recoveryCopy">Copy</button>
+      </div>
+      <div class="typed-row" style="margin-top:.6rem">
+        <input id="recoveryImport" type="text" autocomplete="off" data-i18n-placeholder="recoveryImportPh" placeholder="Paste a recovery code">
+        <button type="button" class="chip-btn" id="recoveryImportBtn" data-i18n="recoveryRestore">Restore</button>
+      </div>
+      <p class="inline-msg" id="recoveryMsg" role="status" aria-live="polite"></p>
+    </div>
+
     <div class="card danger-card">
       <h3 class="subsection-title serif-title" data-i18n="dangerTitle">બધું ભૂંસવું છે?</h3>
       <p class="screen-sub" data-i18n="dangerBody">તમારી બધી નોંધો આ ડિવાઇસ પરથી કાયમ માટે જશે. નમૂના નોંધોને અસર નહીં થાય.</p>
@@ -272,6 +286,6 @@
   </a>
 </nav>
 
-<script src="app.js?v=20261225-minimal"></script>
+<script src="app.js?v=20261225-phase1"></script>
 </body>
 </html>
