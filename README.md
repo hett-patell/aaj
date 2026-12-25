@@ -3,6 +3,7 @@
 **આજ · आज · Aaj.** A voice diary for people who don't think in one language.
 
 > **Live:** https://arm.kingfisher-typhon.ts.net
+> **Demo video:** https://x.com/hett_pxtell/status/2136368856642052433
 > **Repo:** [hett-patell/aaj](https://github.com/hett-patell/aaj)
 > **Team ShardListeners** — Het Patel (lead) · Aman Verasia (riding along)
 > Built for the **Sarvam Year-End Hackathon (25–30 December 2026)**.
@@ -81,7 +82,7 @@ Four Sarvam products, each doing the job it's best at, each visible in the UI:
 
 | Product | Model | Role in Aaj |
 |---|---|---|
-| **Saaras** (STT) | `saaras:v4`, `mode=codemix`, auto-detect | Transcribes your minute in whatever language(s) you spoke — code-mixed Hinglish and Gujarati-English included — and reports the detected language. Long entries (>30s) are transcribed in 25-second segments and stitched. |
+| **Saaras** (STT) | `saaras:v4`, `mode=codemix`, auto-detect | Transcribes your minute in whatever language(s) you spoke — code-mixed Hinglish and Gujarati-English included — and reports the detected language. Long entries (>30s) are transcribed in 25-second segments and stitched. Your known people/nicknames are sent as Saaras `keyterms` (≤50) so names like "Baa" transcribe right. Silence is rejected before transcription, never hallucinated into an entry. |
 | **Sarvam 105B** (chat) | `sarvam-105b` (/v2) | The diary's reader: title, summary, mood, people/themes with verbatim quotes, win and intention per entry; turns an ask-diary question into a structured filter (person / interaction / date range) that **code** then applies to your entries; writes the weekly letter from the current week's entries only. |
 | **Bulbul** (TTS) | `bulbul:v3`, speaker picker (default `priya`) | Reads your weekly letter back in the letter's language and your chosen voice; previews in Settings. |
 | **Mayura** (translation) | `mayura:v1` | The entry translation toggle — read a Gujarati day in English, or an English day in Hindi, without losing the original. |
@@ -109,6 +110,7 @@ first-launch screen discloses it before your first recording:
 - **You can leave with everything, or delete everything.** Export (JSON/Markdown),
   per-entry delete, and delete-all are built in, not support tickets.
 - **Sample entries are labelled** everywhere they appear and clear in one tap.
+- **Recovery code = your diary key.** Settings shows a recovery code to restore your diary on another device. Anyone with that code can open the diary — treat it like a password, never share it.
 - Live calls are capped (per-IP and global daily caps, plus a kill switch) so a
   public demo link can't burn the key — caps never block reading your own diary.
 
@@ -167,6 +169,47 @@ Set `SARVAM_API_KEY` in the host's environment (dashboard/secret store, never in
 code), make sure `ffmpeg` is installed, and optionally set `DEMO_KILL_SWITCH=1`
 to instantly disable live Sarvam calls while keeping diaries readable. The live
 demo above runs exactly this, behind HTTPS, with daily caps on live calls.
+
+## Built to never lose an entry
+
+A diary you can't trust with a bad network is a diary you stop using, so the
+recording path is defensive:
+
+- **Interruption-safe recording** — if a call comes in, the tab hides, or the
+  mic track ends mid-sentence, the partial recording is saved, not lost.
+  A wake lock keeps the screen on while you talk.
+- **Saved on the phone first** — audio waits in IndexedDB until transcription
+  succeeds; a retry button re-sends it, and a client-generated ID means the
+  server stores it **exactly once**, even after retries or reloads.
+- **Offline queue** — typed entries made offline show "Saved on phone" and sync
+  when you're back, keeping the date/time you actually wrote them.
+- **Honest degradation** — if live AI calls hit the daily cap, typed entries
+  still save with local heuristic analysis and a clear warning; reading your
+  diary is never blocked.
+- **Dark mode, motion with manners** — auto/light/dark themes, breathing mic,
+  live waveform, timer ring, saving steps — all respecting
+  `prefers-reduced-motion`, with ≥44px tap targets and full Gujarati/English UI.
+
+## Tests
+
+```bash
+python -m pytest tests/ -q   # 41 tests
+node --check web/app.js
+python tools/secret_scan.py  # no keys in the repo, ever
+```
+
+Coverage includes diary-day rollover across New Year, segment planning for
+long recordings, exact-quote validation, sample/own separation, people
+timelines, On-this-day tiers, letter language/voice cache separation, and the
+PWA manifest/service worker. UI is additionally screenshot-audited
+(mobile + desktop × English/Gujarati × light/dark) before each deploy.
+
+## Roadmap
+
+- Voice search and filters ("show me stressed days with Papa")
+- True background push reminders (today's reminder is opt-in Notification API)
+- Handwritten diary pages via Sarvam Document AI — photograph a page, keep the words
+- Optional encrypted sync for people who want multi-device without a recovery code
 
 ## Team
 

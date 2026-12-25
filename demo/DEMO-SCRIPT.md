@@ -102,3 +102,27 @@ verbatim so muted viewers get it.
    diary entries — sample week + demo entry only.
 6. End card: Aaj tagline, live link https://arm.kingfisher-typhon.ts.net,
    Team ShardListeners, Sarvam Year-End Hackathon.
+
+---
+
+## Demo v3 (25 Dec 2026, Phase 4 cut)
+
+- **File:** `aaj-demo-v3.mp4` — 1080×1920 portrait, ~56s, H.264 + AAC.
+- **Narration:** Bulbul v3 `priya`, en-IN, generated sentence-by-sentence so
+  captions sync; captions max 4 words, karaoke-highlighted, in their own band
+  below the phone — never over app UI. Works muted.
+- **Method:** Higgsfield skill playbook applied locally (no Higgsfield credits):
+  one idea per scene, visuals match narration, word-staggered serif headlines,
+  phone push-ins + parallax, staggered feature chips, eased crossfades,
+  locked apna palette (deep green · cream · terracotta · gold).
+- **Scenes:** dark Today hook → recording waveform → People page exact quotes →
+  On this day (Gujarati UI) → Hindi Sunday letter → voice picker + share card
+  (names hidden) → tagline close with live link.
+- **Script:**
+  1. "The best moments of your day are gone by morning."
+  2. "Aaj is a voice diary. One minute a night, in any Indian language. No typing, no language picker."
+  3. "It remembers your people, with your exact words as proof. Nothing is invented."
+  4. "Older days resurface on their own. On this day, last week, last month."
+  5. "Every Sunday, your week writes back. A letter in your language, read aloud."
+  6. "Pick its voice. Share one line, names hidden. Your diary stays yours."
+  7. "Aaj. Speak your day, in your language."
