@@ -39,7 +39,7 @@ def _quota_worker(db_path: str, barrier, idx: int, out_queue) -> None:
         for n in range(3):
             resp = client.post(
                 "/api/entries/text",
-                json={"transcript": f"Calm worker {idx} note {n}."},
+                json={"transcript": f"Calm worker {idx} note {n}.", "delete_generation": client.get("/api/entries", headers={"X-Device-Id": f"device-worker-{idx:02d}"}).json()["generation"]},
                 headers={"X-Device-Id": f"device-worker-{idx:02d}"},
             )
             results.append((resp.status_code, "warning" in resp.json()))
@@ -84,7 +84,7 @@ def test_partial_stt_segment_failures_rejected(client, device_a, monkeypatch, fa
     resp = client.post(
         "/api/entries/audio",
         files={"audio": ("entry.webm", b"x" * 4096, "audio/webm")},
-        headers=device_a,
+        data={"delete_generation": "0"}, headers=device_a,
     )
     assert resp.status_code == 503
     entries = client.get("/api/entries?include_sample=0", headers=device_a).json()["entries"]
@@ -308,7 +308,7 @@ def test_delete_all_generation_rejects_inflight_text_and_audio_inserts(
             monkeypatch.setattr(sarvam_client, "chat_json", slow_chat)
             create_task = asyncio.create_task(ac.post(
                 "/api/entries/text",
-                json={"transcript": "In-flight thought during delete."},
+                json={"transcript": "In-flight thought during delete.", "delete_generation": 0},
                 headers=device_a,
             ))
             await started.wait()
@@ -339,7 +339,7 @@ def test_delete_all_generation_rejects_inflight_text_and_audio_inserts(
             audio_task = asyncio.create_task(ac.post(
                 "/api/entries/audio",
                 files={"audio": ("entry.webm", b"x" * 2048, "audio/webm")},
-                headers=device_a,
+                data={"delete_generation": "1"}, headers=device_a,
             ))
             await started.wait()
             del_resp2 = await ac.delete("/api/entries", headers=device_a)
@@ -354,7 +354,7 @@ def test_delete_all_generation_rejects_inflight_text_and_audio_inserts(
             # 3. Fresh entry after Delete All succeeds cleanly
             r3 = await ac.post(
                 "/api/entries/text",
-                json={"transcript": "Fresh entry after wipe."},
+                json={"transcript": "Fresh entry after wipe.", "delete_generation": 2},
                 headers=device_a,
             )
             assert r3.status_code == 200
@@ -386,6 +386,7 @@ def test_delete_all_generation_captured_before_body_streaming(
             release_body = asyncio.Event()
             sent_messages = []
             part1 = (
+                b'--race\r\nContent-Disposition: form-data; name="delete_generation"\r\n\r\n0\r\n'
                 b'--race\r\nContent-Disposition: form-data; name="audio"; filename="entry.webm"\r\n'
                 b"Content-Type: audio/webm\r\n\r\n" + b"x" * 1024
             )
@@ -435,8 +436,8 @@ def test_delete_all_generation_captured_before_body_streaming(
                     text_step = 1
                     body_started.set()
                     await release_body.wait()
-                    return {"type": "http.request", "body": b'{"transcript":', "more_body": True}
-                return {"type": "http.request", "body": b'"Typed mid-delete"}', "more_body": False}
+                    return {"type": "http.request", "body": b'{"transcript":"Typed mid-delete","delete_generation":1', "more_body": True}
+                return {"type": "http.request", "body": b'}', "more_body": False}
 
             async def send_text(msg):
                 text_msgs.append(msg)
@@ -555,7 +556,7 @@ def test_audio_decode_failure_fails_closed_without_calling_sarvam(
     resp = client.post(
         "/api/entries/audio",
         files={"audio": ("bad.webm", b"\x00\x01\x02" * 500, "audio/webm")},
-        headers=device_a,
+        data={"delete_generation": "0"}, headers=device_a,
     )
     assert resp.status_code == 503
     assert client.get("/api/entries?include_sample=0", headers=device_a).json()["entries"] == []
