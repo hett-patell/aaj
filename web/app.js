@@ -486,7 +486,7 @@ function langName(code) {
 
 /* ---------------- State ---------------- */
 const state = {
-  entries: [], streak: 0, total: 0, backendDown: false, keyConfigured: null,
+  entries: [], streak: 0, total: 0, deleteGeneration: null, backendDown: false, keyConfigured: null,
   screen: "today", lastListScreen: "today", promptIdx: 0, calCursor: null,
   calSelected: null, searchQ: "", insights: null, letter: null, detailId: null,
   detailTranslation: null, recording: null, micBusy: false, micError: "",
@@ -787,6 +787,7 @@ async function loadEntries() {
       { signal: entriesAbort.signal }, 12000);
     if (seq !== entriesReqSeq) return;
     state.backendDown = false;
+    state.deleteGeneration = Number.isSafeInteger(data.generation) ? data.generation : null;
     const remote = Array.isArray(data.entries) ? data.entries : [];
     const ids = new Set(remote.map((e) => String(e.id)));
     const locals = localEntries().filter((e) => !ids.has(String(e.id)));
@@ -2330,7 +2331,12 @@ async function toggleRecording(kind) {
     }
     setMicUI(btn, label, true, t("micProcessing")); btn.disabled = true;
     setSaveStep("understanding");
+    if (!Number.isSafeInteger(state.deleteGeneration)) {
+      await loadEntries();
+      if (!Number.isSafeInteger(state.deleteGeneration)) throw new Error("Diary generation unavailable. Please retry.");
+    }
     const pending = { id: uuid(), kind: "entry", blob, durationMs,
+      delete_generation: state.deleteGeneration,
       written_at: new Date().toISOString(), diary_date: diaryDate() };
     const epoch = deleteEpoch;
     try { await idbPut(pending); } catch (e) { /* submit anyway */ }
@@ -2374,6 +2380,7 @@ async function submitAudioEntry(blob, durationMs, pending, isRetry) {
   form.append("tz_date", diaryDate());
   if (pending) {
     form.append("client_id", pending.id);
+    form.append("delete_generation", String(pending.delete_generation));
     form.append("written_at", pending.written_at || "");
     if (isRetry && pending.diary_date) {
       form.append("explicit_date", pending.diary_date);
@@ -2391,7 +2398,7 @@ function saveLocalEntry(transcript) {
   const entry = {
     id: "local-" + clientId, client_id: clientId, date: diaryDate(),
     created_at: new Date().toISOString(), written_at: new Date().toISOString(),
-    sync_state: "queued", transcript,
+    sync_state: "queued", transcript, delete_generation: state.deleteGeneration,
     language: /[\u0A80-\u0AFF]/.test(transcript) ? "gu-IN"
       : /[\u0900-\u097F]/.test(transcript) ? "hi-IN" : "en-IN",
     title: transcript.slice(0, 60), summary: "", mood_label: "mixed", mood_score: 0,
@@ -2421,6 +2428,7 @@ async function syncLocalEntries(includeFailed = false) {
       try {
         await apiJSON("/api/entries/text", jsonPost({
           transcript: local.transcript, client_id: clientId,
+          delete_generation: local.delete_generation,
           explicit_date: local.date, written_at: local.written_at || local.created_at,
         }), 30000);
         if (deleteEpoch !== epoch) return;
@@ -2459,8 +2467,13 @@ async function submitTypedEntry() {
     const epoch = deleteEpoch;
     btn.disabled = true; btn.textContent = t("saving");
     try {
+      if (!Number.isSafeInteger(state.deleteGeneration)) {
+        await loadEntries();
+        if (!Number.isSafeInteger(state.deleteGeneration)) throw new Error("Diary generation unavailable. Please retry.");
+      }
       const data = await apiJSON("/api/entries/text",
         jsonPost({ transcript, tz_date: diaryDate(), client_id: uuid(),
+          delete_generation: state.deleteGeneration,
           written_at: new Date().toISOString() }), 60000);
       if (deleteEpoch !== epoch) { input.value = ""; return; }
       if (data.warning) toast(t("rateLimited"));
