@@ -41,7 +41,7 @@ def device_b():
 
 def make_entry(client, headers, transcript, **extra):
     resp = client.post("/api/entries/text",
-                       json={"transcript": transcript, **extra},
+                       json={"transcript": transcript, "delete_generation": 0, **extra},
                        headers=headers)
     assert resp.status_code == 200, resp.text
     return resp.json()["entry"]
