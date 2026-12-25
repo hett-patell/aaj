@@ -95,6 +95,33 @@ def test_ingress_generation_database_failure_fails_closed(
     assert response.status_code == 503
 
 
+def test_corrupt_delete_generation_fails_closed(client, device_a):
+    device = device_a["X-Device-Id"]
+    with app_mod.closing(app_mod._db()) as conn:
+        app_mod._meta_set(conn, device, "delete_gen", "not-a-number")
+        conn.commit()
+    response = client.post(
+        "/api/entries/text",
+        json={"transcript": "Corrupt metadata must block writes.",
+              "delete_generation": 0},
+        headers=device_a)
+    assert response.status_code == 503
+
+
+def test_letter_cache_invalidation_uses_exact_device_prefix(client, device_a):
+    with app_mod.closing(app_mod._db()) as conn:
+        conn.execute(
+            "INSERT INTO letter_cache(cache_key,payload,created_at) VALUES(?,?,?)",
+            ("deviceXa:2026-12-21:1:en-IN:priya:sig", "other", "2026-12-25"))
+        conn.execute(
+            "INSERT INTO letter_cache(cache_key,payload,created_at) VALUES(?,?,?)",
+            ("device_a:2026-12-21:1:en-IN:priya:sig", "own", "2026-12-25"))
+        app_mod.invalidate_letter_cache(conn, "device_a")
+        remaining = [r["cache_key"] for r in conn.execute(
+            "SELECT cache_key FROM letter_cache")]
+    assert remaining == ["deviceXa:2026-12-21:1:en-IN:priya:sig"]
+
+
 # ------------------------------------------------------------------ CRUD
 def test_text_entry_crud_and_search(client, device_a):
     entry = make_entry(client, device_a,
