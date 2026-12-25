@@ -155,10 +155,25 @@ def plan_segments(duration_seconds: float) -> int:
     return math.ceil(duration_seconds / SEGMENT_SECONDS)
 
 
+def _wav_data(wav: bytes) -> bytes:
+    """PCM payload of a WAV, skipping fmt/LIST/etc chunks (header bytes
+    counted as samples would make silence look loud)."""
+    if len(wav) < 44 or wav[:4] != b"RIFF":
+        return wav[44:]
+    pos = 12
+    while pos + 8 <= len(wav):
+        chunk_id, size = wav[pos:pos + 4], int.from_bytes(
+            wav[pos + 4:pos + 8], "little")
+        if chunk_id == b"data":
+            return wav[pos + 8:pos + 8 + size] if size else wav[pos + 8:]
+        pos += 8 + size + (size % 2)
+    return wav[44:]
+
+
 def wav_rms_db(wav: bytes) -> float:
     """RMS level (dBFS) of 16-bit PCM WAV bytes; -inf-ish for silence."""
     import math, struct
-    data = wav[44:]
+    data = _wav_data(wav)
     if len(data) < 2:
         return -120.0
     count = len(data) // 2
