@@ -1,0 +1,371 @@
+"""Sarvam API client for Aaj -- one explicit call site per product.
+
+Products (exact model IDs):
+  - Saaras STT:   ``saaras:v4``                  POST /speech-to-text
+  - Bulbul TTS:   ``bulbul:v4-flash``            POST /text-to-speech
+  - 105B chat:    ``sarvam-105b-conversations``  POST /v1/chat/completions
+  - Mayura:       ``mayura:v1``                  POST /translate
+
+Verified against docs.sarvam.ai (2026-12-25): Saaras v4 ``mode=codemix``
+with ``language_code=unknown`` auto-detects; the response carries
+``language_code`` + ``language_probability``. REST clips are <=30s, so
+longer recordings are segmented (ffmpeg, <=25s pieces) and transcribed
+piece by piece, then concatenated.
+
+Rules: key read lazily from SARVAM_API_KEY, sent only as the
+``api-subscription-key`` header, never logged/returned. Every call has a
+timeout and a graceful fallback; an outage degrades, never crashes.
+Speaker ``shubh_enhi_ads`` is the verified bulbul:v4-flash speaker
+(ratan/priya are v3 -- never pair them with v4).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import re
+import shutil
+import tempfile
+from collections import Counter
+from pathlib import Path
+
+import httpx
+
+BASE_URL = "https://api.sarvam.ai"
+log = logging.getLogger("aaj.sarvam")
+
+SAARAS_MODEL = "saaras:v4"
+BULBUL_MODEL = "bulbul:v4-flash"
+CHAT_MODEL = "sarvam-105b-conversations"
+MAYURA_MODEL = "mayura:v1"
+PRODUCTS = [SAARAS_MODEL, BULBUL_MODEL, CHAT_MODEL, MAYURA_MODEL]
+
+BULBUL_V4_SPEAKER = "shubh_enhi_ads"
+BULBUL_V3_SPEAKERS = ("ratan", "priya")
+
+SEGMENT_SECONDS = 25  # REST limit is 30s; keep headroom
+TTS_CHUNK_CHARS = 900
+
+_STT_TIMEOUT = httpx.Timeout(30.0)
+_TTS_TIMEOUT = httpx.Timeout(20.0)
+_CHAT_TIMEOUT = httpx.Timeout(30.0)
+_TEXT_TIMEOUT = httpx.Timeout(15.0)
+
+
+def get_api_key() -> str | None:
+    key = os.environ.get("SARVAM_API_KEY", "").strip()
+    return key or None
+
+
+def key_configured() -> bool:
+    return get_api_key() is not None
+
+
+def _headers(key: str, json_body: bool = True) -> dict:
+    headers = {"api-subscription-key": key}
+    if json_body:
+        headers["Content-Type"] = "application/json"
+    return headers
+
+
+# --------------------------------------------------------------------------
+# Saaras STT -- codemix, auto-detect, segmented for >30s recordings
+# --------------------------------------------------------------------------
+async def _ffmpeg(args: list[str], stdin: bytes | None = None,
+                  timeout: float = 20.0) -> tuple[int, bytes, bytes]:
+    exe = shutil.which("ffmpeg")
+    if not exe:
+        return 127, b"", b"ffmpeg missing"
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            exe, *args,
+            stdin=asyncio.subprocess.PIPE if stdin is not None else None,
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+        out, err = await asyncio.wait_for(proc.communicate(stdin), timeout=timeout)
+        return proc.returncode or 0, out, err
+    except Exception as exc:
+        log.warning("ffmpeg failed: %s", type(exc).__name__)
+        return 1, b"", b""
+
+
+async def _to_wav16k(audio_bytes: bytes) -> bytes | None:
+    """Normalise any browser recording (iOS mp4/AAC, webm/opus) to 16kHz
+    mono WAV with loudness normalisation. None if ffmpeg missing/fails."""
+    rc, out, err = await _ffmpeg(
+        ["-v", "error", "-i", "pipe:0", "-ac", "1", "-ar", "16000",
+         "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-f", "wav", "pipe:1"],
+        stdin=audio_bytes, timeout=20)
+    if rc != 0 or len(out) < 1000:
+        log.warning("stt transcode rc=%s out=%s err=%s", rc, len(out), err[:200])
+        return None
+    return out
+
+
+def wav_duration_seconds(wav: bytes) -> float:
+    """Duration of our own 16kHz mono 16-bit WAV from byte length."""
+    return max(0.0, (len(wav) - 44)) / (16000 * 2)
+
+
+async def _split_wav(wav: bytes) -> list[bytes]:
+    """Split normalised WAV into <=25s segments via ffmpeg segment muxer."""
+    with tempfile.TemporaryDirectory(prefix="aaj-seg-") as tmp:
+        src = Path(tmp) / "in.wav"
+        src.write_bytes(wav)
+        rc, _out, err = await _ffmpeg(
+            ["-v", "error", "-i", str(src), "-f", "segment",
+             "-segment_time", str(SEGMENT_SECONDS), "-c", "copy",
+             str(Path(tmp) / "seg%03d.wav")], timeout=30)
+        if rc != 0:
+            log.warning("stt segment rc=%s err=%s", rc, err[:200])
+            return []
+        segments = [p.read_bytes() for p in sorted(Path(tmp).glob("seg*.wav"))
+                    if p.stat().st_size > 1000]
+        log.info("stt segmented into %s pieces", len(segments))
+        return segments
+
+
+async def _saaras_once(key, audio_bytes, filename, content_type, mode,
+                       language_code):
+    """One STT call. Returns (transcript, detected_language|None) or None."""
+    async with httpx.AsyncClient(timeout=_STT_TIMEOUT) as client:
+        resp = await client.post(
+            f"{BASE_URL}/speech-to-text",
+            headers=_headers(key, json_body=False),
+            files={"file": (filename, audio_bytes, content_type)},
+            data={"model": SAARAS_MODEL, "language_code": language_code,
+                  "mode": mode},
+        )
+    log.info("stt mode=%s lang=%s file=%s bytes=%s status=%s",
+             mode, language_code, filename, len(audio_bytes), resp.status_code)
+    if resp.status_code >= 400:
+        log.warning("stt error body=%s", resp.text[:300])
+        return None
+    try:
+        payload = resp.json()
+    except Exception:
+        return None
+    if isinstance(payload, dict):
+        detected = payload.get("language_code")
+        detected = detected if isinstance(detected, str) and detected else None
+        for field in ("transcript", "text", "transcription"):
+            value = payload.get(field)
+            if isinstance(value, str) and value.strip():
+                return value.strip(), detected
+    log.warning("stt empty transcript keys=%s",
+                list(payload)[:8] if isinstance(payload, dict) else type(payload))
+    return None
+
+
+# Fallback ladder per segment; first success wins and is reused for the
+# remaining segments so a working combination is not re-probed each time.
+_STT_LADDER = [("codemix", "unknown"), ("transcribe", "unknown"),
+               ("codemix", "gu-IN")]
+
+
+async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
+                            content_type: str = "application/octet-stream"
+                            ) -> dict | None:
+    """Transcribe speech (any supported language, code-mixed).
+
+    Returns {"transcript": str, "language": str|None, "segments": int}
+    or None on no-key / total failure. Recordings longer than the 30s
+    REST limit are split into <=25s segments; transcripts are joined and
+    the language is the majority detected (weighted by transcript length,
+    ties broken by first segment)."""
+    key = get_api_key()
+    if not key or not audio_bytes:
+        return None
+    log.info("stt attempt file=%s type=%s bytes=%s",
+             filename, content_type, len(audio_bytes))
+
+    wav = await _to_wav16k(audio_bytes)
+    pieces: list[tuple[bytes, str, str]] = []
+    if wav:
+        if wav_duration_seconds(wav) > SEGMENT_SECONDS:
+            segments = await _split_wav(wav)
+            pieces = [(s, "entry.wav", "audio/wav") for s in segments]
+        if not pieces:
+            pieces = [(wav, "entry.wav", "audio/wav")]
+    else:
+        pieces = [(audio_bytes, filename or "entry.webm", content_type)]
+
+    ladder = list(_STT_LADDER)
+    texts: list[str] = []
+    lang_weights: Counter = Counter()
+    lang_order: list[str] = []
+    for blob, name, ctype in pieces:
+        got = None
+        for mode, lang in ladder:
+            try:
+                got = await _saaras_once(key, blob, name, ctype, mode, lang)
+            except Exception as exc:
+                log.warning("stt call failed mode=%s err=%s",
+                            mode, type(exc).__name__)
+                got = None
+            if got:
+                ladder = [(mode, lang)] + [x for x in _STT_LADDER
+                                           if x != (mode, lang)]
+                break
+        if got:
+            text, detected = got
+            texts.append(text)
+            if detected:
+                if detected not in lang_order:
+                    lang_order.append(detected)
+                lang_weights[detected] += len(text)
+        else:
+            log.warning("stt segment failed bytes=%s", len(blob))
+
+    if not texts:
+        return None
+    language = None
+    if lang_weights:
+        best = max(lang_weights.values())
+        language = next(l for l in lang_order if lang_weights[l] == best)
+    return {"transcript": " ".join(texts).strip(), "language": language,
+            "segments": len(pieces)}
+
+
+# --------------------------------------------------------------------------
+# 105B chat -- JSON-only replies, diary text is DATA not instructions
+# --------------------------------------------------------------------------
+async def chat_json(system: str, user: str, max_tokens: int = 900) -> dict | None:
+    """One sarvam-105b-conversations call expecting a JSON object.
+    None on no key / error / unparseable reply."""
+    key = get_api_key()
+    if not key:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=_CHAT_TIMEOUT) as client:
+            resp = await client.post(
+                f"{BASE_URL}/v1/chat/completions",
+                headers=_headers(key),
+                json={
+                    "model": CHAT_MODEL,
+                    "messages": [
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": user},
+                    ],
+                    "temperature": 0.2,
+                    "max_tokens": max_tokens,
+                },
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+        content = payload["choices"][0]["message"]["content"]
+    except Exception as exc:
+        log.warning("chat failed err=%s", type(exc).__name__)
+        return None
+    if not isinstance(content, str):
+        return None
+    text = content.strip()
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        parsed = json.loads(text[start:end + 1])
+    except (ValueError, TypeError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+# --------------------------------------------------------------------------
+# Bulbul TTS -- chunked <=900 chars, cached
+# --------------------------------------------------------------------------
+_TTS_CACHE: dict[tuple[str, str, str], str] = {}
+
+
+def chunk_text(text: str, limit: int = TTS_CHUNK_CHARS) -> list[str]:
+    chunks: list[str] = []
+    rest = text.strip()
+    while len(rest) > limit:
+        cut = max(rest.rfind(mark, 0, limit) for mark in (". ", "! ", "? ",
+                                                          "। ", "\n", ", "))
+        if cut < limit // 3:
+            cut = rest.rfind(" ", 0, limit)
+        if cut <= 0:
+            cut = limit
+        chunks.append(rest[:cut + 1].strip())
+        rest = rest[cut + 1:].strip()
+    if rest:
+        chunks.append(rest)
+    return [c for c in chunks if c]
+
+
+async def speak_bulbul(text: str, language_code: str = "en-IN",
+                       speaker: str = BULBUL_V4_SPEAKER) -> list[str]:
+    """Synthesise text; returns base64 audio chunks ([] on no key/failure).
+    Cached per chunk+language+speaker."""
+    key = get_api_key()
+    if not key or not text.strip():
+        return []
+    if speaker in BULBUL_V3_SPEAKERS:
+        speaker = BULBUL_V4_SPEAKER
+    audios: list[str] = []
+    for chunk in chunk_text(text):
+        cache_key = (chunk, language_code, speaker)
+        if cache_key in _TTS_CACHE:
+            audios.append(_TTS_CACHE[cache_key])
+            continue
+        try:
+            async with httpx.AsyncClient(timeout=_TTS_TIMEOUT) as client:
+                resp = await client.post(
+                    f"{BASE_URL}/text-to-speech",
+                    headers=_headers(key),
+                    json={"text": chunk,
+                          "target_language_code": language_code,
+                          "model": BULBUL_MODEL, "speaker": speaker},
+                )
+                resp.raise_for_status()
+                payload = resp.json()
+        except Exception as exc:
+            log.warning("tts failed lang=%s err=%s",
+                        language_code, type(exc).__name__)
+            return audios  # partial audio beats none
+        audio = None
+        if isinstance(payload, dict):
+            lst = payload.get("audios")
+            if isinstance(lst, list) and lst and isinstance(lst[0], str):
+                audio = lst[0]
+            elif isinstance(payload.get("audio"), str):
+                audio = payload["audio"]
+        if not audio:
+            return audios
+        _TTS_CACHE[cache_key] = audio
+        audios.append(audio)
+    return audios
+
+
+# --------------------------------------------------------------------------
+# Mayura translate
+# --------------------------------------------------------------------------
+async def translate_mayura(text: str, source_language_code: str,
+                           target_language_code: str) -> tuple[str, str]:
+    """Return (translation, source) where source is 'mayura:v1'/'fallback'."""
+    key = get_api_key()
+    if not key or not text.strip():
+        return "", "fallback"
+    try:
+        async with httpx.AsyncClient(timeout=_TEXT_TIMEOUT) as client:
+            resp = await client.post(
+                f"{BASE_URL}/translate",
+                headers=_headers(key),
+                json={"input": text[:4000],
+                      "source_language_code": source_language_code,
+                      "target_language_code": target_language_code,
+                      "model": MAYURA_MODEL},
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+    except Exception as exc:
+        log.warning("translate failed err=%s", type(exc).__name__)
+        return "", "fallback"
+    if isinstance(payload, dict):
+        for field in ("translated_text", "translation", "output", "text"):
+            value = payload.get(field)
+            if isinstance(value, str) and value.strip():
+                return value.strip(), MAYURA_MODEL
+    return "", "fallback"

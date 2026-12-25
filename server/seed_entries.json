@@ -1,0 +1,333 @@
+{
+  "entries": [
+    {
+      "date": "2026-12-19",
+      "duration_ms": 52000,
+      "intention": "કાલે વહેલા ઊઠીને ચાલવા જવું છે",
+      "is_sample": true,
+      "language": "gu-IN",
+      "mood_label": "mixed",
+      "mood_score": 1,
+      "people": [
+        {
+          "name": "Baa",
+          "quote": "બા સાથે ફોન પર વાત થઈ"
+        }
+      ],
+      "summary": "બા સાથે વાત કરીને ઘર યાદ આવ્યું; અધૂરું કામ પૂરું કરીને સાંજે ચાલવા ગયો.",
+      "themes": [
+        {
+          "name": "family",
+          "quote": "ઘર બહુ યાદ આવ્યું"
+        },
+        {
+          "name": "work",
+          "quote": "ઓફિસમાં કામ ઘણું હતું"
+        },
+        {
+          "name": "home",
+          "quote": "ગરમ દૂધ પીને સૂઈ જજે"
+        }
+      ],
+      "title": "બા નો ફોન, ગરમ દૂધ",
+      "transcript": "આજે સવારે બા સાથે ફોન પર વાત થઈ. એમણે કહ્યું કે ઠંડીમાં ગરમ દૂધ પીને સૂઈ જજે, અને મને અચાનક ઘર બહુ યાદ આવ્યું. ઓફિસમાં કામ ઘણું હતું, પણ સાંજે મેં મારું અધૂરું કામ પૂરું કર્યું અને થોડી વાર ચાલવા ગયો. નાની નાની વાતોમાં જ દિવસ સારો બની જાય છે.",
+      "win": "અધૂરું કામ પૂરું કર્યું"
+    },
+    {
+      "date": "2026-12-20",
+      "duration_ms": 61000,
+      "intention": "कल सुबह ठीक से नाश्ता करके काम शुरू करना है",
+      "is_sample": true,
+      "language": "hi-IN",
+      "mood_label": "tired",
+      "mood_score": -1,
+      "people": [
+        {
+          "name": "Mummy",
+          "quote": "मम्मी ने खाना खाया या नहीं"
+        }
+      ],
+      "summary": "सिर दर्द और काम के बीच मम्मी के फोन से मन हल्का हुआ; शाम को फोन बंद करके आराम किया।",
+      "themes": [
+        {
+          "name": "work",
+          "quote": "काम भी खत्म होने का नाम नहीं ले रहा था"
+        },
+        {
+          "name": "health",
+          "quote": "सुबह से सिर दर्द था"
+        },
+        {
+          "name": "family",
+          "quote": "मम्मी ने खाना खाया या नहीं, यह पूछने के लिए फोन किया"
+        },
+        {
+          "name": "rest",
+          "quote": "फोन बंद करके आधा घंटा आराम किया"
+        }
+      ],
+      "title": "भारी दिन, थोड़ा आराम",
+      "transcript": "आज दिन थोड़ा भारी रहा। सुबह से सिर दर्द था और काम भी खत्म होने का नाम नहीं ले रहा था। दोपहर में मम्मी ने खाना खाया या नहीं, यह पूछने के लिए फोन किया, तो थोड़ा अच्छा लगा। शाम को मैंने फोन बंद करके आधा घंटा आराम किया। हर दिन अच्छा होना ज़रूरी नहीं है, बस दिन निकल गया, यही काफी है।",
+      "win": "फोन बंद करके आधा घंटा आराम किया"
+    },
+    {
+      "date": "2026-12-21",
+      "duration_ms": 47000,
+      "intention": "Kal subah pehle sabse mushkil kaam, phone baad mein",
+      "is_sample": true,
+      "language": "hi-IN",
+      "mood_label": "happy",
+      "mood_score": 2,
+      "people": [
+        {
+          "name": "Priya",
+          "quote": "Priya ne bola"
+        },
+        {
+          "name": "Rohan",
+          "quote": "Rohan ke saath chai pi"
+        }
+      ],
+      "summary": "Teen din se atka kaam aaj ho gaya; Rohan ke saath chai aur bina phone ke khana, mood fresh.",
+      "themes": [
+        {
+          "name": "work",
+          "quote": "woh wala kaam ho gaya"
+        },
+        {
+          "name": "friends",
+          "quote": "Rohan ke saath chai pi"
+        },
+        {
+          "name": "food",
+          "quote": "bina phone dekhe khana khaya"
+        }
+      ],
+      "title": "Teen din wala kaam, finally done",
+      "transcript": "Aaj finally woh wala kaam ho gaya jisme teen din se atka tha. Priya ne bola, 'dekha, bas overthink ho raha tha.' Sach mein, solution saamne tha, dimag hi idhar-udhar ghoom raha tha. Shaam ko Rohan ke saath chai pi aur ghar aake bina phone dekhe khana khaya. Chhoti si jeet hai, par mood full fresh ho gaya.",
+      "win": "Teen din se atka kaam khatam kiya"
+    },
+    {
+      "date": "2026-12-22",
+      "duration_ms": 58000,
+      "intention": "Sleep before midnight, no doom-scrolling",
+      "is_sample": true,
+      "language": "en-IN",
+      "mood_label": "calm",
+      "mood_score": 0,
+      "people": [
+        {
+          "name": "Papa",
+          "quote": "called Papa while it was simmering"
+        }
+      ],
+      "summary": "Cooked dal-rice, a long unimportant call with Papa, and a quiet evening by the window.",
+      "themes": [
+        {
+          "name": "family",
+          "quote": "we talked about nothing important for twenty minutes"
+        },
+        {
+          "name": "food",
+          "quote": "I cooked dal and rice"
+        },
+        {
+          "name": "rest",
+          "quote": "sat by the window"
+        }
+      ],
+      "title": "A day without a headline",
+      "transcript": "Nothing big happened today, and honestly that felt fine. I cooked dal and rice, called Papa while it was simmering, and we talked about nothing important for twenty minutes. Work was ordinary. In the evening I sat by the window and watched the street lights come on. Some days don't need a headline.",
+      "win": "Cooked a proper dinner instead of ordering in"
+    },
+    {
+      "date": "2026-12-23",
+      "duration_ms": 66000,
+      "intention": "આ અઠવાડિયે એક નવું નાનું લક્ષ્ય લખવું છે",
+      "is_sample": true,
+      "language": "gu-IN",
+      "mood_label": "happy",
+      "mood_score": 1,
+      "people": [
+        {
+          "name": "Rohan",
+          "quote": "રોહન સાથે જૂની ગલીમાં ભજીયાં ખાધાં"
+        }
+      ],
+      "summary": "રોહન સાથે ભજીયાં અને બાળપણની વાતો; જૂની નોટબુકમાં એક સપનું પૂરું થયેલું જોયું.",
+      "themes": [
+        {
+          "name": "friends",
+          "quote": "રોહન સાથે"
+        },
+        {
+          "name": "food",
+          "quote": "ભજીયાં ખાધાં"
+        },
+        {
+          "name": "memories",
+          "quote": "બાળપણની વાતો કરી"
+        },
+        {
+          "name": "gratitude",
+          "quote": "એ જોઈને બહુ આનંદ થયો"
+        }
+      ],
+      "title": "ભજીયાં અને જૂની નોટબુક",
+      "transcript": "આજે સાંજે ઠંડી હવા બહુ સરસ હતી. રોહન સાથે જૂની ગલીમાં ભજીયાં ખાધાં અને બાળપણની વાતો કરી. ઘરે આવીને મેં મારી જૂની નોટબુક ખોલી, જેમાં બે વર્ષ પહેલાં કેટલાક સપનાં લખ્યાં હતાં. એક-બે તો પૂરાં પણ થઈ ગયાં છે, એ જોઈને બહુ આનંદ થયો.",
+      "win": "જૂની નોટબુકમાં લખેલું એક સપનું પૂરું થયેલું જોયું"
+    },
+    {
+      "date": "2026-12-24",
+      "duration_ms": 44000,
+      "intention": "Subah uthke pehle list dekhni hai, inbox nahi",
+      "is_sample": true,
+      "language": "hi-IN",
+      "mood_label": "stressed",
+      "mood_score": -1,
+      "people": [
+        {
+          "name": "Mummy",
+          "quote": "Mummy ko call kiya"
+        }
+      ],
+      "summary": "Kaam ke baad bhi mann restless tha; Mummy ki baat aur kal ki list se dimag shaant hua.",
+      "themes": [
+        {
+          "name": "family",
+          "quote": "sab ho jayega, pehle khana kha le"
+        },
+        {
+          "name": "work",
+          "quote": "Kaam khatam ho gaya tha"
+        },
+        {
+          "name": "planning",
+          "quote": "kal ki list bana li"
+        }
+      ],
+      "title": "Restless mann, kal ki list",
+      "transcript": "Aaj mann thoda restless tha. Kaam khatam ho gaya tha, phir bhi lag raha tha kuch bhool gaya hoon. Mummy ko call kiya, unhone bas itna bola, 'sab ho jayega, pehle khana kha le.' Pata nahi maaon ko kaise pata chal jata hai. Raat ko kal ki list bana li, ab dimag thoda shaant hai.",
+      "win": "Kal ki list bana li, dimag shaant hua"
+    },
+    {
+      "date": "2026-12-25",
+      "duration_ms": 72000,
+      "intention": "इस हफ़्ते रोज़ शाम को बीस मिनट चलना है",
+      "is_sample": true,
+      "language": "hi-IN",
+      "mood_label": "happy",
+      "mood_score": 2,
+      "people": [
+        {
+          "name": "Aman",
+          "quote": "अमन के साथ लंबी सैर हुई"
+        }
+      ],
+      "summary": "उतार-चढ़ाव वाले हफ़्ते के बाद मन हल्का है; अमन के साथ सैर और यात्रा की योजना बनी।",
+      "themes": [
+        {
+          "name": "friends",
+          "quote": "अमन के साथ लंबी सैर हुई"
+        },
+        {
+          "name": "health",
+          "quote": "लंबी सैर हुई"
+        },
+        {
+          "name": "travel",
+          "quote": "अगले महीने की छोटी-सी यात्रा की योजना बनाई"
+        },
+        {
+          "name": "hope",
+          "quote": "साल का अंत अच्छे मन से होगा"
+        }
+      ],
+      "title": "हल्का मन, लंबी सैर",
+      "transcript": "आज सुबह उठते ही मन हल्का लगा। पिछले कुछ दिन उतार-चढ़ाव वाले रहे, लेकिन आज लगा कि अपने लिए थोड़ा समय निकल ही आता है। अमन के साथ लंबी सैर हुई और हमने अगले महीने की छोटी-सी यात्रा की योजना बनाई। अगर यही रफ़्तार रही, तो साल का अंत अच्छे मन से होगा।",
+      "win": "अगले महीने की यात्रा की योजना बनाई"
+    }
+  ],
+  "prompts": [
+    {
+      "en": "What was the smallest good moment of today?",
+      "gu": "આજનો સૌથી નાનો સારો પળ કયો હતો?",
+      "hi": "आज का सबसे छोटा अच्छा पल कौन-सा था?"
+    },
+    {
+      "en": "Who made your day a little easier today?",
+      "gu": "આજે કોણે તમારો દિવસ થોડો સહેલો બનાવ્યો?",
+      "hi": "आज किसने आपका दिन थोड़ा आसान बनाया?"
+    },
+    {
+      "en": "What is your body telling you today?",
+      "gu": "આજે તમારું શરીર તમને શું કહી રહ્યું છે?",
+      "hi": "आज आपका शरीर आपसे क्या कह रहा है?"
+    },
+    {
+      "en": "What did you learn today, however small?",
+      "gu": "આજે તમે નવું શું શીખ્યા, ભલે નાનું હોય?",
+      "hi": "आज आपने नया क्या सीखा, चाहे कितना भी छोटा हो?"
+    },
+    {
+      "en": "What did you let go of today?",
+      "gu": "આજે તમે શું જતું કર્યું અથવા છોડી દીધું?",
+      "hi": "आज आपने क्या छोड़ दिया या जाने दिया?"
+    },
+    {
+      "en": "What smell, sound or memory of home came to you today?",
+      "gu": "ઘરની કઈ સુગંધ, અવાજ કે વાત આજે યાદ આવી?",
+      "hi": "घर की कौन-सी खुशबू, आवाज़ या बात आज याद आई?"
+    },
+    {
+      "en": "What is your small win from today?",
+      "gu": "આજની તમારી નાની જીત કઈ છે?",
+      "hi": "आज की आपकी छोटी जीत क्या है?"
+    },
+    {
+      "en": "How will you make tomorrow a little kinder than today?",
+      "gu": "કાલને આજ કરતાં થોડો દયાળુ કેવી રીતે બનાવશો?",
+      "hi": "कल को आज से थोड़ा दयालु कैसे बनाएंगे?"
+    },
+    {
+      "en": "Who do you want to thank today, and why?",
+      "gu": "આજે તમે કોનો આભાર માનવા માંગો છો, અને કેમ?",
+      "hi": "आज आप किसे धन्यवाद कहना चाहते हैं, और क्यों?"
+    },
+    {
+      "en": "What was the hardest moment today? Be honest.",
+      "gu": "આજનો સૌથી અઘરો પળ કયો હતો? સાચું બોલો.",
+      "hi": "आज का सबसे मुश्किल पल कौन-सा था? सच बताइए।"
+    },
+    {
+      "en": "When did you smile or laugh today?",
+      "gu": "આજે તમને હસવું ક્યારે આવ્યું?",
+      "hi": "आज आपको हँसी कब आई?"
+    },
+    {
+      "en": "Where was your time, money or energy well spent today?",
+      "gu": "આજે તમારો સમય, પૈસા કે શક્તિ ક્યાં સારી રીતે વપરાયા?",
+      "hi": "आज आपका समय, पैसा या ऊर्जा कहाँ अच्छे से खर्च हुआ?"
+    },
+    {
+      "en": "What childhood memory surfaced today?",
+      "gu": "આજે બાળપણની કઈ યાદ અચાનક આવી ગઈ?",
+      "hi": "आज बचपन की कौन-सी याद अचानक आ गई?"
+    },
+    {
+      "en": "What do you need more of, and less of, next week?",
+      "gu": "આવતા અઠવાડિયે તમને શું વધારે અને શું ઓછું જોઈએ છે?",
+      "hi": "अगले हफ़्ते आपको क्या ज़्यादा और क्या कम चाहिए?"
+    },
+    {
+      "en": "If today were weather, what would it be?",
+      "gu": "જો આજનો દિવસ હવામાન હોત, તો કેવો હોત?",
+      "hi": "अगर आज का दिन मौसम होता, तो कैसा होता?"
+    },
+    {
+      "en": "Say one sentence to your future self.",
+      "gu": "ભવિષ્યના પોતાને એક વાક્ય કહો.",
+      "hi": "अपने भविष्य के खुद से एक वाक्य कहिए।"
+    }
+  ]
+}

@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>આજ — Aaj · speak your day, in your language</title>
+<meta name="description" content="આજ — તમારો દિવસ બોલો, તમારી ભાષામાં. Aaj — speak your day, in your language. Gujarati, Hindi, English or Hinglish voice diary.">
+<meta name="theme-color" content="#FAF6EE">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Noto+Serif+Gujarati:wght@500;600;700&family=Shrikhand&family=Hind+Vadodara:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=20261225-bol1">
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="skip">ડાયરી પર જાઓ</a>
+
+<header class="topbar">
+  <a class="brand" href="#/today" data-i18n-aria="brandAria" aria-label="Aaj home">
+    <span class="brand-mark" aria-hidden="true">આ</span>
+    <span class="brand-text"><span class="brand-name" data-i18n="brandName">આજ</span><small data-i18n="brandSub">AAJ · SPEAK YOUR DAY</small></span>
+  </a>
+  <nav class="topnav" data-i18n-aria="navAria" aria-label="Main">
+    <a href="#/today" data-route="today" data-i18n="navToday">આજ</a>
+    <a href="#/calendar" data-route="calendar" data-i18n="navCalendar">કૅલેન્ડર</a>
+    <a href="#/insights" data-route="insights" data-i18n="navInsights">ઝલક</a>
+    <a href="#/letter" data-route="letter" data-i18n="navLetter">પત્ર</a>
+  </nav>
+  <div class="top-actions">
+    <span id="sampleBadge" class="demo-badge" data-i18n="sampleBadge" hidden>નમૂના નોંધો</span>
+    <div class="lang-switch" role="group" data-i18n-aria="langAria" aria-label="Language">
+      <span class="lang-thumb" aria-hidden="true"></span>
+      <button type="button" class="lang-opt" data-lang="gu" aria-pressed="true">ગુજરાતી</button>
+      <button type="button" class="lang-opt" data-lang="en" aria-pressed="false">English</button>
+    </div>
+  </div>
+</header>
+
+<div id="banner" class="banner" role="status" hidden></div>
+<div id="toastRoot" class="toast-root" aria-live="polite"></div>
+
+<main id="main" tabindex="-1">
+
+  <!-- ============ TODAY ============ -->
+  <section class="screen" id="screen-today" data-screen="today" aria-labelledby="todayTitle">
+    <div class="today-hero hero-card">
+      <span class="sun-disc" aria-hidden="true"></span>
+      <div class="hero-top">
+        <div>
+          <p class="kicker eyebrow hero-kicker" id="todayDate"></p>
+          <h1 id="todayTitle" class="giant-title serif-title"></h1>
+          <p class="lede hero-lede" data-i18n="heroLede">તમારો દિવસ બોલો, તમારી ભાષામાં. ગુજરાતી, હિન્દી, English કે Hinglish — જેમ બોલો છો એમ જ.</p>
+        </div>
+        <div class="streak-badge" id="streakBadge" aria-live="polite"></div>
+      </div>
+
+      <div class="prompt-card" aria-live="polite">
+        <p class="eyebrow prompt-label" data-i18n="promptLabel">આજનો સવાલ</p>
+        <p class="prompt-text quoted-serif" id="promptText"></p>
+        <button type="button" class="chip-btn prompt-next" id="promptNextBtn">
+          <span aria-hidden="true">↻</span> <span data-i18n="promptNext">બીજો સવાલ</span>
+        </button>
+      </div>
+
+      <div id="waveform" class="waveform" aria-hidden="true"></div>
+
+      <div class="mic-row">
+        <span class="mic-halo">
+          <button id="micBtn" class="mic-btn" type="button" aria-pressed="false" data-i18n-aria="micAria" aria-label="Tap to talk">
+            <span class="mic-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="42" height="42"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 1 0-7 0v5A3.5 3.5 0 0 0 12 15Z" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            </span>
+            <span id="micLabel">બોલવા દબાવો</span>
+            <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          </button>
+        </span>
+        <p class="mic-consent privacy-line" data-i18n="micConsent">માઇક દબાવો, દિવસની વાત બોલો (બે મિનિટ સુધી), ફરી દબાવીને અટકાવો. અવાજ લખાણ માટે સર્વર પર જાય છે અને સચવાતો નથી.</p>
+        <p class="inline-msg hero-msg" id="micMsg" role="status" aria-live="polite"></p>
+      </div>
+
+      <form id="typedForm" class="typed-form hero-typed">
+        <p class="or-divider or-divider-light" aria-hidden="true"><span></span></p>
+        <label for="typedInput" data-i18n="typedLabel">અથવા અહીં લખો:</label>
+        <div class="typed-row">
+          <textarea id="typedInput" rows="2" maxlength="4000" autocomplete="off"
+            data-i18n-placeholder="typedPlaceholder" placeholder="આજે શું થયું? જેમ બોલો છો એમ લખો…"></textarea>
+          <button class="btn btn-primary btn-pill" type="submit" id="typedSendBtn" data-i18n="saveEntry">સાચવો</button>
+        </div>
+        <p class="hint-text hero-hint" data-i18n="typedHint">કોઈપણ ભાષા ચાલશે — ગુજરાતી, हिन्दी, English, Hinglish.</p>
+      </form>
+
+      <details class="mic-diag card" id="micDiag">
+        <summary id="micDiagTitle">માઇક ચકાસણી</summary>
+        <dl id="micDiagBody"></dl>
+      </details>
+    </div>
+
+    <div id="sampleBar" class="sample-bar card" hidden>
+      <p><strong data-i18n="sampleBarTitle">આ નમૂના નોંધો છે</strong> — <span data-i18n="sampleBarBody">એપ કેવી દેખાશે એ બતાવવા માટે. તમારી પહેલી નોંધ પછી પણ રહેશે, જ્યાં સુધી તમે કાઢો નહીં.</span></p>
+      <button type="button" class="chip-btn" id="clearSampleBtn" data-i18n="clearSample">નમૂના કાઢો</button>
+    </div>
+
+    <section class="today-entries" aria-labelledby="todayEntriesTitle">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow" data-i18n="todayEntriesEyebrow">આજની નોંધો</p>
+          <h2 id="todayEntriesTitle" class="section-title serif-title" data-i18n="todayEntriesTitle">આજે શું બોલ્યા?</h2>
+        </div>
+        <span class="chip" id="totalChip" hidden></span>
+      </div>
+      <div id="todayList" class="entry-list"></div>
+      <p id="todayEmpty" class="empty-note" data-i18n="todayEmpty" hidden>હજી આજે કંઈ નથી. ઉપર માઇક દબાવો અને બોલવાનું શરૂ કરો.</p>
+    </section>
+
+    <section id="resurfaceSection" class="resurface" aria-labelledby="resurfaceTitle" hidden>
+      <p class="eyebrow" data-i18n="resurfaceEyebrow">યાદ આવે છે?</p>
+      <h2 id="resurfaceTitle" class="section-title serif-title" data-i18n="resurfaceTitle">એક જૂની નોંધ</h2>
+      <div id="resurfaceCard"></div>
+    </section>
+  </section>
+
+  <!-- ============ CALENDAR ============ -->
+  <section class="screen" id="screen-calendar" data-screen="calendar" aria-labelledby="calendarTitle" hidden>
+    <div class="screen-head">
+      <p class="eyebrow" data-i18n="calendarEyebrow">કૅલેન્ડર</p>
+      <h2 id="calendarTitle" class="section-title serif-title" data-i18n="calendarTitle">દિવસે દિવસે</h2>
+      <p class="screen-sub" data-i18n="calendarSub">રંગીન ટપકું એટલે એ દિવસે નોંધ છે. દિવસ દબાવો, નોંધો જુઓ. અથવા શોધો.</p>
+    </div>
+
+    <form id="searchForm" class="search-form" role="search">
+      <label class="sr-only" for="searchInput" data-i18n="searchLabel">નોંધો શોધો</label>
+      <div class="typed-row">
+        <input id="searchInput" type="search" autocomplete="off"
+               data-i18n-placeholder="searchPlaceholder" placeholder="શોધો — વ્યક્તિ, જગ્યા, વાત…">
+        <button class="btn btn-primary btn-pill" type="submit" data-i18n="searchBtn">શોધો</button>
+        <button class="chip-btn" type="button" id="searchClearBtn" data-i18n="searchClear" hidden>સાફ કરો</button>
+      </div>
+    </form>
+
+    <div class="cal-card card">
+      <div class="cal-head">
+        <button type="button" class="chip-btn cal-nav" id="calPrevBtn" data-i18n-aria="calPrev" aria-label="Previous month">‹</button>
+        <h3 class="cal-month serif-title" id="calMonthLabel"></h3>
+        <button type="button" class="chip-btn cal-nav" id="calNextBtn" data-i18n-aria="calNext" aria-label="Next month">›</button>
+      </div>
+      <div class="cal-weekdays" id="calWeekdays" aria-hidden="true"></div>
+      <div class="cal-grid" id="calGrid" role="grid"></div>
+      <p class="cal-legend hint-text" id="calLegend"></p>
+    </div>
+
+    <div class="section-head">
+      <h3 class="subsection-title serif-title" id="calListTitle"></h3>
+      <button type="button" class="chip-btn" id="calAllBtn" data-i18n="calShowAll" hidden>બધી નોંધો</button>
+    </div>
+    <div id="calList" class="entry-list"></div>
+    <p id="calEmpty" class="empty-note" hidden></p>
+  </section>
+
+  <!-- ============ INSIGHTS ============ -->
+  <section class="screen" id="screen-insights" data-screen="insights" aria-labelledby="insightsTitle" hidden>
+    <div class="screen-head">
+      <p class="eyebrow" data-i18n="insightsEyebrow">ઝલક</p>
+      <h2 id="insightsTitle" class="section-title serif-title" data-i18n="insightsTitle">તમારા દિવસોની ઝલક</h2>
+      <p class="screen-sub" data-i18n="insightsSub">મૂડ, લોકો અને વિષયો — તમારી નોંધોમાંથી જ.</p>
+    </div>
+    <div id="insightsBody"></div>
+
+    <div class="card export-card">
+      <h3 class="subsection-title serif-title" data-i18n="exportTitle">તમારી ડાયરી, તમારી પાસે</h3>
+      <p class="screen-sub" data-i18n="exportBody">બધી નોંધો ડાઉનલોડ કરો. કોઈ લોક-ઇન નહીં.</p>
+      <div class="export-btns">
+        <a class="btn btn-primary btn-pill" href="/api/export?format=md" id="exportMdBtn" data-i18n="exportMd">Markdown ડાઉનલોડ</a>
+        <a class="btn btn-ghost btn-pill" href="/api/export?format=json" id="exportJsonBtn" data-i18n="exportJson">JSON ડાઉનલોડ</a>
+      </div>
+      <p class="inline-msg" id="exportMsg" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="card danger-card">
+      <h3 class="subsection-title serif-title" data-i18n="dangerTitle">બધું ભૂંસવું છે?</h3>
+      <p class="screen-sub" data-i18n="dangerBody">તમારી બધી નોંધો આ ડિવાઇસ પરથી કાયમ માટે જશે. નમૂના નોંધોને અસર નહીં થાય.</p>
+      <button type="button" class="chip-btn danger" id="deleteAllBtn" data-i18n="deleteAll">મારી બધી નોંધો ભૂંસો</button>
+    </div>
+  </section>
+
+  <!-- ============ LETTER + ASK ============ -->
+  <section class="screen" id="screen-letter" data-screen="letter" aria-labelledby="letterTitle" hidden>
+    <div class="screen-head">
+      <p class="eyebrow" data-i18n="letterEyebrow">અઠવાડિયાનો પત્ર</p>
+      <h2 id="letterTitle" class="section-title serif-title" data-i18n="letterTitle">તમારા અઠવાડિયા તરફથી પત્ર</h2>
+      <p class="screen-sub" data-i18n="letterSub">તમારી નોંધો વાંચીને ડાયરી તમને પત્ર લખે છે — વાંચો, અથવા સાંભળો.</p>
+    </div>
+
+    <div class="letter-card card" id="letterCard">
+      <div class="letter-empty" id="letterEmpty">
+        <p class="letter-empty-text" data-i18n="letterEmpty">હજી પત્ર બન્યો નથી. થોડી નોંધો પછી સૌથી સરસ લાગશે — પણ અત્યારે પણ ચાલશે.</p>
+        <button type="button" class="btn btn-primary btn-big btn-pill" id="letterGenBtn" data-i18n="letterGen">પત્ર લખો</button>
+        <button type="button" class="chip-btn" id="letterMakeNowBtn" data-i18n="letterMakeNow" hidden>તો પણ અત્યારે પત્ર બનાવો</button>
+      </div>
+      <div id="letterBody" hidden>
+        <p class="eyebrow" id="letterMeta"></p>
+        <div class="letter-text" id="letterText"></div>
+        <div class="letter-actions">
+          <button type="button" class="btn btn-primary btn-pill" id="letterPlayBtn" data-i18n="letterPlay" hidden>▶ સાંભળો</button>
+          <button type="button" class="chip-btn" id="letterRegenBtn" data-i18n="letterRegen">ફરી લખો</button>
+        </div>
+        <audio id="letterAudio" preload="none"></audio>
+      </div>
+      <p class="inline-msg" id="letterMsg" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="ask-card card">
+      <p class="eyebrow" data-i18n="askEyebrow">ડાયરીને પૂછો</p>
+      <h3 class="subsection-title serif-title" data-i18n="askTitle">“મેં ક્યારે કહ્યું હતું…?”</h3>
+      <p class="screen-sub" data-i18n="askSub">તમારી નોંધોમાંથી જ જવાબ મળશે, સાથે કઈ નોંધમાંથી એ પણ.</p>
+      <div class="ask-examples chips" id="askExamples"></div>
+      <form id="askForm" class="typed-form">
+        <label for="askInput" data-i18n="askLabel">તમારો સવાલ</label>
+        <div class="typed-row">
+          <input id="askInput" type="text" autocomplete="off" maxlength="500"
+                 data-i18n-placeholder="askPlaceholder" placeholder="દા.ત. આ અઠવાડિયે સૌથી સારી વાત કઈ હતી?">
+          <button class="btn btn-primary btn-pill" type="submit" id="askSendBtn" data-i18n="askBtn">પૂછો</button>
+        </div>
+      </form>
+      <div class="mic-row mic-row-small">
+        <span class="mic-halo mic-halo-small">
+          <button id="askMicBtn" class="mic-btn mic-btn-small" type="button" aria-pressed="false">
+            <span class="mic-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="34" height="34"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 1 0-7 0v5A3.5 3.5 0 0 0 12 15Z" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+            <span id="askMicLabel">બોલીને પૂછો</span>
+            <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          </button>
+        </span>
+      </div>
+      <div id="askResult" aria-live="polite"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <p class="footer-brand serif-title" data-i18n="brandName">આજ</p>
+  <p data-i18n="footerLine">આજ · Saaras સાંભળે · sarvam-105b સમજે · Bulbul પત્ર વાંચે · Mayura અનુવાદ કરે</p>
+  <p class="roman" data-i18n="footerSub">Sarvam year-end hackathon માટે બનાવ્યું · તમારી નોંધો આ ડિવાઇસ સાથે જોડાયેલી છે</p>
+</footer>
+
+<!-- ============ ENTRY DETAIL MODAL ============ -->
+<div class="modal-backdrop" id="entryModal" hidden>
+  <div class="modal card" role="dialog" aria-modal="true" aria-labelledby="entryTitle">
+    <button type="button" class="modal-close chip-btn" id="entryCloseBtn" data-i18n-aria="close" aria-label="Close">✕</button>
+    <div id="entryDetail"></div>
+  </div>
+</div>
+
+<!-- ============ FIRST-LAUNCH PRIVACY DISCLOSURE ============ -->
+<div class="modal-backdrop" id="privacyModal" hidden>
+  <div class="modal card privacy-modal" role="dialog" aria-modal="true" aria-labelledby="privacyTitle">
+    <p class="eyebrow" data-i18n="privacyEyebrow">શરૂ કરતાં પહેલાં</p>
+    <h2 id="privacyTitle" class="section-title serif-title" data-i18n="privacyTitle">તમારો અવાજ ક્યાં જાય છે?</h2>
+    <div class="privacy-body" data-i18n-html="privacyBody"></div>
+    <div class="privacy-actions">
+      <button type="button" class="btn btn-primary btn-big btn-pill" id="privacyAcceptBtn" data-i18n="privacyAccept">સમજાયું, શરૂ કરીએ</button>
+      <button type="button" class="chip-btn" id="privacyBrowseBtn" data-i18n="privacyBrowse">પહેલાં નમૂના જુઓ</button>
+    </div>
+  </div>
+</div>
+
+<nav class="bottombar" data-i18n-aria="navAria" aria-label="Main">
+  <a class="tab" href="#/today" data-route="today">
+    <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 4l8 7.5"/><path d="M6 10v10h12V10"/></svg></span>
+    <span class="tab-label" data-i18n="navToday">આજ</span>
+  </a>
+  <a class="tab" href="#/calendar" data-route="calendar">
+    <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="16" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="12" cy="15.5" r="1.4" fill="currentColor" stroke="none"/></svg></span>
+    <span class="tab-label" data-i18n="navCalendar">કૅલેન્ડર</span>
+  </a>
+  <button id="tabMicBtn" class="tab-mic" type="button" aria-pressed="false" data-i18n-aria="micAria" aria-label="Tap to talk">
+    <span class="tab-mic-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 1 0-7 0v5A3.5 3.5 0 0 0 12 15Z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+  </button>
+  <a class="tab" href="#/insights" data-route="insights">
+    <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V10M12 20V4M19 20v-7"/></svg></span>
+    <span class="tab-label" data-i18n="navInsights">ઝલક</span>
+  </a>
+  <a class="tab" href="#/letter" data-route="letter">
+    <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg></span>
+    <span class="tab-label" data-i18n="navLetter">પત્ર</span>
+  </a>
+</nav>
+
+<script src="app.js?v=20261225-bol1"></script>
+</body>
+</html>

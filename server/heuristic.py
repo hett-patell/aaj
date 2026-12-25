@@ -1,0 +1,267 @@
+"""Offline heuristic analysis for Aaj.
+
+Used when no Sarvam key is configured, the kill switch is on, or the
+105B analysis call fails / returns invalid JSON. Also owns validation of
+model/seed analysis: mood enum, and people/themes as {name, quote} where
+quote MUST be an exact substring of the transcript or the item is dropped.
+"""
+
+from __future__ import annotations
+
+import re
+
+MOOD_SCORES = {
+    "happy": 2,
+    "calm": 1,
+    "mixed": 0,
+    "tired": -1,
+    "stressed": -1,
+    "sad": -2,
+}
+MOOD_LABELS = tuple(MOOD_SCORES)
+
+_MOOD_SYNONYMS = {
+    "joyful": "happy", "great": "happy", "good": "happy", "positive": "happy",
+    "excited": "happy", "grateful": "happy", "proud": "happy",
+    "peaceful": "calm", "relaxed": "calm", "okay": "calm", "ok": "calm",
+    "neutral": "mixed", "average": "mixed", "fine": "mixed",
+    "exhausted": "tired", "sleepy": "tired", "low-energy": "tired",
+    "anxious": "stressed", "overwhelmed": "stressed", "tense": "stressed",
+    "worried": "stressed", "angry": "stressed", "frustrated": "stressed",
+    "down": "sad", "unhappy": "sad", "lonely": "sad", "negative": "sad",
+}
+
+
+def normalise_mood(label, score=None) -> tuple[str, int]:
+    """Return (mood_label in enum, derived score). Score is always derived
+    from the label so the two can never disagree."""
+    text = str(label or "").strip().lower()
+    if text in MOOD_SCORES:
+        return text, MOOD_SCORES[text]
+    if text in _MOOD_SYNONYMS:
+        label2 = _MOOD_SYNONYMS[text]
+        return label2, MOOD_SCORES[label2]
+    if isinstance(score, (int, float)):
+        s = max(-2, min(2, int(round(score))))
+        by_score = {2: "happy", 1: "calm", 0: "mixed", -1: "tired", -2: "sad"}
+        return by_score[s], s
+    return "mixed", 0
+
+
+# ---------------------------------------------------------------------------
+# Language detection (script first, then romanised-language hints)
+# ---------------------------------------------------------------------------
+_ROMAN_GU = {"aaje", "aaj", "kem", "chhe", "che", "mane", "tame", "bhai",
+             "bahu", "saras", "kale", "kaale", "ghar", "jau", "javanu",
+             "khadhu", "piva", "su", "shu", "nahi", "nathi", "hase", "hatu"}
+_ROMAN_HI = {"aaj", "kal", "bahut", "accha", "acha", "mera", "meri", "mujhe",
+             "hai", "tha", "thi", "ghar", "khaana", "khana", "dost", "yaar",
+             "kaam", "subah", "shaam", "raat", "neend", "thak", "gaya", "gayi"}
+
+
+def detect_language(text: str) -> str:
+    gu = sum(1 for c in text if "\u0a80" <= c <= "\u0aff")
+    dev = sum(1 for c in text if "\u0900" <= c <= "\u097f")
+    latin = sum(1 for c in text if c.isascii() and c.isalpha())
+    if gu and gu >= dev:
+        return "gu-IN"
+    if dev:
+        return "hi-IN"
+    if latin:
+        words = set(re.findall(r"[a-z']+", text.lower()))
+        gu_hits = len(words & (_ROMAN_GU - _ROMAN_HI))
+        hi_hits = len(words & (_ROMAN_HI - _ROMAN_GU))
+        if gu_hits >= 2 and gu_hits >= hi_hits:
+            return "gu-IN"
+        if hi_hits >= 2:
+            return "hi-IN"
+        return "en-IN"
+    return "en-IN"
+
+
+# ---------------------------------------------------------------------------
+# Quote-validated people / themes
+# ---------------------------------------------------------------------------
+def validate_tagged(items, transcript: str, limit: int = 8) -> list[dict]:
+    """Normalise people/themes to [{name, quote}]; drop any item whose
+    quote is not an exact substring of the transcript."""
+    out: list[dict] = []
+    seen: set[str] = set()
+    if not isinstance(items, list):
+        return out
+    for item in items:
+        if isinstance(item, dict):
+            name = str(item.get("name") or "").strip()[:60]
+            quote = str(item.get("quote") or "").strip()
+        elif isinstance(item, str):
+            name = item.strip()[:60]
+            quote = name
+        else:
+            continue
+        if not name or not quote:
+            continue
+        if quote not in transcript:
+            continue  # exact-substring rule: ungrounded tags are dropped
+        key = name.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"name": name, "quote": quote[:300]})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _sentences(text: str) -> list[str]:
+    parts = re.split(r"(?<=[.!?।\n])\s+", text.strip())
+    return [p.strip() for p in parts if p.strip()]
+
+
+def _sentence_with(text: str, needle: str) -> str:
+    for sent in _sentences(text):
+        if needle in sent:
+            return sent[:300]
+    return needle
+
+
+# ---------------------------------------------------------------------------
+# Heuristic analysis
+# ---------------------------------------------------------------------------
+_MOOD_WORDS = {
+    "happy": ["happy", "great", "wonderful", "excited", "grateful", "proud",
+              "ખુશ", "મજા", "સરસ", "ખુશી", "khush", "maja", "saras",
+              "खुश", "मज़ा", "मजा", "बढ़िया", "khushi"],
+    "calm": ["calm", "peaceful", "relaxed", "શાંત", "shanti", "शांत", "sukoon"],
+    "tired": ["tired", "exhausted", "sleepy", "થાક", "thak", "थक", "थका",
+              "neend", "ઊંઘ"],
+    "stressed": ["stressed", "anxious", "worried", "overwhelmed", "tension",
+                 "ચિંતા", "chinta", "चिंता", "परेशान", "pareshan"],
+    "sad": ["sad", "lonely", "cried", "દુઃખ", "dukh", "दुख", "उदास", "udaas"],
+}
+
+_THEME_KEYWORDS = {
+    "work": ["work", "office", "meeting", "deadline", "job", "કામ", "ઓફિસ",
+             "kaam", "काम", "ऑफिस"],
+    "family": ["family", "mom", "mother", "dad", "father", "home", "ઘર",
+               "મમ્મી", "પપ્પા", "ghar", "घर", "मम्मी", "पापा"],
+    "friends": ["friend", "friends", "મિત્ર", "dost", "दोस्त", "yaar"],
+    "health": ["health", "gym", "run", "walk", "yoga", "doctor", "કસરત",
+               "सेहत", "व्यायाम"],
+    "food": ["food", "lunch", "dinner", "breakfast", "chai", "coffee",
+             "જમવાનું", "ચા", "khana", "खाना", "चाय"],
+    "money": ["money", "salary", "bill", "budget", "પૈસા", "paisa", "पैसा"],
+    "study": ["study", "exam", "learn", "course", "book", "ભણ", "पढ़ाई",
+              "padhai"],
+    "travel": ["travel", "trip", "train", "bus", "flight", "મુસાફરી",
+               "सफ़र", "safar"],
+    "sleep": ["sleep", "slept", "ઊંઘ", "neend", "नींद"],
+}
+
+_PEOPLE_WORDS = [
+    "mom", "mother", "dad", "father", "sister", "brother", "friend",
+    "મમ્મી", "પપ્પા", "બા", "ભાઈ", "બહેન", "મિત્ર", "દાદા", "દાદી",
+    "मम्मी", "पापा", "भाई", "बहन", "दोस्त", "mummy", "papa", "baa", "bhai",
+]
+
+_WIN_WORDS = ["finished", "completed", "achieved", "won", "proud", "done",
+               "પૂરું", "સફળ", "हो गया", "पूरा", "jeet"]
+_INTENTION_WORDS = ["tomorrow", "કાલે", "kaale", "kale", "कल", "plan to",
+                    "will try", "intend", "goal"]
+
+_STOP_CAPS = {"I", "The", "A", "An", "Today", "Tomorrow", "Yesterday", "It",
+              "My", "We", "He", "She", "They", "But", "And", "So", "This"}
+
+
+def heuristic_analysis(transcript: str) -> dict:
+    text = transcript.strip()
+    lower = text.lower()
+    sentences = _sentences(text)
+
+    scores = {label: 0 for label in MOOD_SCORES if label != "mixed"}
+    for label, words in _MOOD_WORDS.items():
+        for w in words:
+            if w.lower() in lower:
+                scores[label] += 1
+    best = max(scores, key=lambda k: scores[k])
+    mood_label = best if scores[best] > 0 else "mixed"
+    # Positive + negative signals together read as mixed.
+    if scores.get("happy", 0) and (scores.get("sad", 0) or scores.get("stressed", 0)):
+        mood_label = "mixed"
+
+    people: list[dict] = []
+    seen_people: set[str] = set()
+    for match in re.finditer(r"\b[A-Z][a-z]{2,}(?:\s[A-Z][a-z]{2,})?\b", text):
+        name = match.group(0)
+        # Capitalised sentence-starters ("Chai with Baa...") are not people;
+        # kinship words are still caught by _PEOPLE_WORDS below.
+        before = text[:match.start()].rstrip()
+        if not before or before[-1] in ".!?।\n":
+            continue
+        if name.split()[0] in _STOP_CAPS or name.casefold() in seen_people:
+            continue
+        seen_people.add(name.casefold())
+        people.append({"name": name, "quote": _sentence_with(text, name)})
+    for word in _PEOPLE_WORDS:
+        if word.lower() in lower and word.casefold() not in seen_people:
+            # Quote must be exact substring: find the original casing.
+            m = re.search(re.escape(word), text, flags=re.IGNORECASE)
+            if m:
+                seen_people.add(word.casefold())
+                people.append({"name": m.group(0),
+                               "quote": _sentence_with(text, m.group(0))})
+
+    themes: list[dict] = []
+    for theme, words in _THEME_KEYWORDS.items():
+        for w in words:
+            m = re.search(re.escape(w), text, flags=re.IGNORECASE)
+            if m:
+                themes.append({"name": theme,
+                               "quote": _sentence_with(text, m.group(0))})
+                break
+
+    win = ""
+    intention = ""
+    for sent in sentences:
+        slow = sent.lower()
+        if not win and any(w in slow for w in _WIN_WORDS):
+            win = sent[:300]
+        if not intention and any(w in slow for w in _INTENTION_WORDS):
+            intention = sent[:300]
+
+    title = (sentences[0] if sentences else text)[:60].strip()
+    summary = text[:200].strip()
+    return {
+        "title": title or "Diary entry",
+        "summary": summary,
+        "mood_label": mood_label,
+        "mood_score": MOOD_SCORES[mood_label],
+        "people": validate_tagged(people, text),
+        "themes": validate_tagged(themes, text),
+        "win": win,
+        "intention": intention,
+    }
+
+
+def validate_analysis(raw, transcript: str) -> dict:
+    """Validate a model/seed analysis dict; fall back per-field to the
+    heuristic so a partial/garbled model reply still yields a full entry."""
+    fallback = heuristic_analysis(transcript)
+    if not isinstance(raw, dict):
+        return fallback
+    mood_label, mood_score = normalise_mood(raw.get("mood_label"),
+                                            raw.get("mood_score"))
+    people = validate_tagged(raw.get("people"), transcript)
+    themes = validate_tagged(raw.get("themes"), transcript)
+    return {
+        "title": str(raw.get("title") or fallback["title"]).strip()[:80]
+                 or fallback["title"],
+        "summary": str(raw.get("summary") or fallback["summary"]).strip()[:400]
+                   or fallback["summary"],
+        "mood_label": mood_label,
+        "mood_score": mood_score,
+        # Model tags that fail quote validation are dropped, not replaced.
+        "people": people,
+        "themes": themes,
+        "win": str(raw.get("win") or "").strip()[:300],
+        "intention": str(raw.get("intention") or "").strip()[:300],
+    }
