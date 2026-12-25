@@ -126,3 +126,26 @@ verbatim so muted viewers get it.
   5. "Every Sunday, your week writes back. A letter in your language, read aloud."
   6. "Pick its voice. Share one line, names hidden. Your diary stays yours."
   7. "Aaj. Speak your day, in your language."
+
+---
+
+## Demo v4 (25 Dec 2026, quicker bilingual cut)
+
+- **File:** `aaj-demo-v4.mp4` — 1080×1920 portrait, 37.4s, H.264 + AAC, 5.1 MB.
+- **Narration:** Bulbul v3 `priya` — English hook/features (en-IN, pace 1.08),
+  Gujarati entry + Ask demo (gu-IN, Gujarati script), English close. Faster
+  cuts: 0.55s lead-in per scene vs 1.1s in v3.
+- **Gujarati segment:** spoken sample entry "આજે મમ્મી સાથે લાંબી વાત થઈ, મન શાંત
+  થઈ ગયું." then Ask "મમ્મી સાથે છેલ્લી વાત ક્યારે થઈ હતી?" with sample answer
+  card "છેલ્લી વાત: ગઈકાલે સાંજે". Gujarati captions (Noto Sans Gujarati, no
+  tofu) with English translation line under each; sample labelled on screen.
+- **Script:**
+  1. EN "Your best moments vanish by morning."
+  2. EN "Aaj is a voice diary. One minute nightly, any Indian language. No typing."
+  3. GU "આજે મમ્મી સાથે લાંબી વાત થઈ, મન શાંત થઈ ગયું."
+  4. GU "મમ્મી સાથે છેલ્લી વાત ક્યારે થઈ હતી?"
+  5. EN "It remembers people, exact quotes, memories, and writes your Sunday letter aloud."
+  6. EN "Pick its voice. Share one line, names hidden."
+  7. EN "Aaj. Speak your day, in your language." (+ GU tagline on screen)
+- **QA:** 1fps contact sheet + scene stills viewed; Gujarati entry/Ask/answer/
+  close frames checked; caption band clear of phone UI; mean volume −18.4 dB.
