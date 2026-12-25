@@ -2094,6 +2094,7 @@ function releaseWakeLock() {
   wakeLock = null;
 }
 function showPendingRetry() {
+  setSaveStep(null);
   const msgEl = $("#micMsg"); if (!msgEl) return;
   msgEl.innerHTML = "";
   const span = document.createElement("span");
@@ -2421,13 +2422,19 @@ async function submitAudioEntry(blob, durationMs, pending, isRetry) {
   if (data.entry && data.entry.id) openEntry(data.entry.id);
 }
 async function fetchCurrentDeleteGeneration() {
-  const data = await apiJSON("/api/entries?include_sample=0", {}, 12000);
-  if (!Number.isSafeInteger(data.generation) || data.generation < 0)
-    throw new Error("Diary generation unavailable.");
-  state.deleteGeneration = data.generation;
-  state.backendDown = false;
-  refreshBanner();
-  return data.generation;
+  try {
+    const data = await apiJSON("/api/entries/generation", {}, 12000);
+    if (!Number.isSafeInteger(data.generation) || data.generation < 0)
+      throw new Error("Diary generation unavailable.");
+    state.deleteGeneration = data.generation;
+    state.backendDown = false;
+    refreshBanner();
+    return data.generation;
+  } catch (e) {
+    state.backendDown = true;
+    refreshBanner();
+    throw e;
+  }
 }
 function saveLocalEntry(transcript) {
   const clientId = uuid();
