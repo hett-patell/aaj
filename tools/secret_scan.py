@@ -145,7 +145,8 @@ def scan_file(path: Path) -> list[tuple[int, str]]:
 
 def iter_files(root: Path):
     for path in sorted(root.rglob("*")):
-        if any(part in SKIP_DIRS for part in path.parts):
+        relative_parts = path.relative_to(root).parts
+        if any(part in SKIP_DIRS for part in relative_parts):
             continue
         if path.is_file() and path.suffix.lower() not in BINARY_SUFFIXES:
             yield path
