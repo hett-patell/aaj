@@ -2354,7 +2354,12 @@ async function toggleRecording(kind) {
     if (deleteEpoch !== epoch) { if (stored) await idbDelete(pending.id).catch(() => {}); return; }
     if (!Number.isSafeInteger(pending.delete_generation)) {
       try {
-        pending.delete_generation = await fetchCurrentDeleteGeneration();
+        const generation = await fetchCurrentDeleteGeneration();
+        if (!window.confirm(t("offlineGenerationConfirm"))) {
+          if (stored) { showPendingRetry(); toast(t("pendingKept")); return; }
+          throw new Error("Please retry this recording after confirming its diary generation.");
+        }
+        pending.delete_generation = generation;
         if (stored) await idbPut(pending);
       } catch (e) {
         if (stored) { showPendingRetry(); toast(t("pendingKept")); return; }
