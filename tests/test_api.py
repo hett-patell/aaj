@@ -20,7 +20,7 @@ def test_health(client):
     assert body["entries_loaded"] == 2  # embedded fallback seed
     assert "saaras:v4" in body["products"]
     assert body["caps"]["per_ip_daily"] == 60
-    assert body["caps"]["global_daily"] == 300
+    assert body["caps"]["global_daily"] == 1000
     assert body["caps"]["kill_switch"] is False
 
 

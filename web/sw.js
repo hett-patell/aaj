@@ -2,9 +2,9 @@
 /* Aaj offline shell. Bump VERSION with every deploy cache-bust so old
    shells are deleted on activate. API calls are never cached (diary
    data must stay fresh/private); navigations are network-first. */
-const VERSION = "aaj-20261225-phase4";
-const SHELL = ["./", "./index.html", "./styles.css?v=20261225-phase4",
-  "./app.js?v=20261225-phase4", "./manifest.webmanifest",
+const VERSION = "aaj-20261225-risk1";
+const SHELL = ["./", "./index.html", "./styles.css?v=20261225-risk1",
+  "./app.js?v=20261225-risk1", "./manifest.webmanifest",
   "./icon.svg", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL))
@@ -24,14 +24,18 @@ self.addEventListener("fetch", (e) => {
       caches.match("./index.html")));
     return;
   }
-  e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request)
-    .then((res) => {
-      if (res.ok) {
-        const copy = res.clone();
-        caches.open(VERSION).then((c) => c.put(e.request, copy));
-      }
-      return res;
-    })));
+  const versioned = url.search.includes("v=");
+  const store = (res) => {
+    if (res.ok) { const copy = res.clone();
+      caches.open(VERSION).then((c) => c.put(e.request, copy)); }
+    return res;
+  };
+  if (versioned) { /* immutable per deploy: cache-first is safe */
+    e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then(store)));
+  } else { /* manifest/icons/sw-adjacent: network-first, cache fallback */
+    e.respondWith(fetch(e.request).then(store)
+      .catch(() => caches.match(e.request)));
+  }
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();

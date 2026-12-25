@@ -49,7 +49,7 @@ def test_pwa_manifest_and_sw():
     for icon in ("icon-192.png", "icon-512.png", "icon-maskable-512.png"):
         data = (ROOT / "web" / icon).read_bytes()
         assert data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) > 500
-    assert "20261225-phase4" in SW
+    assert "20261225-risk1" in SW
     assert 'startsWith("/api/")' in SW  # API never cached
     assert "caches.delete" in SW  # old shells invalidated
 

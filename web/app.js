@@ -2194,7 +2194,21 @@ function initPhase4() {
   });
   setInterval(checkReminder, 30000);
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("sw.js").catch(() => {});
+    /* Stale-shell guard: check for a new SW on load and whenever the
+       app returns to foreground; when it takes control, reload once
+       (never mid-recording) so old PWAs pick up new code without
+       clearing data. localStorage/IndexedDB identity is untouched. */
+    let swReloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (swReloaded || state.recording) return;
+      swReloaded = true; window.location.reload();
+    });
+    navigator.serviceWorker.register("sw.js").then((reg) => {
+      reg.update().catch(() => {});
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) reg.update().catch(() => {});
+      });
+    }).catch(() => {});
   }
 }
 

@@ -17,7 +17,7 @@ Contract (SPEC.md + Het update):
     mode latest|all}; code applies the filter, answers only from matched
     entries, and says so explicitly when nothing matches.
   - Letter: current week (Mon-Sun IST) only; <2 entries -> not_enough.
-  - Caps: per-IP 60/day + global 300/day live calls, DEMO_KILL_SWITCH,
+  - Caps: per-IP 60/day + global 1000/day live calls, DEMO_KILL_SWITCH,
     audio <=4MB, transcript <=4000 chars. No key -> heuristic fallbacks.
 """
 
@@ -83,7 +83,7 @@ def per_ip_cap() -> int:
 
 
 def global_cap() -> int:
-    return _env_int(("GLOBAL_DAILY_CAP", "DAILY_DEMO_CAP"), 300)
+    return _env_int(("GLOBAL_DAILY_CAP", "DAILY_DEMO_CAP"), 1000)
 
 
 def kill_switch_on() -> bool:
@@ -108,6 +108,7 @@ def diary_today(now: datetime | None = None) -> date:
 
 
 _counters: dict[tuple[str, str], int] = {}
+_counters_loaded: dict[str, bool] = {}
 _counters_lock = threading.Lock()
 
 
@@ -126,6 +127,19 @@ def check_and_count(request: Request) -> None:
     with _counters_lock:
         for stale in [k for k in _counters if k[0] != today]:
             del _counters[stale]
+        if not _counters_loaded.get(today):
+            # Restore today's counts from SQLite so a service restart
+            # cannot reset the daily budget.
+            try:
+                conn = _db()
+                raw = _meta_get(conn, "__caps__", f"counters:{today}")
+                conn.close()
+                if raw:
+                    for name, n in json.loads(raw).items():
+                        _counters[(today, name)] = int(n)
+            except Exception:
+                pass
+            _counters_loaded[today] = True
         if _counters.get(ip_key, 0) >= per_ip_cap():
             raise HTTPException(status_code=429, detail=(
                 "Daily live limit reached for this connection. "
@@ -136,6 +150,13 @@ def check_and_count(request: Request) -> None:
                 "Typed entries still work."))
         _counters[ip_key] = _counters.get(ip_key, 0) + 1
         _counters[global_key] = _counters.get(global_key, 0) + 1
+        try:
+            conn = _db()
+            _meta_set(conn, "__caps__", f"counters:{today}", json.dumps(
+                {k[1]: v for k, v in _counters.items() if k[0] == today}))
+            conn.commit(); conn.close()
+        except Exception:
+            pass
 
 
 def count_if_live(request: Request) -> bool:
@@ -200,8 +221,24 @@ def _db() -> sqlite3.Connection:
         """
     )
     cols = {r[1] for r in conn.execute("PRAGMA table_info(entries)")}
-    if "client_id" not in cols:
-        conn.execute("ALTER TABLE entries ADD COLUMN client_id TEXT")
+    # Back-compat: pre-Phase-1 DBs may lack newer columns; add any
+    # missing one in place so old entries keep opening/search/export.
+    for col, ddl in {
+        "language": "TEXT NOT NULL DEFAULT 'en-IN'",
+        "title": "TEXT NOT NULL DEFAULT ''",
+        "summary": "TEXT NOT NULL DEFAULT ''",
+        "mood_label": "TEXT NOT NULL DEFAULT 'mixed'",
+        "mood_score": "INTEGER NOT NULL DEFAULT 0",
+        "people": "TEXT NOT NULL DEFAULT '[]'",
+        "themes": "TEXT NOT NULL DEFAULT '[]'",
+        "win": "TEXT NOT NULL DEFAULT ''",
+        "intention": "TEXT NOT NULL DEFAULT ''",
+        "duration_ms": "INTEGER",
+        "is_sample": "INTEGER NOT NULL DEFAULT 0",
+        "client_id": "TEXT",
+    }.items():
+        if col not in cols:
+            conn.execute(f"ALTER TABLE entries ADD COLUMN {col} {ddl}")
     conn.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_entries_device_client "
         "ON entries(device_id, client_id) WHERE client_id IS NOT NULL")
