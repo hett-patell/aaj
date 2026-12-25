@@ -63,11 +63,16 @@ hero gradient/texture + time-of-day greeting, illustrated empty states,
 3-step onboarding inside privacy disclosure, screen/prompt/skeleton/toast
 motion, reduced-motion respected, tap targets ≥44px.
 
-## Phase 3 — features (next)
+## Phase 3 — features (done 25 Dec 2026)
 
-Build: People pages, Share letter card (names hidden by default), On this
-day. If time: weekly insight sentence, multi-language letter. Later: voice
-picker, voice search/filters, reminder/PWA, PDF export. Skip streak freeze.
+People pages (tap a name in Insights, entry detail, or Today cards →
+timeline with dates, exact quotes, mood, entry links, merge integration,
+sample/own separation), Share letter card (canvas PNG preview = exact
+shared image, excerpt picker, names hidden by default, download + Web
+Share, no auto-post), On this day (year/month/week tiers, own before
+sample, labelled, new-user fallback), weekly insight sentence with
+claims linked to entries. Later: multi-language letter, voice picker,
+voice search/filters, reminder/PWA, PDF export. Skip streak freeze.
 
 ## Release routine
 

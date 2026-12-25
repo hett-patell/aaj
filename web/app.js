@@ -196,6 +196,25 @@ const I18N = {
     onboard2Title: "તમારા જીવનને પૂછો", onboard2Body: "મમ્મી સાથે છેલ્લે ક્યારે વાત થઈ? તમારી નોંધોમાંથી જવાબ.",
     onboard3Title: "રવિવારનો પત્ર", onboard3Body: "તમારું અઠવાડિયું, પત્રરૂપે અને અવાજમાં.",
     quoteTapHint: "ટેગ દબાવો, મૂળ શબ્દો દેખાશે",
+    personBack: "← પાછા", personMentions: "{n} નોંધોમાં", personMentionOne: "1 નોંધમાં",
+    personFirst: "પહેલી વાર {date}", personLast: "છેલ્લે {date}",
+    personTimeline: "તમારી વાતોમાં {name}", personSampleNote: "આ નમૂના નોંધો છે — તમારી પોતાની નોંધોમાં આ નામ હજી આવ્યું નથી.",
+    personOwnNote: "તમારી પોતાની નોંધોમાંથી.", personSampleSection: "નમૂના નોંધોમાં",
+    personEmpty: "આ નામ હજી કોઈ નોંધમાં નથી.", personEmptyBody: "જ્યારે તમે બોલવામાં આ નામ લેશો, ત્યારે અહીં એની બધી યાદો ભેગી થશે.",
+    personOpen: "નોંધ ખોલો", personView: "{name} જુઓ",
+    onThisDayTitle: "આજના દિવસે, પહેલાં", onThisDayYear: "ગયા વર્ષે આજના દિવસે · {date}",
+    onThisDayMonth: "એક મહિના પહેલાં આજના દિવસે · {date}", onThisDayWeek: "એક અઠવાડિયા પહેલાં આજના દિવસે · {date}",
+    onThisDayFallback: "તમારી યાદો અહીં પાછી આવશે", onThisDayFallbackBody: "થોડા દિવસ બોલો — પછી જૂની નોંધો આજના દિવસે અહીં દેખાશે, જેમ કે એક અઠવાડિયા પહેલાંની વાત.",
+    shareBtn: "કાર્ડ શેર કરો", shareTitle: "પત્રનું કાર્ડ બનાવો",
+    sharePickLine: "કઈ લીટી શેર કરવી છે?", shareHideNames: "નામ છુપાવો",
+    sharePreviewNote: "બરાબર આ જ કાર્ડ શેર થશે — બીજું કંઈ નહીં. કંઈ આપમેળે પોસ્ટ થતું નથી.",
+    shareDownload: "PNG ડાઉનલોડ કરો", shareShare: "શેર કરો…",
+    shareCardKicker: "આજ · અઠવાડિયાનો પત્ર", shareCardFooter: "તમારો દિવસ બોલો, તમારી ભાષામાં",
+    shareDone: "કાર્ડ તૈયાર છે.", shareFailed: "કાર્ડ બન્યું નહીં. ફરી અજમાવો.",
+    weeklyInsightTitle: "આ અઠવાડિયું, એક લીટીમાં",
+    weeklyInsightBody: "આ અઠવાડિયે તમે {n} વાર, {d} દિવસ બોલ્યા.",
+    weeklyInsightPerson: "{name} {k} નોંધોમાં આવ્યા.", weeklyInsightLightest: "સૌથી હળવો દિવસ {date} હતો.",
+    weeklyInsightSample: "નમૂના નોંધો પરથી ઝલક.",
   },
   en: {
     docTitle: "Aaj — speak your day, in your language",
@@ -335,6 +354,25 @@ const I18N = {
     onboard2Title: "Ask your life", onboard2Body: "When did I last talk to Mummy? Answered from your entries.",
     onboard3Title: "Sunday letter", onboard3Body: "Your week, written back and read aloud.",
     quoteTapHint: "Tap a tag to see your exact words",
+    personBack: "← Back", personMentions: "in {n} entries", personMentionOne: "in 1 entry",
+    personFirst: "first on {date}", personLast: "last on {date}",
+    personTimeline: "{name} in your stories", personSampleNote: "These are sample entries — this name hasn't appeared in your own entries yet.",
+    personOwnNote: "From your own entries.", personSampleSection: "In sample entries",
+    personEmpty: "This name isn't in any entry yet.", personEmptyBody: "When you mention this name while speaking, every memory of them will gather here.",
+    personOpen: "Open entry", personView: "View {name}",
+    onThisDayTitle: "On this day, before", onThisDayYear: "On this day last year · {date}",
+    onThisDayMonth: "On this day a month ago · {date}", onThisDayWeek: "On this day a week ago · {date}",
+    onThisDayFallback: "Your memories will come back here", onThisDayFallbackBody: "Speak for a few days — then older entries will resurface here on the day, like a week ago today.",
+    shareBtn: "Share a card", shareTitle: "Make a letter card",
+    sharePickLine: "Which line do you want to share?", shareHideNames: "Hide names",
+    sharePreviewNote: "Exactly this card is shared — nothing else. Nothing is posted automatically.",
+    shareDownload: "Download PNG", shareShare: "Share…",
+    shareCardKicker: "AAJ · WEEKLY LETTER", shareCardFooter: "Speak your day, in your language",
+    shareDone: "Your card is ready.", shareFailed: "The card couldn't be made. Try again.",
+    weeklyInsightTitle: "This week, in one line",
+    weeklyInsightBody: "This week you spoke {n} times across {d} days.",
+    weeklyInsightPerson: "{name} appeared in {k} entries.", weeklyInsightLightest: "Your lightest day was {date}.",
+    weeklyInsightSample: "Preview from sample entries.",
   },
 };
 let lang = loadJSON("aaj_lang", null) || loadJSON("bol_lang", null) || "en";
@@ -399,7 +437,7 @@ const state = {
   insights: null, letter: null, detailId: null, detailTranslation: null,
   recording: null, micBusy: false, micError: "", micMime: "",
   micPermission: "unknown", lastBlobBytes: 0, lastRecMs: 0, lastHttpStatus: 0,
-  privacyPending: null,
+  privacyPending: null, personName: "", letterText: "", shareHideNames: true,
 };
 const sampleCleared = () => !!loadJSON("aaj_sample_cleared", false);
 const privacyAccepted = () => !!loadJSON("aaj_privacy_accepted", false);
@@ -615,10 +653,11 @@ async function loadAll(announce) {
 /* ---------------- Entry cards ---------------- */
 function entryCardHTML(e, extraClass) {
   const mood = moodOf(e);
-  const tags = normTags(e.people).slice(0, 2).concat(normTags(e.themes).slice(0, 2));
-  return '<button type="button" class="entry-card card' +
-    (e.is_sample ? " is-sample" : "") + (extraClass ? " " + extraClass : "") +
-    '" data-entry-id="' + esc(e.id) + '">' +
+  const people = normTags(e.people).slice(0, 2);
+  const themes = normTags(e.themes).slice(0, 2);
+  return '<article class="entry-card card' +
+    (e.is_sample ? " is-sample" : "") + (extraClass ? " " + extraClass : "") + '">' +
+    '<button type="button" class="entry-card-main" data-entry-id="' + esc(e.id) + '">' +
     '<span class="entry-mood mood-' + mood.key + '" aria-hidden="true">' + mood.emoji + "</span>" +
     '<span class="entry-main">' +
       '<span class="entry-title">' + esc(e.title || (e.transcript || "").slice(0, 60)) + "</span>" +
@@ -627,15 +666,30 @@ function entryCardHTML(e, extraClass) {
         (e.is_sample ? '<span class="pill-badge pill-sample">' + esc(t("sampleTag")) + "</span>" : "") +
         (e.is_local ? '<span class="pill-badge pill-local">' + esc(t("savedOnPhone")) + "</span>" : "") +
         '<span class="pill-badge pill-lang">' + esc(mood.label) + "</span>" +
-        tags.map((x) => '<span class="entry-tag">' + esc(x.name) + "</span>").join("") +
+        themes.map((x) => '<span class="entry-tag">' + esc(x.name) + "</span>").join("") +
       "</span></span>" +
     '<span class="row-meta"><span>' + esc(fmtDate(e.date)) + "</span>" +
       (e.language ? "<span>" + esc(langName(e.language)) + "</span>" : "") + "</span>" +
-    '<span class="chevron" aria-hidden="true">›</span></button>';
+    '<span class="chevron" aria-hidden="true">›</span></button>' +
+    (people.length
+      ? '<span class="entry-people">' + people.map((x) =>
+          '<button type="button" class="person-chip" data-person="' + esc(x.name) +
+          '" aria-label="' + esc(t("personView", { name: x.name })) + '">' +
+          esc(x.name) + "</button>").join("") + "</span>"
+      : "") +
+    "</article>";
 }
 function bindEntryCards(root) {
   $$("[data-entry-id]", root).forEach((el) =>
     el.addEventListener("click", () => openEntry(el.dataset.entryId)));
+  bindPersonChips(root);
+}
+function bindPersonChips(root) {
+  $$("[data-person]", root).forEach((el) =>
+    el.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      openPerson(el.dataset.person);
+    }));
 }
 
 /* ---------------- Today ---------------- */
@@ -668,20 +722,184 @@ function renderToday() {
   chip.textContent = state.total > 0
     ? (state.total === 1 ? t("totalChipOne") : t("totalChip", { n: state.total }))
     : t("sampleChip", { n: sampleCount });
-  /* Resurface: prefer ~a week ago, else the oldest past entry. */
-  const past = state.entries.filter((e) => e.date < diaryDate());
-  let pick = past.find((e) => daysAgo(e.date) >= 6 && daysAgo(e.date) <= 8) ||
-    past.find((e) => daysAgo(e.date) >= 28 && daysAgo(e.date) <= 32) ||
-    (past.length ? past[past.length - 1] : null);
+  renderOnThisDay();
+}
+
+/* ---------------- On this day ----------------
+   Same calendar day in earlier weeks/months/years first; own entries
+   before samples at every tier; clear label; gentle new-user fallback. */
+function onThisDayPick() {
+  const today = diaryDate();
+  const past = state.entries.filter((e) => e.date < today);
+  if (!past.length) return null;
+  const tiers = [
+    { test: (e) => e.date.slice(5) === today.slice(5) && daysAgo(e.date) >= 300,
+      label: (e) => t("onThisDayYear", { date: fmtDate(e.date) }) },
+    { test: (e) => { const n = daysAgo(e.date); return n >= 28 && n <= 32; },
+      label: (e) => t("onThisDayMonth", { date: fmtDate(e.date) }) },
+    { test: (e) => { const n = daysAgo(e.date); return n >= 13 && n <= 15; },
+      label: (e) => t("resurfaceWhen", { n: daysAgo(e.date), date: fmtDate(e.date) }) },
+    { test: (e) => { const n = daysAgo(e.date); return n >= 6 && n <= 8; },
+      label: (e) => t("onThisDayWeek", { date: fmtDate(e.date) }) },
+    { test: (e) => daysAgo(e.date) >= 2,
+      label: (e) => t("resurfaceWhen", { n: daysAgo(e.date), date: fmtDate(e.date) }) },
+    { test: () => true,
+      label: (e) => t("resurfaceYesterday", { date: fmtDate(e.date) }) },
+  ];
+  for (const tier of tiers) {
+    const own = past.filter((e) => !e.is_sample && tier.test(e));
+    if (own.length) return { entry: own[own.length - 1], label: tier.label(own[own.length - 1]) };
+    const sample = past.filter((e) => e.is_sample && tier.test(e));
+    if (sample.length) return { entry: sample[sample.length - 1], label: tier.label(sample[sample.length - 1]) };
+  }
+  return null;
+}
+function renderOnThisDay() {
   const sec = $("#resurfaceSection");
-  if (!pick) { sec.hidden = true; return; }
+  if (!sec) return;
+  $("#resurfaceTitle").textContent = t("onThisDayTitle");
+  const found = onThisDayPick();
   sec.hidden = false;
-  const n = daysAgo(pick.date);
-  const when = n === 1 ? t("resurfaceYesterday", { date: fmtDate(pick.date) })
-    : t("resurfaceWhen", { n, date: fmtDate(pick.date) });
+  if (!found) {
+    $("#resurfaceCard").innerHTML =
+      '<div class="empty-state onthisday-empty">' +
+      '<svg class="empty-art" viewBox="0 0 120 80" aria-hidden="true"><circle cx="60" cy="38" r="24" class="art-paper"/><path d="M60 24v14l10 7" fill="none" class="art-line"/><circle cx="94" cy="16" r="8" class="art-moon"/></svg>' +
+      "<p><strong>" + esc(t("onThisDayFallback")) + "</strong></p>" +
+      "<p>" + esc(t("onThisDayFallbackBody")) + "</p>" +
+      '<button type="button" class="chip-btn" id="onThisDayMicBtn">' +
+      esc(t("emptyMicAction")) + "</button></div>";
+    const b = $("#onThisDayMicBtn");
+    if (b) b.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: "smooth" }); toggleRecording("entry");
+    });
+    return;
+  }
   $("#resurfaceCard").innerHTML =
-    '<p class="resurface-when">' + esc(when) + "</p>" + entryCardHTML(pick, "resurface-card");
+    '<p class="resurface-when">' + esc(found.label) + "</p>" +
+    entryCardHTML(found.entry, "resurface-card");
   bindEntryCards($("#resurfaceCard"));
+}
+
+/* ---------------- People pages ---------------- */
+function personMentions(name) {
+  const own = [], sample = [];
+  state.entries.forEach((e) => {
+    const hit = normTags(e.people).find((x) => x.name === name);
+    if (!hit) return;
+    (e.is_sample ? sample : own).push({ entry: e, quote: hit.quote || "" });
+  });
+  const byDate = (a, b) => String(b.entry.date).localeCompare(String(a.entry.date));
+  return { own: own.sort(byDate), sample: sample.sort(byDate) };
+}
+function openPerson(name) {
+  if (!name) return;
+  state.personName = name;
+  closeEntry();
+  location.hash = "#/person/" + encodeURIComponent(name);
+  if (state.screen === "person") renderPerson();
+}
+function personTimelineHTML(mentions) {
+  return '<ol class="person-timeline">' + mentions.map((m) => {
+    const e = m.entry, mood = moodOf(e);
+    return '<li class="person-mention">' +
+      '<span class="person-dot mood-' + mood.key + '" aria-hidden="true">' + mood.emoji + "</span>" +
+      '<div class="person-mention-main">' +
+        '<p class="person-mention-meta">' + esc(fmtDate(e.date,
+          { weekday: "long", day: "numeric", month: "long", year: "numeric" })) +
+          " · " + esc(mood.label) +
+          (e.is_sample ? ' · <span class="pill-badge pill-sample">' + esc(t("sampleTag")) + "</span>" : "") +
+          "</p>" +
+        (m.quote ? '<blockquote class="person-quote">“' + esc(m.quote) + '”</blockquote>' : "") +
+        '<button type="button" class="person-entry-link" data-entry-id="' + esc(e.id) + '">' +
+          esc(e.title || t("personOpen")) + " ›</button>" +
+      "</div></li>";
+  }).join("") + "</ol>";
+}
+function renderPerson() {
+  const name = state.personName || "";
+  const box = $("#personBody");
+  if (!box) return;
+  const { own, sample } = personMentions(name);
+  const all = own.length ? own : sample;
+  const dates = all.map((m) => m.entry.date).sort();
+  const others = Array.from(new Set(state.entries
+    .filter((e) => !e.is_sample)
+    .flatMap((e) => normTags(e.people).map((p) => p.name))))
+    .filter((n) => n !== name);
+  const mergeHTML = own.length && others.length
+    ? '<form class="merge-form person-merge" id="personMergeForm">' +
+      '<h3 class="subsection-title serif-title">' + esc(t("mergeTitle")) + "</h3>" +
+      '<p class="screen-sub">' + esc(t("mergeBody")) + "</p>" +
+      '<div class="merge-row"><span class="person-merge-from">' + esc(name) + "</span>" +
+      '<span class="merge-arrow" aria-hidden="true">→</span>' +
+      '<label class="sr-only" for="personMergeTo">' + esc(t("mergeTo")) + "</label>" +
+      '<select class="select" id="personMergeTo"><option value="">' +
+      esc(t("mergeChoose")) + "</option>" +
+      others.map((n) => '<option value="' + esc(n) + '">' + esc(n) + "</option>").join("") +
+      '</select><button class="chip-btn" type="submit" id="personMergeBtn" disabled>' +
+      esc(t("mergeBtn")) + '</button></div><p class="inline-msg" id="personMergeMsg" role="status"></p></form>'
+    : "";
+  box.innerHTML =
+    '<button type="button" class="chip-btn person-back" id="personBackBtn">' +
+      esc(t("personBack")) + "</button>" +
+    '<div class="person-head"><span class="person-avatar" aria-hidden="true">' +
+      esc((name || "?").slice(0, 1)) + "</span><div>" +
+      '<h2 class="section-title serif-title" id="personTitle">' + esc(name) + "</h2>" +
+      (all.length
+        ? '<p class="screen-sub">' +
+          esc(all.length === 1 ? t("personMentionOne")
+            : t("personMentions", { n: all.length })) +
+          " · " + esc(t("personFirst", { date: fmtDate(dates[0]) })) +
+          (dates.length > 1 ? " · " + esc(t("personLast", { date: fmtDate(dates[dates.length - 1]) })) : "") +
+          "</p>"
+        : "") +
+      "</div></div>" +
+    (!all.length
+      ? '<div class="empty-state"><p><strong>' + esc(t("personEmpty")) + "</strong></p><p>" +
+        esc(t("personEmptyBody")) + "</p></div>"
+      : '<p class="hint-text">' +
+        esc(own.length ? t("personOwnNote") : t("personSampleNote")) + "</p>" +
+        '<h3 class="subsection-title serif-title" style="margin-top:1.4rem">' +
+        esc(t("personTimeline", { name })) + "</h3>" +
+        personTimelineHTML(all) +
+        (own.length && sample.length
+          ? '<h3 class="subsection-title serif-title" style="margin-top:2rem">' +
+            esc(t("personSampleSection")) + "</h3>" + personTimelineHTML(sample)
+          : "")) +
+    mergeHTML;
+  $("#personBackBtn").addEventListener("click", () => {
+    if (history.length > 1) history.back();
+    else location.hash = "#/insights";
+  });
+  bindEntryCards(box);
+  const form = $("#personMergeForm");
+  if (form) {
+    const sel = $("#personMergeTo"), btn = $("#personMergeBtn");
+    sel.addEventListener("change", () => {
+      btn.disabled = !sel.value; btn.textContent = t("mergeBtn");
+      delete form.dataset.armed;
+    });
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const to = sel.value, msg = $("#personMergeMsg");
+      if (!to) return;
+      if (form.dataset.armed !== to) {
+        form.dataset.armed = to;
+        btn.textContent = t("mergeConfirm", { from: name, to });
+        return;
+      }
+      try {
+        await apiJSON("/api/people/merge", jsonPost({ from: name, to }), 15000);
+        toast(t("mergeDone", { from: name, to }));
+        await loadEntries();
+        state.personName = to;
+        location.hash = "#/person/" + encodeURIComponent(to);
+        renderAll(); renderPerson();
+      } catch (e) {
+        msg.textContent = t("genericError") + " [" + e.message + "]";
+      }
+    });
+  }
 }
 
 /* ---------------- Calendar ---------------- */
@@ -790,12 +1008,17 @@ function quoteFor(name) {
   }
   return "";
 }
-function barListHTML(items, emptyText, colorClass) {
+function barListHTML(items, emptyText, colorClass, clickablePeople) {
   if (!items.length) return '<p class="empty-note">' + esc(emptyText) + "</p>";
   const max = Math.max.apply(null, items.map((x) => x.count).concat([1]));
   return '<div class="bar-list">' + items.slice(0, 8).map((x) => {
     const quote = x.quote || quoteFor(x.name);
-    return '<div class="bar-row"><span class="bar-name">' + esc(x.name) + "</span>" +
+    const nameHTML = clickablePeople
+      ? '<button type="button" class="bar-name person-name-btn" data-person="' +
+        esc(x.name) + '" aria-label="' + esc(t("personView", { name: x.name })) +
+        '">' + esc(x.name) + " ›</button>"
+      : '<span class="bar-name">' + esc(x.name) + "</span>";
+    return '<div class="bar-row">' + nameHTML +
       '<span class="bar-track"><span class="bar-fill ' + colorClass +
       '" style="width:' + Math.round((x.count / max) * 100) + '%"></span></span>' +
       '<span class="bar-count">' + x.count + "</span>" +
@@ -828,6 +1051,41 @@ function moodSVG(series) {
     esc(fmtDate(series[0].date)) + "</text>" +
     '<text class="mood-axis" text-anchor="end" x="' + (W - padR) + '" y="' + (H - 8) + '">' +
     esc(fmtDate(series[series.length - 1].date)) + "</text></svg>";
+}
+
+/* Weekly insight: one grounded sentence; every claim links to its entries. */
+function weeklyInsightHTML() {
+  const own = state.entries.filter((e) => !e.is_sample);
+  const preview = !own.length;
+  const pool = preview ? state.entries.filter((e) => e.is_sample) : own;
+  const week = pool.filter((e) => daysAgo(e.date) >= 0 && daysAgo(e.date) <= 6);
+  if (week.length < 2) return "";
+  const days = new Set(week.map((e) => e.date)).size;
+  const counts = {};
+  week.forEach((e) => normTags(e.people).forEach((p) => {
+    counts[p.name] = (counts[p.name] || 0) + 1;
+  }));
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  const lightest = week.slice().sort((a, b) =>
+    (Number(b.mood_score) || 0) - (Number(a.mood_score) || 0))[0];
+  let sentence = t("weeklyInsightBody", { n: week.length, d: days });
+  const links = [];
+  if (top && top[1] >= 2) {
+    sentence += " " + t("weeklyInsightPerson", { name: top[0], k: top[1] });
+    links.push('<button type="button" class="chip" data-person="' + esc(top[0]) +
+      '">' + esc(t("personView", { name: top[0] })) + "</button>");
+  }
+  if (lightest && (Number(lightest.mood_score) || 0) > 0) {
+    sentence += " " + t("weeklyInsightLightest", { date: fmtDate(lightest.date) });
+    links.push('<button type="button" class="chip" data-entry-id="' +
+      esc(lightest.id) + '">' + esc(lightest.title || fmtDate(lightest.date)) + "</button>");
+  }
+  return '<div class="card insight-wide weekly-insight">' +
+    '<h3 class="subsection-title serif-title">' + esc(t("weeklyInsightTitle")) + "</h3>" +
+    '<p class="weekly-insight-text">' + esc(sentence) + "</p>" +
+    (preview ? '<p class="hint-text">' + esc(t("weeklyInsightSample")) + "</p>" : "") +
+    (links.length ? '<div class="chips" style="margin-top:.7rem">' + links.join("") + "</div>" : "") +
+    "</div>";
 }
 async function renderInsights() {
   let ins = null;
@@ -869,7 +1127,7 @@ async function renderInsights() {
       '<div class="card stat-card"><span class="stat-num">' + days +
         '</span><span class="stat-label">' + esc(t("statDays")) + "</span></div>" +
     "</div>" +
-    '<div class="insight-grid" style="margin-top:1.1rem">' +
+    '<div class="insight-grid" style="margin-top:1.1rem">' + weeklyInsightHTML() +
       '<div class="card insight-wide"><h3 class="subsection-title serif-title">' +
         esc(t("moodTitle")) + "</h3>" +
         (moodSVG(ins.mood_series)
@@ -877,7 +1135,7 @@ async function renderInsights() {
           : '<p class="empty-note">' + esc(t("moodEmpty")) + "</p>") +
       "</div>" +
       '<div class="card"><h3 class="subsection-title serif-title">' + esc(t("peopleTitle")) +
-        "</h3>" + barListHTML(people, t("peopleEmpty"), "") + mergeHTML + "</div>" +
+        "</h3>" + barListHTML(people, t("peopleEmpty"), "", true) + mergeHTML + "</div>" +
       '<div class="card"><h3 class="subsection-title serif-title">' + esc(t("themesTitle")) +
         "</h3>" + barListHTML(themes, t("themesEmpty"), "rust") + "</div>" +
       ((ins.languages || []).length
@@ -887,6 +1145,7 @@ async function renderInsights() {
             " <strong>" + l.count + "</strong></span>").join("") + "</div></div>"
         : "") +
     "</div>";
+  bindEntryCards($("#insightsBody"));
   const form = $("#mergeForm");
   if (form) {
     const syncMerge = () => {
@@ -997,9 +1256,12 @@ function chunkSrc(b64) {
   return "data:" + mime + ";base64," + b64;
 }
 function showLetter(text, count, audioB64, audioChunks) {
+  state.letterText = text || "";
   $("#letterEmpty").hidden = true;
   $("#letterBody").hidden = false;
   $("#letterText").textContent = text || "";
+  const sharePanel = $("#sharePanel");
+  if (sharePanel && !sharePanel.hidden) renderSharePanel();
   $("#letterMeta").textContent = t("letterMeta", { n: count != null ? count : "—" });
   const audio = $("#letterAudio"), play = $("#letterPlayBtn");
   letterChunks = (audioChunks && audioChunks.length) ? audioChunks
@@ -1009,6 +1271,123 @@ function showLetter(text, count, audioB64, audioChunks) {
     audio.src = chunkSrc(letterChunks[0]);
     play.hidden = false; play.textContent = t("letterPlay");
   } else { audio.removeAttribute("src"); play.hidden = true; }
+}
+
+/* ---------------- Share letter card ----------------
+   Preview is the exact canvas that downloads/shares. Names hidden by
+   default; nothing is posted automatically. */
+function letterSentences(text) {
+  return String(text || "").split(/\n+/)
+    .flatMap((p) => p.split(/(?<=[.!?।])\s+/))
+    .map((x) => x.trim()).filter((x) => x.length >= 20 && !/^(dear|વહાલા|—)/i.test(x)).slice(0, 8);
+}
+function hideNamesIn(text) {
+  let out = String(text || "");
+  const names = Array.from(new Set(state.entries
+    .flatMap((e) => normTags(e.people).map((p) => p.name))))
+    .sort((a, b) => b.length - a.length);
+  names.forEach((n) => { if (n) out = out.split(n).join("•••"); });
+  return out;
+}
+function shareExcerpt() {
+  const sel = $("#shareLineSelect");
+  const raw = sel ? sel.value : (letterSentences(state.letterText)[0] || "");
+  return state.shareHideNames ? hideNamesIn(raw) : raw;
+}
+function wrapCanvasText(ctx, text, maxWidth) {
+  const words = String(text).split(/\s+/).filter(Boolean);
+  const lines = []; let line = "";
+  words.forEach((w) => {
+    const trial = line ? line + " " + w : w;
+    if (ctx.measureText(trial).width > maxWidth && line) {
+      lines.push(line); line = w;
+    } else line = trial;
+  });
+  if (line) lines.push(line);
+  return lines;
+}
+function drawShareCard() {
+  const canvas = $("#shareCanvas");
+  if (!canvas) return null;
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  ctx.fillStyle = "#FAF6EE"; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "#1E4D3B"; ctx.lineWidth = 6;
+  ctx.strokeRect(48, 48, W - 96, H - 96);
+  ctx.beginPath(); ctx.arc(W / 2, 240, 86, 0, Math.PI * 2);
+  ctx.fillStyle = "#1E4D3B"; ctx.fill();
+  ctx.fillStyle = "#F2D492"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.font = "700 92px 'Noto Serif Gujarati', Georgia, serif";
+  ctx.fillText("આ", W / 2, 246);
+  ctx.fillStyle = "#B84A2B";
+  ctx.font = "700 34px 'Hind Vadodara', sans-serif";
+  ctx.fillText(t("shareCardKicker"), W / 2, 410);
+  ctx.fillStyle = "#1F2A24";
+  const excerpt = shareExcerpt();
+  let size = excerpt.length > 180 ? 52 : excerpt.length > 110 ? 60 : 68;
+  ctx.font = "600 " + size + "px 'Fraunces', 'Noto Serif Gujarati', Georgia, serif";
+  let lines = wrapCanvasText(ctx, "“" + excerpt + "”", W - 260);
+  while (lines.length > 9 && size > 38) {
+    size -= 6;
+    ctx.font = "600 " + size + "px 'Fraunces', 'Noto Serif Gujarati', Georgia, serif";
+    lines = wrapCanvasText(ctx, "“" + excerpt + "”", W - 260);
+  }
+  const lineH = size * 1.45;
+  let y = 560 + Math.max(0, (9 - lines.length)) * lineH / 2;
+  lines.slice(0, 9).forEach((ln) => { ctx.fillText(ln, W / 2, y); y += lineH; });
+  ctx.fillStyle = "#55645A";
+  ctx.font = "500 36px 'Hind Vadodara', sans-serif";
+  ctx.fillText(fmtDate(diaryDate(), { day: "numeric", month: "long", year: "numeric" }), W / 2, H - 250);
+  ctx.fillStyle = "#1E4D3B";
+  ctx.font = "700 40px 'Fraunces', 'Noto Serif Gujarati', Georgia, serif";
+  ctx.fillText(t("shareCardFooter"), W / 2, H - 180);
+  ctx.fillStyle = "#B84A2B";
+  ctx.font = "600 32px 'Hind Vadodara', sans-serif";
+  ctx.fillText("arm.kingfisher-typhon.ts.net", W / 2, H - 118);
+  return canvas;
+}
+function renderSharePanel() {
+  const panel = $("#sharePanel");
+  if (!panel) return;
+  const sentences = letterSentences(state.letterText);
+  const sel = $("#shareLineSelect");
+  const prev = sel.value;
+  sel.innerHTML = sentences.map((x) =>
+    '<option value="' + esc(x) + '">' + esc(x.slice(0, 90)) + "</option>").join("");
+  if (sentences.includes(prev)) sel.value = prev;
+  $("#shareHideNames").checked = state.shareHideNames;
+  drawShareCard();
+}
+function shareCardBlob() {
+  return new Promise((resolve, reject) => {
+    const canvas = drawShareCard();
+    if (!canvas || !canvas.toBlob) return reject(new Error("no canvas"));
+    canvas.toBlob((b) => b ? resolve(b) : reject(new Error("empty png")), "image/png");
+  });
+}
+async function downloadShareCard() {
+  try {
+    const blob = await shareCardBlob();
+    downloadBlob(blob, "aaj-letter-card.png");
+    toast(t("shareDone"));
+  } catch (e) { toast(t("shareFailed")); }
+}
+async function shareShareCard() {
+  try {
+    const blob = await shareCardBlob();
+    const file = new File([blob], "aaj-letter-card.png", { type: "image/png" });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: "Aaj",
+        text: t("shareCardFooter") + " — https://arm.kingfisher-typhon.ts.net" });
+      toast(t("shareDone"));
+    } else {
+      downloadBlob(blob, "aaj-letter-card.png");
+      toast(t("shareDone"));
+    }
+  } catch (e) {
+    if (e && e.name === "AbortError") return;
+    toast(t("shareFailed"));
+  }
 }
 function askResultHTML(answer, citations, note) {
   return '<div class="ask-answer"><p class="ask-answer-text">' + esc(answer) + "</p>" +
@@ -1083,7 +1462,7 @@ async function submitAsk(audioBlob, durationMs, pending) {
 }
 
 /* ---------------- Entry detail ---------------- */
-function tagSectionHTML(label, tags) {
+function tagSectionHTML(label, tags, kind) {
   if (!tags.length) return "";
   return '<div class="detail-section"><p class="detail-label">' + esc(label) + "</p>" +
     '<p class="hint-text quote-hint">' + esc(t("quoteTapHint")) + "</p>" +
@@ -1091,7 +1470,13 @@ function tagSectionHTML(label, tags) {
       '<li><button type="button" class="quote-item tag-btn" data-quote="' + esc(x.quote || "") +
       '" aria-pressed="false"><span class="quote-name">' + esc(x.name) + "</span>" +
       (x.quote ? '<span class="quote-text">“' + esc(x.quote) + '”</span>' : "") +
-      "</button></li>").join("") + "</ul></div>";
+      "</button>" +
+      (kind === "people"
+        ? '<button type="button" class="person-chip person-chip-detail" data-person="' +
+          esc(x.name) + '" aria-label="' + esc(t("personView", { name: x.name })) +
+          '">' + esc(x.name) + " ›</button>"
+        : "") +
+      "</li>").join("") + "</ul></div>";
 }
 function openEntry(id) {
   const e = state.entries.find((x) => String(x.id) === String(id));
@@ -1119,7 +1504,7 @@ function openEntry(id) {
     '<div class="detail-section"><p class="detail-label">' + esc(t("detailTranscript")) +
       '</p><p class="transcript" id="detailTranscript">' + esc(e.transcript || "") + "</p>" +
       '<div id="translationBox"></div></div>' +
-    tagSectionHTML(t("detailPeople"), normTags(e.people)) +
+    tagSectionHTML(t("detailPeople"), normTags(e.people), "people") +
     tagSectionHTML(t("detailThemes"), normTags(e.themes)) +
     ((e.win || e.intention)
       ? '<div class="detail-section win-intention">' +
@@ -1146,6 +1531,7 @@ function openEntry(id) {
   lockScroll(true);
   $("#entryCloseBtn").focus();
   $$(".tag-btn").forEach((b) => b.addEventListener("click", () => highlightQuote(e, b)));
+  bindPersonChips($("#entryDetail"));
   $("#translateBtn").addEventListener("click", () => toggleTranslation(e, toLang));
   const origBtn = $("#originalBtn");
   if (origBtn) origBtn.addEventListener("click", () => {
@@ -1712,10 +2098,15 @@ async function deleteAll(btn) {
 }
 
 /* ---------------- Routing / language ---------------- */
-const SCREENS = ["today", "calendar", "insights", "letter"];
+const SCREENS = ["today", "calendar", "insights", "letter", "person"];
 function currentScreenName() {
-  const name = (location.hash || "#/today").replace("#/", "").split("/")[0];
-  return SCREENS.includes(name) ? name : "today";
+  const parts = (location.hash || "#/today").replace("#/", "").split("/");
+  if (parts[0] === "person") {
+    try { state.personName = decodeURIComponent(parts.slice(1).join("/")) || state.personName; }
+    catch (e) { /* keep previous */ }
+    return "person";
+  }
+  return SCREENS.includes(parts[0]) ? parts[0] : "today";
 }
 function setActiveRoute(name) {
   state.screen = name;
@@ -1734,6 +2125,7 @@ function setActiveRoute(name) {
   if (name === "insights") renderInsights();
   if (name === "calendar") renderCalendar();
   if (name === "today") renderToday();
+  if (name === "person") renderPerson();
 }
 function applyLanguage(next, opts) {
   if (next === "en" || next === "gu") lang = next;
@@ -1763,6 +2155,7 @@ function applyLanguage(next, opts) {
   updateMicDiag(); refreshBanner(); applyTheme(themePref());
   if (opts && opts.noRerender) return;
   renderAll();
+  if (state.screen === "person") renderPerson();
   if (state.detailId) openEntry(state.detailId);
 }
 function renderAll() {
@@ -1910,6 +2303,23 @@ function init() {
       $("#letterPlayBtn").textContent = t("letterPlay");
     }
   });
+  const shareBtn = $("#shareCardBtn");
+  if (shareBtn) shareBtn.addEventListener("click", () => {
+    const panel = $("#sharePanel");
+    panel.hidden = !panel.hidden;
+    shareBtn.setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) renderSharePanel();
+  });
+  const shareSel = $("#shareLineSelect");
+  if (shareSel) shareSel.addEventListener("change", drawShareCard);
+  const shareHide = $("#shareHideNames");
+  if (shareHide) shareHide.addEventListener("change", () => {
+    state.shareHideNames = shareHide.checked; drawShareCard();
+  });
+  const shareDl = $("#shareDownloadBtn");
+  if (shareDl) shareDl.addEventListener("click", downloadShareCard);
+  const shareGo = $("#shareGoBtn");
+  if (shareGo) shareGo.addEventListener("click", shareShareCard);
   $("#askForm").addEventListener("submit", (ev) => {
     ev.preventDefault(); submitAsk(null, 0);
   });

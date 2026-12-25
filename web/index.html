@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Noto+Serif+Gujarati:wght@500;600;700&family=Shrikhand&family=Hind+Vadodara:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 <script>(function(){try{var p=JSON.parse(localStorage.getItem("aaj_theme")||'"auto"');var d=p==="dark"||(p!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.themePref=p;}catch(e){document.documentElement.dataset.theme="light";}})();</script>
-<link rel="stylesheet" href="styles.css?v=20261225-phase2">
+<link rel="stylesheet" href="styles.css?v=20261225-phase3">
 </head>
 <body>
 <a class="skip" href="#main" data-i18n="skip">ડાયરી પર જાઓ</a>
@@ -118,7 +118,7 @@
     </section>
 
     <section id="resurfaceSection" class="resurface" aria-labelledby="resurfaceTitle" hidden>
-<h2 id="resurfaceTitle" class="section-title serif-title" data-i18n="resurfaceTitle">એક જૂની નોંધ</h2>
+<h2 id="resurfaceTitle" class="section-title serif-title" data-i18n="onThisDayTitle">આજના દિવસે, પહેલાં</h2>
       <div id="resurfaceCard"></div>
     </section>
   </section>
@@ -203,6 +203,12 @@
     </details>
   </section>
 
+
+  <!-- ============ PERSON ============ -->
+  <section class="screen" id="screen-person" data-screen="person" aria-labelledby="personTitle" hidden>
+    <div id="personBody"></div>
+  </section>
+
   <!-- ============ LETTER + ASK ============ -->
   <section class="screen" id="screen-letter" data-screen="letter" aria-labelledby="letterTitle" hidden>
     <div class="screen-head">
@@ -222,6 +228,22 @@
         <div class="letter-actions">
           <button type="button" class="btn btn-primary btn-pill" id="letterPlayBtn" data-i18n="letterPlay" hidden>▶ સાંભળો</button>
           <button type="button" class="chip-btn" id="letterRegenBtn" data-i18n="letterRegen">ફરી લખો</button>
+          <button type="button" class="chip-btn" id="shareCardBtn" aria-expanded="false" data-i18n="shareBtn">કાર્ડ શેર કરો</button>
+        </div>
+        <div class="share-panel" id="sharePanel" hidden>
+          <h3 class="subsection-title serif-title" data-i18n="shareTitle">પત્રનું કાર્ડ બનાવો</h3>
+          <label class="field-label" for="shareLineSelect" data-i18n="sharePickLine">કઈ લીટી શેર કરવી છે?</label>
+          <select class="select share-select" id="shareLineSelect"></select>
+          <label class="share-hide-label">
+            <input type="checkbox" id="shareHideNames" checked>
+            <span data-i18n="shareHideNames">નામ છુપાવો</span>
+          </label>
+          <canvas id="shareCanvas" class="share-canvas" width="1080" height="1350" role="img" aria-label="Letter card preview"></canvas>
+          <p class="hint-text" data-i18n="sharePreviewNote">બરાબર આ જ કાર્ડ શેર થશે — બીજું કંઈ નહીં.</p>
+          <div class="letter-actions" style="margin-top:.8rem">
+            <button type="button" class="btn btn-primary btn-pill" id="shareDownloadBtn" data-i18n="shareDownload">PNG ડાઉનલોડ કરો</button>
+            <button type="button" class="chip-btn" id="shareGoBtn" data-i18n="shareShare">શેર કરો…</button>
+          </div>
         </div>
         <audio id="letterAudio" preload="none"></audio>
       </div>
@@ -305,6 +327,6 @@
   </a>
 </nav>
 
-<script src="app.js?v=20261225-phase2"></script>
+<script src="app.js?v=20261225-phase3"></script>
 </body>
 </html>

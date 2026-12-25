@@ -916,3 +916,62 @@ html[data-theme="dark"] .topnav a.active{color:var(--heading)}
 html[data-theme="dark"] .chip-btn{color:var(--heading)}
 html[data-theme="dark"] .btn{color:var(--heading)}
 html[data-theme="dark"] .btn-primary{color:#143729}
+
+/* ---------- Phase 3: people, share card, on this day ---------- */
+.entry-card{flex-direction:column; align-items:stretch; gap:.45rem}
+.entry-card-main{display:flex; gap:.85rem; align-items:flex-start; width:100%;
+  text-align:left; background:transparent; border:0; padding:0; cursor:pointer;
+  font:inherit; color:inherit; min-height:44px}
+.entry-people{display:flex; gap:.45rem; flex-wrap:wrap; padding-left:3.05rem}
+.person-chip{min-height:44px; padding:.35rem .95rem; border-radius:999px; cursor:pointer;
+  background:var(--green-soft); color:var(--green-deep); border:1px solid var(--border);
+  font:inherit; font-weight:700; font-size:.88rem}
+.person-chip:hover{background:var(--mustard-tint)}
+html[data-theme="dark"] .person-chip{color:var(--heading)}
+.person-chip-detail{margin-top:.55rem}
+.person-name-btn{background:transparent; border:0; padding:.35rem .2rem; cursor:pointer;
+  font:inherit; font-weight:700; color:var(--green); text-align:left; min-height:44px}
+.person-name-btn:hover{text-decoration:underline}
+html[data-theme="dark"] .person-name-btn{color:var(--heading)}
+.person-back{margin-bottom:1.2rem}
+.person-head{display:flex; gap:1rem; align-items:center; margin-bottom:.6rem}
+.person-avatar{width:64px; height:64px; flex:0 0 64px; border-radius:50%;
+  display:grid; place-items:center; background:var(--green); color:var(--mustard);
+  font-family:var(--font-gu-display); font-weight:700; font-size:1.7rem}
+.person-timeline{list-style:none; margin:1rem 0 0; padding:0; position:relative}
+.person-timeline::before{content:""; position:absolute; left:19px; top:8px; bottom:8px;
+  width:2px; background:var(--hairline)}
+.person-mention{display:flex; gap:1rem; position:relative; padding:.9rem 0;
+  border-bottom:1px solid var(--hairline)}
+.person-dot{width:40px; height:40px; flex:0 0 40px; border-radius:50%; z-index:1;
+  display:grid; place-items:center; background:var(--surface-warm);
+  border:1px solid var(--border); font-size:1.1rem}
+.person-mention-main{min-width:0}
+.person-mention-meta{margin:0; color:var(--muted); font-size:.88rem; font-weight:600}
+.person-quote{margin:.45rem 0; font-family:var(--font-gu-display); font-size:1.08rem;
+  line-height:1.7; color:var(--ink)}
+body.lang-en .person-quote{font-family:var(--font-display)}
+.person-entry-link{background:transparent; border:0; padding:.35rem 0; cursor:pointer;
+  font:inherit; font-weight:700; color:var(--green); min-height:44px; text-align:left}
+.person-entry-link:hover{text-decoration:underline}
+html[data-theme="dark"] .person-entry-link{color:var(--heading)}
+.person-merge{margin-top:2.4rem; border-top:1px solid var(--hairline); padding-top:1.4rem}
+.person-merge-from{font-weight:700; color:var(--heading); align-self:center}
+.onthisday-empty{border:1px dashed var(--border); border-radius:20px; margin-top:.6rem}
+.share-panel{margin-top:1.4rem; border-top:1px solid var(--hairline); padding-top:1.2rem;
+  display:grid; gap:.7rem; justify-items:start}
+.share-select{width:100%; max-width:34rem; min-height:48px}
+.share-hide-label{display:flex; align-items:center; gap:.6rem; font-weight:700;
+  color:var(--heading); min-height:44px; cursor:pointer}
+.share-hide-label input{width:22px; height:22px; accent-color:var(--green)}
+.share-canvas{width:min(100%,380px); height:auto; border-radius:18px;
+  border:1px solid var(--border); box-shadow:var(--shadow-card); background:#FAF6EE}
+.weekly-insight-text{font-family:var(--font-gu-display); font-size:1.12rem; line-height:1.75; margin:.2rem 0 0}
+body.lang-en .weekly-insight-text{font-family:var(--font-display)}
+@media(max-width:640px){.entry-people{padding-left:0}.person-avatar{width:54px;height:54px;flex-basis:54px}}
+@media (prefers-reduced-motion: reduce){
+  .entry-card,.person-chip,.person-entry-link{transition:none}
+}
+
+.person-merge .merge-row{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.person-merge .select{flex:1 1 160px;min-width:0;min-height:48px}
