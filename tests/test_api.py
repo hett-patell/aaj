@@ -47,6 +47,54 @@ def test_tz_date_ignored_unless_explicit(client, device_a):
     assert explicit["diary_date"] == "2020-01-02"
 
 
+# ------------------------------------------------ delete generation races
+def test_stale_text_write_after_delete_all_is_rejected(client, device_a):
+    make_entry(client, device_a, "This entry will be deleted.")
+    deleted = client.delete("/api/entries", headers=device_a)
+    assert deleted.status_code == 200
+    assert deleted.json()["generation"] == 1
+
+    stale = client.post("/api/entries/text",
+                        json={"transcript": "Stale queued entry.",
+                              "delete_generation": 0},
+                        headers=device_a)
+    assert stale.status_code == 409
+    assert client.get("/api/entries?include_sample=0",
+                      headers=device_a).json()["total"] == 0
+
+
+def test_stale_audio_write_after_delete_all_is_rejected(client, device_a):
+    client.delete("/api/entries", headers=device_a)
+    stale = client.post(
+        "/api/entries/audio",
+        files={"audio": ("entry.webm", b"audio", "audio/webm")},
+        data={"delete_generation": "0"},
+        headers=device_a)
+    assert stale.status_code == 409
+    assert client.get("/api/entries?include_sample=0",
+                      headers=device_a).json()["total"] == 0
+
+
+def test_missing_delete_generation_is_rejected(client, device_a):
+    response = client.post("/api/entries/text",
+                           json={"transcript": "No generation token."},
+                           headers=device_a)
+    assert response.status_code == 428
+
+
+def test_ingress_generation_database_failure_fails_closed(
+        client, device_a, monkeypatch):
+    def unavailable_db(*args, **kwargs):
+        raise RuntimeError("database unavailable")
+    monkeypatch.setattr(app_mod, "_db", unavailable_db)
+    response = client.post(
+        "/api/entries/text",
+        json={"transcript": "Must not use a fresh generation.",
+              "delete_generation": 0},
+        headers=device_a)
+    assert response.status_code == 503
+
+
 # ------------------------------------------------------------------ CRUD
 def test_text_entry_crud_and_search(client, device_a):
     entry = make_entry(client, device_a,
