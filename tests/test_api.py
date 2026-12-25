@@ -274,7 +274,7 @@ def test_caps_and_kill_switch(client, device_a, monkeypatch):
     make_entry(client, device_a, "One calm entry.")
     make_entry(client, device_a, "Two calm entry.")
     resp = client.post("/api/entries/text",
-                       json={"transcript": "Three calm entry."},
+                       json={"transcript": "Three calm entry.", "delete_generation": 0},
                        headers=device_a)
     # Typed entries always save at the cap (heuristic analysis) with a
     # clear warning instead of a hard 429 losing the entry.
@@ -288,7 +288,7 @@ def test_caps_and_kill_switch(client, device_a, monkeypatch):
     resp = client.post("/api/entries/audio",
                        files={"audio": ("entry.webm", b"x" * 2048,
                                         "audio/webm")},
-                       headers=device_a)
+                       data={"delete_generation": "0"}, headers=device_a)
     assert resp.status_code == 503
     assert client.get("/health").json()["caps"]["kill_switch"] is True
 
@@ -296,17 +296,17 @@ def test_caps_and_kill_switch(client, device_a, monkeypatch):
 def test_audio_without_key_and_oversize(client, device_a):
     resp = client.post("/api/entries/audio",
                        files={"audio": ("entry.m4a", b"x" * 2048, "audio/mp4")},
-                       headers=device_a)
+                       data={"delete_generation": "0"}, headers=device_a)
     assert resp.status_code == 503  # no key -> typed fallback
     resp = client.post("/api/entries/audio",
                        files={"audio": ("entry.webm", b"", "audio/webm")},
-                       headers=device_a)
+                       data={"delete_generation": "0"}, headers=device_a)
     assert resp.status_code == 422
     resp = client.post(
         "/api/entries/audio",
         files={"audio": ("entry.webm", b"x" * (4 * 1024 * 1024 + 1),
                          "audio/webm")},
-        headers=device_a)
+        data={"delete_generation": "0"}, headers=device_a)
     assert resp.status_code == 413
 
 
@@ -327,7 +327,7 @@ def test_audio_entry_mocked_stt(client, device_a, monkeypatch):
     resp = client.post("/api/entries/audio",
                        files={"audio": ("recording.m4a", b"x" * 4096,
                                         "audio/mp4")},
-                       data={"duration_ms": "75000"},
+                       data={"duration_ms": "75000", "delete_generation": "0"},
                        headers=device_a)
     assert resp.status_code == 200, resp.text
     entry = resp.json()["entry"]
