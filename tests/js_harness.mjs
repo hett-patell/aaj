@@ -386,6 +386,8 @@ state.backendDown = false;
 state.deleteGeneration = null;
 let unknownTextUploads = 0;
 fetchHandler = async (path, opts) => {
+  if (path === "/api/entries/generation")
+    return { ok: true, status: 200, json: async () => ({ generation: 7 }) };
   if (String(path).startsWith("/api/entries?"))
     return { ok: true, status: 200, json: async () => ({ entries: [], generation: 7 }) };
   if (path === "/api/entries/text") {
@@ -412,6 +414,8 @@ idbRecords.set("rec-unknown", {
 state.deleteGeneration = null;
 let unknownAudioUploads = 0;
 fetchHandler = async (path, opts) => {
+  if (path === "/api/entries/generation")
+    return { ok: true, status: 200, json: async () => ({ generation: 8 }) };
   if (String(path).startsWith("/api/entries?"))
     return { ok: true, status: 200, json: async () => ({ entries: [], generation: 8 }) };
   if (path === "/api/entries/audio") {
