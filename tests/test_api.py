@@ -461,7 +461,7 @@ def test_stt_segmentation_and_language_majority(monkeypatch):
     # 60s of 16kHz mono 16-bit WAV (header + silence).
     wav = b"RIFF" + b"\x00" * 40 + b"\x00\x40" * 16000 * 60  # loud tone
 
-    async def fake_wav(audio_bytes):
+    async def fake_wav(audio_bytes, loudnorm=True):
         return wav
 
     async def fake_split(w):

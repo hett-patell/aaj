@@ -96,13 +96,14 @@ async def _ffmpeg(args: list[str], stdin: bytes | None = None,
         return 1, b"", b""
 
 
-async def _to_wav16k(audio_bytes: bytes) -> bytes | None:
+async def _to_wav16k(audio_bytes: bytes, loudnorm: bool = True) -> bytes | None:
     """Normalise any browser recording (iOS mp4/AAC, webm/opus) to 16kHz
-    mono WAV with loudness normalisation. None if ffmpeg missing/fails."""
-    rc, out, err = await _ffmpeg(
-        ["-v", "error", "-i", "pipe:0", "-ac", "1", "-ar", "16000",
-         "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-f", "wav", "pipe:1"],
-        stdin=audio_bytes, timeout=20)
+    mono WAV, optionally with loudness normalisation."""
+    args = ["-v", "error", "-i", "pipe:0", "-ac", "1", "-ar", "16000"]
+    if loudnorm:
+        args += ["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"]
+    args += ["-f", "wav", "pipe:1"]
+    rc, out, err = await _ffmpeg(args, stdin=audio_bytes, timeout=20)
     if rc != 0 or len(out) < 1000:
         log.warning("stt transcode rc=%s out=%s err=%s", rc, len(out), err[:200])
         return None
@@ -243,15 +244,15 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
              filename, content_type, len(audio_bytes))
 
     keyterms = sanitize_keyterms(keyterms)
-    wav = await _to_wav16k(audio_bytes)
-    # Silence guard: loudnorm can amplify near-silence, so a very low
-    # RMS after normalisation means nobody spoke -- no entry, no spend
-    # beyond this check. Threshold is conservative (quiet speech with
-    # loudnorm lands far above -45 dBFS).
-    if wav and wav_rms_db(wav) < -45:
-        log.info("stt silence guard rms=%.1f", wav_rms_db(wav))
+    # Silence guard BEFORE loudnorm: loudnorm amplifies silence to full
+    # scale and STT then hallucinates (verified live: silence + keyterms
+    # transcribed as a person's name). Check raw RMS first.
+    plain = await _to_wav16k(audio_bytes, loudnorm=False)
+    if plain and wav_rms_db(plain) < -50:
+        log.info("stt silence guard rms=%.1f", wav_rms_db(plain))
         return {"transcript": "", "language": None, "segments": 0,
                 "silence": True}
+    wav = await _to_wav16k(audio_bytes) or plain
     pieces: list[tuple[bytes, str, str]] = []
     if wav:
         if wav_duration_seconds(wav) > SEGMENT_SECONDS:
