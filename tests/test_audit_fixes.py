@@ -43,11 +43,11 @@ def test_xff_spoof_ignored_unless_trusted(client, device_a, monkeypatch):
         return None
 
     monkeypatch.setattr(sarvam_client, "chat_json", fake_chat)
-    r1 = client.post("/api/entries/text", json={"transcript": "First calm."},
+    r1 = client.post("/api/entries/text", json={"transcript": "First calm.", "delete_generation": 0},
                      headers={**device_a, "X-Forwarded-For": "1.1.1.1"})
     assert r1.status_code == 200 and "warning" not in r1.json()
     # Different spoofed X-Forwarded-For still hits the same per-IP cap.
-    r2 = client.post("/api/entries/text", json={"transcript": "Second calm."},
+    r2 = client.post("/api/entries/text", json={"transcript": "Second calm.", "delete_generation": 0},
                      headers={**device_a, "X-Forwarded-For": "2.2.2.2"})
     assert r2.status_code == 200 and "Daily live limit" in r2.json()["warning"]
 
