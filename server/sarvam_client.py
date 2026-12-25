@@ -5,6 +5,9 @@ Products (exact model IDs):
   - Bulbul TTS:   ``bulbul:v3`` speaker ``priya`` POST /text-to-speech
   - 105B chat:    ``sarvam-105b``               POST /v2/chat/completions
   - Mayura:       ``mayura:v1``                  POST /translate
+  - Document AI:  ``sarvam-vision-v1``           POST /doc-ai/v1/job/parse
+  - Dictate:      ``dictate-v1``                 POST /v2/dictate
+  - Prism:        ``sarvam-prism``               POST /v2/systemone
 
 Verified against docs.sarvam.ai (2026-12-25): Saaras v4 ``mode=codemix``
 with ``language_code=unknown`` auto-detects; the response carries
@@ -32,6 +35,10 @@ import os
 import re
 import shutil
 import tempfile
+import time
+import uuid
+from html import unescape as _html_unescape
+from urllib.parse import quote as _url_quote
 from collections import Counter, OrderedDict
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -46,7 +53,11 @@ BULBUL_MODEL = "bulbul:v3"
 CHAT_MODEL = "sarvam-105b"
 CHAT_FALLBACK_MODEL = "sarvam-105b-conversations"
 MAYURA_MODEL = "mayura:v1"
-PRODUCTS = [SAARAS_MODEL, BULBUL_MODEL, CHAT_MODEL, MAYURA_MODEL]
+DOCAI_MODEL = "sarvam-vision-v1"
+DICTATE_MODEL = "dictate-v1"
+PRISM_MODEL = "sarvam-prism"
+PRODUCTS = [SAARAS_MODEL, BULBUL_MODEL, CHAT_MODEL, MAYURA_MODEL,
+            DOCAI_MODEL, DICTATE_MODEL, PRISM_MODEL]
 
 BULBUL_SPEAKER = "priya"
 BULBUL_V3_SPEAKERS = ("ratan", "priya", "ritu", "kavya", "ishita",
@@ -86,6 +97,9 @@ _STT_TIMEOUT = httpx.Timeout(30.0)
 _TTS_TIMEOUT = httpx.Timeout(20.0)
 _CHAT_TIMEOUT = httpx.Timeout(30.0)
 _TEXT_TIMEOUT = httpx.Timeout(15.0)
+_DOCAI_TIMEOUT = httpx.Timeout(30.0)
+_DICTATE_TIMEOUT = httpx.Timeout(45.0)
+_PRISM_TIMEOUT = httpx.Timeout(20.0)
 
 _shared_client: httpx.AsyncClient | None = None
 _shared_loop: asyncio.AbstractEventLoop | None = None
@@ -665,3 +679,348 @@ async def translate_mayura(text: str, source_language_code: str,
 def clear_tts_cache() -> None:
     """Drop cached letter audio (entry edited/deleted)."""
     _TTS_CACHE.clear()
+
+
+# --------------------------------------------------------------------------
+# Document AI Parse -- handwritten page photo -> text blocks
+# Docs (checked 2026-12-25): POST /doc-ai/v1/job/parse (multipart file,
+# language BCP-47, output_format=md, content_type=handwritten, model
+# sarvam-vision-v1 or omitted) returns {job_id, status: pending}; poll
+# GET /doc-ai/v1/job/{id}/status to a terminal status, then
+# GET /doc-ai/v1/job/{id}/results -> documents[].pages[].blocks[]
+# {text, layout_tag, reading_order}. Rs0.50/page, 20 pages / 100 MiB max
+# upstream; Aaj caps far below that. Sarvam states an 8-day Document AI
+# data-retention window -- disclosed in the UI/README; Aaj itself never
+# stores the image.
+# --------------------------------------------------------------------------
+_DOCAI_TERMINAL = {"completed", "partially_completed", "failed", "rejected"}
+_DOCAI_FURNITURE = {"header", "footer", "page-number", "page_number",
+                    "folio", "photograph", "image", "chart", "diagram"}
+_JOB_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+_LANG_CODE_RE = re.compile(r"^[a-z]{2,3}-IN$")
+
+
+def extract_docai_text(payload) -> tuple[str, str | None, bool]:
+    """(text, language, partial) from a Parse /results payload.
+
+    Blocks are ordered by page then reading_order; page furniture
+    (headers/footers/page numbers) and non-text regions are dropped,
+    HTML table markup is flattened to text."""
+    if not isinstance(payload, dict):
+        return "", None, False
+    parts: list[str] = []
+    language = None
+    partial = payload.get("status") == "partially_completed"
+    documents = payload.get("documents")
+    if not isinstance(documents, list):
+        return "", None, partial
+    for doc in documents:
+        if not isinstance(doc, dict):
+            continue
+        if doc.get("partial"):
+            partial = True
+        lang = doc.get("language")
+        if language is None and isinstance(lang, str) and _LANG_CODE_RE.match(lang):
+            language = lang
+        pages = doc.get("pages")
+        if not isinstance(pages, list):
+            continue
+        for page in sorted(
+                (p for p in pages if isinstance(p, dict)),
+                key=lambda p: p.get("page_num") if isinstance(p.get("page_num"), int) else 0):
+            blocks = page.get("blocks")
+            if not isinstance(blocks, list):
+                continue
+            for block in sorted(
+                    (b for b in blocks if isinstance(b, dict)),
+                    key=lambda b: b.get("reading_order")
+                    if isinstance(b.get("reading_order"), (int, float)) else 0):
+                tag = str(block.get("layout_tag") or "").strip().lower()
+                if tag in _DOCAI_FURNITURE:
+                    continue
+                text = block.get("text")
+                if not isinstance(text, str) or not text.strip():
+                    continue
+                if "<" in text and ">" in text:  # table blocks are HTML
+                    text = _html_unescape(re.sub(r"<[^>]+>", " ", text))
+                text = "\n".join(line.strip() for line in text.splitlines()
+                                 if line.strip())
+                if text:
+                    parts.append(text)
+    return "\n\n".join(parts).strip(), language, partial
+
+
+async def docai_parse(image_bytes: bytes, filename: str = "page.jpg",
+                      content_type: str = "image/jpeg",
+                      language: str = "gu-IN",
+                      poll_interval: float = 2.0,
+                      max_wait: float = 90.0) -> dict | None:
+    """Parse one handwritten page photo. Returns
+    {text, language, partial, status} on success, {text: "", error: ...}
+    on job failure/timeout, or None when no key is configured.
+    The image is forwarded to Sarvam and never written to disk here."""
+    key = get_api_key()
+    if not key or not image_bytes:
+        return None
+    if not _LANG_CODE_RE.match(language or ""):
+        language = "gu-IN"
+    try:
+        async with _http_client() as client:
+            resp = await client.post(
+                f"{BASE_URL}/doc-ai/v1/job/parse",
+                headers={**_headers(key, json_body=False),
+                         "Idempotency-Key": uuid.uuid4().hex},
+                files={"file": (filename, image_bytes, content_type)},
+                data={"language": language, "output_format": "md",
+                      "content_type": "handwritten", "model": DOCAI_MODEL,
+                      "auto_orient": "true"},
+                timeout=_DOCAI_TIMEOUT)
+            if resp.status_code >= 400:
+                log.warning("docai submit status=%s", resp.status_code)
+                return {"text": "", "error": "unavailable"}
+            job_id = resp.json().get("job_id")
+            if not isinstance(job_id, str) or not _JOB_ID_RE.match(job_id):
+                log.warning("docai submit returned no usable job_id")
+                return {"text": "", "error": "unavailable"}
+            job_path = f"{BASE_URL}/doc-ai/v1/job/{_url_quote(job_id, safe='')}"
+            deadline = time.monotonic() + max_wait
+            status = "pending"
+            while True:
+                if status in _DOCAI_TERMINAL:
+                    break
+                if time.monotonic() >= deadline:
+                    log.warning("docai poll timeout job=%s status=%s",
+                                job_id[:8], status)
+                    return {"text": "", "error": "timeout", "status": status}
+                await asyncio.sleep(poll_interval)
+                sresp = await client.get(f"{job_path}/status",
+                                         headers=_headers(key, json_body=False),
+                                         timeout=_DOCAI_TIMEOUT)
+                if sresp.status_code >= 400:
+                    log.warning("docai status http=%s", sresp.status_code)
+                    return {"text": "", "error": "unavailable"}
+                status = str(sresp.json().get("status") or "").strip().lower()
+            if status in ("failed", "rejected"):
+                log.warning("docai job %s", status)
+                return {"text": "", "error": status, "status": status}
+            rresp = await client.get(f"{job_path}/results",
+                                     headers=_headers(key, json_body=False),
+                                     timeout=_DOCAI_TIMEOUT)
+            if rresp.status_code >= 400:
+                log.warning("docai results http=%s", rresp.status_code)
+                return {"text": "", "error": "unavailable", "status": status}
+            text, detected, partial = extract_docai_text(rresp.json())
+    except Exception as exc:
+        log.warning("docai failed err=%s", type(exc).__name__)
+        return {"text": "", "error": "unavailable"}
+    log.info("docai status=%s chars=%s partial=%s", status, len(text), partial)
+    if not text:
+        return {"text": "", "error": "empty", "status": status}
+    return {"text": text, "language": detected or language,
+            "partial": partial, "status": status}
+
+
+# --------------------------------------------------------------------------
+# Dictate -- clean copy of a short clip, verbatim transcript kept
+# Docs (checked 2026-12-25): POST /v2/dictate, multipart file <=30s /
+# <=10,000,000 bytes; language_code (or auto), mode=codemix|transcribe|
+# translit|verbatim, style={"preset":"clean"} and
+# vocabulary=[{"word": ...}] sent as JSON strings, up to 1,000 entries.
+# Returns {text (finished), transcript (raw), corrections
+# [{heard, wrote, source}], degraded (null or reason; text is then the
+# raw transcript), language_code, usage}. Rs0.50/min.
+# --------------------------------------------------------------------------
+DICTATE_MAX_SECONDS = 30
+
+
+def sanitize_vocabulary(names) -> list[dict]:
+    """People names -> Dictate vocabulary entries (capped well under the
+    1,000-entry API limit; docs advise a short, relevant list)."""
+    out, seen = [], set()
+    for name in names or []:
+        clean = " ".join(str(name or "").split())[:60].strip()
+        if clean and clean.casefold() not in seen:
+            seen.add(clean.casefold())
+            out.append({"word": clean})
+        if len(out) >= 100:
+            break
+    return out
+
+
+def _sanitize_corrections(raw) -> list[dict]:
+    out = []
+    if isinstance(raw, list):
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            heard = str(item.get("heard") or "").strip()[:120]
+            wrote = str(item.get("wrote") or "").strip()[:120]
+            if heard and wrote:
+                out.append({"heard": heard, "wrote": wrote,
+                            "source": str(item.get("source") or "")[:40]})
+            if len(out) >= 50:
+                break
+    return out
+
+
+async def dictate_clean(audio_bytes: bytes, filename: str = "entry.webm",
+                        content_type: str = "application/octet-stream",
+                        vocabulary_names=None) -> dict | None:
+    """Dictate one <=30s clip into a clean copy. Returns
+    {text, transcript, corrections, degraded, language_code}, an
+    {error: too_long|silence|unavailable} dict, or None with no key.
+    Audio is normalised to 16kHz WAV first so duration/silence guards
+    run before anything is sent (same fail-closed rule as Saaras)."""
+    key = get_api_key()
+    if not key or not audio_bytes:
+        return None
+    if _looks_like_playlist(audio_bytes):
+        log.warning("dictate blocked playlist-like upload bytes=%s",
+                    len(audio_bytes))
+        return {"error": "unavailable"}
+    plain = await _to_wav16k(audio_bytes, loudnorm=False)
+    if not plain:
+        log.warning("dictate decode failed; failing closed")
+        return {"error": "unavailable"}
+    dur = wav_duration_seconds(plain)
+    if dur > DICTATE_MAX_SECONDS + 1:  # 1s timer-jitter headroom
+        return {"error": "too_long"}
+    if await asyncio.to_thread(wav_rms_db, plain) < -50:
+        return {"error": "silence"}
+    wav = await _to_wav16k(audio_bytes) or plain
+    vocabulary = sanitize_vocabulary(vocabulary_names)
+    data = {"model": DICTATE_MODEL, "language_code": "auto",
+            "mode": "codemix",
+            "style": json.dumps({"preset": "clean"}),
+            "context": json.dumps(
+                {"text": "A personal diary entry dictated by its author."},
+                ensure_ascii=False)}
+    if vocabulary:
+        data["vocabulary"] = json.dumps(vocabulary, ensure_ascii=False)
+    try:
+        async with _http_client() as client:
+            resp = await client.post(
+                f"{BASE_URL}/v2/dictate",
+                headers=_headers(key, json_body=False),
+                files={"file": ("entry.wav", wav, "audio/wav")},
+                data=data, timeout=_DICTATE_TIMEOUT)
+        if resp.status_code >= 400:
+            log.warning("dictate status=%s", resp.status_code)
+            return {"error": "unavailable"}
+        payload = resp.json()
+    except Exception as exc:
+        log.warning("dictate failed err=%s", type(exc).__name__)
+        return {"error": "unavailable"}
+    if not isinstance(payload, dict):
+        return {"error": "unavailable"}
+    transcript = str(payload.get("transcript") or "").strip()[:4000]
+    text = str(payload.get("text") or "").strip()[:4000]
+    degraded = payload.get("degraded")
+    degraded = str(degraded)[:200] if degraded else None
+    if not transcript and not text:
+        return {"error": "silence"}
+    # Degraded means text IS the raw transcript; never present it as edited.
+    if degraded:
+        text = transcript or text
+    language = payload.get("language_code")
+    log.info("dictate chars=%s corrections=%s degraded=%s",
+             len(text), len(_sanitize_corrections(payload.get("corrections"))),
+             bool(degraded))
+    return {"text": text or transcript, "transcript": transcript or text,
+            "corrections": _sanitize_corrections(payload.get("corrections")),
+            "degraded": degraded,
+            "language_code": language if isinstance(language, str)
+            and _LANG_CODE_RE.match(language) else None}
+
+
+# --------------------------------------------------------------------------
+# Prism (Decisions API) -- mood second opinion + theme scoring
+# Docs (checked 2026-12-25): POST /v2/systemone {model: "sarvam-prism",
+# state, questions: {id: {type: "choice", instructions, criteria:
+# {option: description}}}} -> {answers: {id: {type, choice, confidence,
+# probabilities}}, usage}. Threshold on probabilities[choice], not on
+# confidence. Rs4/1M input tokens, output free.
+# --------------------------------------------------------------------------
+PRISM_MOOD_CRITERIA = {
+    "happy": "The diarist mainly felt happy, joyful, grateful or proud",
+    "calm": "The diarist mainly felt calm, peaceful or relaxed",
+    "tired": "The diarist mainly felt tired, exhausted or sleepy",
+    "stressed": "The diarist mainly felt stressed, anxious or overwhelmed",
+    "sad": "The diarist mainly felt sad, lonely or low",
+    "mixed": "The day had mixed or neutral feelings, no single mood dominates",
+}
+PRISM_THEME_CRITERIA = {
+    "work": "Work, office, meetings or deadlines dominate the entry",
+    "family": "Family or home life dominates the entry",
+    "friends": "Friends or social time dominate the entry",
+    "health": "Health, exercise or the body dominates the entry",
+    "food": "Food or meals dominate the entry",
+    "money": "Money, bills or budget dominate the entry",
+    "study": "Study, exams or learning dominate the entry",
+    "travel": "Travel or a trip dominates the entry",
+    "sleep": "Sleep or rest dominates the entry",
+    "other": "No single theme above dominates the entry",
+}
+
+
+def _prism_choice(answers, question_id: str, criteria: dict) -> dict | None:
+    answer = answers.get(question_id) if isinstance(answers, dict) else None
+    if not isinstance(answer, dict):
+        return None
+    choice = answer.get("choice")
+    probabilities = answer.get("probabilities")
+    if choice not in criteria or not isinstance(probabilities, dict):
+        return None
+    clean = {}
+    for option in criteria:
+        value = probabilities.get(option)
+        if isinstance(value, (int, float)) and 0.0 <= float(value) <= 1.0:
+            clean[option] = float(value)
+    if choice not in clean:
+        return None
+    return {"choice": choice, "probability": clean[choice],
+            "probabilities": clean}
+
+
+async def prism_decide(transcript: str) -> dict | None:
+    """One batched Prism call: mood choice + theme choice about the same
+    entry text. Returns {mood: {...}, theme: {...}} (either may be
+    missing) or None on no key / any failure -- callers fall back."""
+    key = get_api_key()
+    if not key or not transcript.strip():
+        return None
+    try:
+        async with _http_client() as client:
+            resp = await client.post(
+                f"{BASE_URL}/v2/systemone",
+                headers=_headers(key),
+                json={"model": PRISM_MODEL, "state": transcript[:4000],
+                      "questions": {
+                          "mood": {"type": "choice",
+                                   "instructions": "What was the diarist's "
+                                   "main mood in this diary entry?",
+                                   "criteria": PRISM_MOOD_CRITERIA},
+                          "theme": {"type": "choice",
+                                    "instructions": "Which theme dominates "
+                                    "this diary entry?",
+                                    "criteria": PRISM_THEME_CRITERIA},
+                      }},
+                timeout=_PRISM_TIMEOUT)
+            if resp.status_code >= 400:
+                log.warning("prism status=%s", resp.status_code)
+                return None
+            payload = resp.json()
+    except Exception as exc:
+        log.warning("prism failed err=%s", type(exc).__name__)
+        return None
+    answers = payload.get("answers") if isinstance(payload, dict) else None
+    mood = _prism_choice(answers, "mood", PRISM_MOOD_CRITERIA)
+    theme = _prism_choice(answers, "theme", PRISM_THEME_CRITERIA)
+    if mood is None and theme is None:
+        return None
+    log.info("prism mood=%s p=%.2f theme=%s p=%.2f",
+             mood["choice"] if mood else "-",
+             mood["probability"] if mood else 0.0,
+             theme["choice"] if theme else "-",
+             theme["probability"] if theme else 0.0)
+    return {"mood": mood, "theme": theme}

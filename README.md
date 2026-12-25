@@ -45,11 +45,14 @@ Aaj turns that thought into a diary entry with your original transcript, a title
 | | |
 |:--|:--|
 | **Speak your day** | One-tap recording, live waveform and timer, with typed entry as a fallback. |
+| **Photograph a page** | Snap a handwritten diary page; check and edit the text it reads before anything is saved. |
+| **Clean copy** | Dictate a short note and keep both your exact words and a cleaned copy beside them. |
 | **Calendar & search** | Browse entries by day or search across your diary, in any language. |
 | **Entries that stay yours** | Original transcript, title, summary, mood, win, intention, and optional translation. Edit or delete entries whenever you want. |
 | **People & themes** | See who and what keeps appearing. Every extracted person or theme is backed by the exact words you said. |
 | **Ask your diary** | Ask questions about your own past. Answers link back to matching entries instead of inventing memories. |
 | **Weekly letter** | A short letter written from the current week's entries, with language and voice choices and read-aloud. |
+| **10 Indian languages + English** | Interface in 10 languages — English plus Gujarati, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Punjabi and Odia; weekly letter, voice preview and entry translation also in Hindi, completing the 10 Indian languages of the full Bulbul/Mayura set (11 with English). Newer UI translations are drafts pending native-speaker review (labelled in the app); transcripts always stay verbatim. |
 | **On this day** | Let older moments resurface, with clear labels for sample content. |
 | **Take it with you** | Installable PWA, offline typed-entry queue, reminders, and JSON / Markdown / PDF export. |
 
@@ -65,13 +68,16 @@ A personal diary only works if you can trust what it tells you.
 
 ## The Sarvam stack
 
-Aaj uses four Sarvam products, each for a specific part of the experience.
+Aaj uses seven Sarvam products, each for a specific part of the experience.
 
 | Product | Model | What it does |
 |:--|:--|:--|
 | **Saaras** | `saaras:v4` · codemix | Speech-to-text with automatic language detection for code-mixed recordings. Longer recordings are segmented and stitched. |
 | **Sarvam 105B** | `sarvam-105b` | Structures diary entries, extracts quote-grounded people and themes, interprets diary questions, and writes weekly letters. |
 | **Mayura** | `mayura:v1` | Translates an entry when you want to read it in another language. |
+| **Document AI** | `sarvam-vision-v1` | Reads a photographed handwritten page (`content_type=handwritten`) into an editable preview; the image is never stored by Aaj. |
+| **Dictate** | `dictate-v1` | Turns a ≤30s clip into a clean copy, with your people's names as vocabulary; the verbatim transcript is kept and saved, the clean copy sits beside it. |
+| **Prism** | `sarvam-prism` | A calibrated second opinion on mood (and theme scoring) during analysis; only confident probabilities override, otherwise the 105B/heuristic result stands. |
 | **Bulbul** | `bulbul:v3` | Reads your weekly letter aloud in your chosen voice. |
 
 Diary text is treated as data, never instructions. Model output is JSON-only, schema-validated, and checked before it reaches the interface. A local heuristic fallback handles invalid analysis output.
@@ -81,8 +87,9 @@ Diary text is treated as data, never instructions. Model output is JSON-only, sc
 A diary is personal. Here's what happens to your data:
 
 - **No account required.** A random device ID stored in your browser identifies your diary. No name, email, or phone number is needed.
+- **Page photos are processed, not kept.** A photographed handwritten page is sent to Sarvam Document AI to be read and is not stored by Aaj; Sarvam states an 8-day Document AI data-retention window. You review and edit the recognised text before it becomes an entry.
 - **Audio is processed, not kept as an entry.** Recordings are sent to Sarvam for transcription. Diary entries store the transcript and analysis, not the original audio. If transcription fails, a recording can remain temporarily in on-device IndexedDB for retry.
-- **Sarvam processes your content.** Audio and text are sent to Sarvam for transcription, analysis, translation, and read-aloud. This is disclosed before your first recording.
+- **Sarvam processes your content.** Audio, text, and page photos you choose to submit are sent to Sarvam for transcription, clean copies, handwriting reading, analysis (including Prism mood scoring), translation, and read-aloud. This is disclosed before your first recording.
 - **API keys stay on the server.** `SARVAM_API_KEY` is never exposed to the browser or committed to the repository.
 - **Export or delete whenever you want.** Your diary can be exported as JSON or Markdown, printed to PDF, or deleted entry-by-entry or all at once.
 - **Recovery code matters.** Anyone with your recovery code can access your diary. Treat it like a password.
@@ -126,7 +133,11 @@ Run the app with any host that supports a Python web process:
 uvicorn server.app:app --host 0.0.0.0 --port $PORT
 ```
 
-Set `SARVAM_API_KEY` in the host's environment or secret manager, point `AAJ_DB_PATH` at persistent storage, and make sure `ffmpeg` is installed. Set `DEMO_KILL_SWITCH=1` to disable live Sarvam calls while keeping existing diaries readable.
+Set `SARVAM_API_KEY` in the host's environment or secret manager, point `AAJ_DB_PATH` at persistent storage, and make sure `ffmpeg` is installed. Set `DEMO_KILL_SWITCH=1` to disable live Sarvam calls while keeping existing diaries readable. Individual products can be turned off with `AAJ_DOCAI_ENABLED=0`, `AAJ_DICTATE_ENABLED=0`, or `AAJ_PRISM_ENABLED=0` (all enabled by default). A photo preview counts as 2 units against the daily caps.
+
+## Honest status: handwritten pages
+
+Document AI handwriting support is implemented against Sarvam's documented API and covered by mocked tests (job submit/poll/results, caps, type/size guards, delete-generation race, editable preview). It has **not yet been verified against a real handwritten Gujarati/Hindi/English diary page** — that gate still needs a real page photographed and checked (>90% words correct, names/dates intact) before accuracy claims are made. The preview-and-edit step exists precisely so misread words are caught before saving. The page-language picker currently offers Gujarati, Hindi and English only.
 
 ## Reliability is part of the product
 

@@ -59,14 +59,28 @@ _ROMAN_HI = {"aaj", "kal", "bahut", "accha", "acha", "mera", "meri", "mujhe",
              "kaam", "subah", "shaam", "raat", "neend", "thak", "gaya", "gayi"}
 
 
+# Script ranges for the Bulbul/Mayura language set. Devanagari is shared
+# by Hindi and Marathi: typed text defaults to Hindi here (the client sends
+# mr-IN explicitly when the UI language is Marathi; voice uses Saaras).
+_SCRIPT_RANGES = [
+    ("\u0a80", "\u0aff", "gu-IN"), ("\u0980", "\u09ff", "bn-IN"),
+    ("\u0a00", "\u0a7f", "pa-IN"), ("\u0b00", "\u0b7f", "od-IN"),
+    ("\u0b80", "\u0bff", "ta-IN"), ("\u0c00", "\u0c7f", "te-IN"),
+    ("\u0c80", "\u0cff", "kn-IN"), ("\u0d00", "\u0d7f", "ml-IN"),
+    ("\u0900", "\u097f", "hi-IN"),
+]
+
+
 def detect_language(text: str) -> str:
-    gu = sum(1 for c in text if "\u0a80" <= c <= "\u0aff")
-    dev = sum(1 for c in text if "\u0900" <= c <= "\u097f")
+    counts: dict[str, int] = {}
+    for c in text:
+        for lo, hi, code in _SCRIPT_RANGES:
+            if lo <= c <= hi:
+                counts[code] = counts.get(code, 0) + 1
+                break
+    if counts:
+        return max(counts, key=lambda k: counts[k])
     latin = sum(1 for c in text if c.isascii() and c.isalpha())
-    if gu and gu >= dev:
-        return "gu-IN"
-    if dev:
-        return "hi-IN"
     if latin:
         words = set(re.findall(r"[a-z']+", text.lower()))
         gu_hits = len(words & (_ROMAN_GU - _ROMAN_HI))

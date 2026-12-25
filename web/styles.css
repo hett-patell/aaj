@@ -1,5 +1,4 @@
-/* ==========================================================================
-   Aaj — Apna Paper Notebook Design System
+/* ===================================================================   Aaj — Apna Paper Notebook Design System
    Warm cream ground, deep botanical green, terracotta mic, mustard gold.
    Single-layer token architecture (light + forest-night dark), script-aware
    editorial typography (Fraunces + Noto Serif Gujarati + Noto Serif Devanagari).
@@ -63,7 +62,10 @@
   /* Multilingual editorial typography */
   --font-display: "Fraunces", "Noto Serif Gujarati", "Noto Serif Devanagari", Georgia, serif;
   --font-gu-display: "Noto Serif Gujarati", "Fraunces", "Noto Serif Devanagari", Georgia, serif;
-  --font-body: "Hind Vadodara", "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-body: "Hind Vadodara", "Noto Sans Devanagari", "Noto Sans Bengali",
+    "Noto Sans Tamil", "Noto Sans Telugu", "Noto Sans Kannada",
+    "Noto Sans Malayalam", "Noto Sans Gurmukhi", "Noto Sans Oriya",
+    system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -161,6 +163,30 @@ h1, h2, h3, .serif-title, .section-title, .subsection-title, .giant-title {
 [lang="gu"] { font-family: var(--font-gu-display); }
 body.lang-gu h1, body.lang-gu h2, body.lang-gu h3,
 body.lang-gu .serif-title, body.lang-gu .section-title { font-family: var(--font-gu-display); }
+body.lang-mr .serif-title, body.lang-mr .section-title, body.lang-mr .quoted-serif,
+body.lang-mr .letter-text, body.lang-mr .transcript, body.lang-mr .weekly-insight-text,
+body.lang-mr .person-quote { font-family: "Noto Sans Devanagari", var(--font-body); font-style: normal; }
+body.lang-bn .serif-title, body.lang-bn .section-title, body.lang-bn .quoted-serif,
+body.lang-bn .letter-text, body.lang-bn .transcript, body.lang-bn .weekly-insight-text,
+body.lang-bn .person-quote { font-family: "Noto Sans Bengali", var(--font-body); font-style: normal; }
+body.lang-ta .serif-title, body.lang-ta .section-title, body.lang-ta .quoted-serif,
+body.lang-ta .letter-text, body.lang-ta .transcript, body.lang-ta .weekly-insight-text,
+body.lang-ta .person-quote { font-family: "Noto Sans Tamil", var(--font-body); font-style: normal; }
+body.lang-te .serif-title, body.lang-te .section-title, body.lang-te .quoted-serif,
+body.lang-te .letter-text, body.lang-te .transcript, body.lang-te .weekly-insight-text,
+body.lang-te .person-quote { font-family: "Noto Sans Telugu", var(--font-body); font-style: normal; }
+body.lang-kn .serif-title, body.lang-kn .section-title, body.lang-kn .quoted-serif,
+body.lang-kn .letter-text, body.lang-kn .transcript, body.lang-kn .weekly-insight-text,
+body.lang-kn .person-quote { font-family: "Noto Sans Kannada", var(--font-body); font-style: normal; }
+body.lang-ml .serif-title, body.lang-ml .section-title, body.lang-ml .quoted-serif,
+body.lang-ml .letter-text, body.lang-ml .transcript, body.lang-ml .weekly-insight-text,
+body.lang-ml .person-quote { font-family: "Noto Sans Malayalam", var(--font-body); font-style: normal; }
+body.lang-pa .serif-title, body.lang-pa .section-title, body.lang-pa .quoted-serif,
+body.lang-pa .letter-text, body.lang-pa .transcript, body.lang-pa .weekly-insight-text,
+body.lang-pa .person-quote { font-family: "Noto Sans Gurmukhi", var(--font-body); font-style: normal; }
+body.lang-od .serif-title, body.lang-od .section-title, body.lang-od .quoted-serif,
+body.lang-od .letter-text, body.lang-od .transcript, body.lang-od .weekly-insight-text,
+body.lang-od .person-quote { font-family: "Noto Sans Oriya", var(--font-body); font-style: normal; }
 
 .section-title { font-size: clamp(1.55rem, 4.4vw, 2.05rem); margin: 0 0 .3rem; }
 .subsection-title { font-size: 1.2rem; margin: 0 0 .5rem; }
@@ -297,22 +323,6 @@ html[data-theme="dark"] .pill-local { color: var(--rust); }
 .icon-btn:hover { background: var(--surface-warm); }
 .settings-nav-btn.active { background: var(--green-soft); border-color: var(--heading); }
 
-.lang-switch {
-  position: relative; display: flex; padding: 3px; --idx: 1;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
-}
-.lang-thumb {
-  position: absolute; top: 3px; left: 3px; width: calc(50% - 3px); height: calc(100% - 6px);
-  background: var(--green); border-radius: 999px;
-  transform: translateX(calc(var(--idx) * 100%));
-  transition: transform .3s cubic-bezier(.34, 1.25, .64, 1);
-}
-.lang-opt {
-  position: relative; z-index: 1; flex: 1; min-height: 38px; padding: .35rem .85rem;
-  background: transparent; border: 0; border-radius: 999px; cursor: pointer;
-  font-weight: 700; font-size: .85rem; color: var(--muted); white-space: nowrap;
-}
-.lang-opt.active { color: var(--cream-on-green); }
 
 .banner {
   background: var(--mustard-tint); color: var(--sample-ink);
@@ -965,7 +975,7 @@ html[data-theme="dark"] .seg-btn.active { background: var(--mustard); color: #14
 .toast {
   pointer-events: auto; position: relative; overflow: hidden;
   display: flex; gap: .8rem; align-items: center; justify-content: space-between;
-  background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-left: 5px solid var(--rust);
+  background: var(--input-bg); color: var(--ink); border: 1px solid var(--border); border-left: 5px solid var(--rust);
   border-radius: 18px; padding: .85rem .7rem .85rem 1.2rem;
   box-shadow: var(--shadow-lift); animation: toastIn .3s cubic-bezier(.2, .8, .3, 1);
 }
@@ -1049,7 +1059,7 @@ html[data-theme="dark"] .seg-btn.active { background: var(--mustard); color: #14
 @media (max-width: 640px) {
   .demo-badge { display: none; }
   .topbar { flex-wrap: nowrap; }
-  .lang-opt { padding: .35rem .65rem; }
+  .lang-select { max-width: 7.5rem; }
   .cal-day { height: 46px; min-height: 46px; }
   .search-form .btn { padding: .65rem 1.05rem; }
   .entry-people { padding-left: 0; }
@@ -1089,3 +1099,35 @@ html[data-theme="dark"] .seg-btn.active { background: var(--mustard); color: #14
   .print-entry h2 { font-size: 17px; margin: 0 0 8px; }
   .print-entry p { font-size: 15px; line-height: 1.75; white-space: pre-wrap; }
 }
+
+/* Language picker (10 UI languages) + translation target */
+.lang-switch { display: inline-flex; align-items: center; }
+.lang-select {
+  font: inherit; font-weight: 700; font-size: .88rem; color: var(--heading);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 999px; min-height: 44px; padding: .35rem 1.6rem .35rem .85rem;
+  max-width: 9.5rem; cursor: pointer;
+}
+.translate-target {
+  font: inherit; font-weight: 700; font-size: .88rem; color: var(--heading);
+  background: transparent; border: 0; border-radius: 999px;
+  min-height: 44px; padding: .42rem .4rem; max-width: 8.5rem; cursor: pointer;
+}
+.i18n-note { font-size: .78rem; opacity: .85; margin-bottom: .4rem; }
+/* Document AI photo entry + Dictate clean copy */
+.photo-entry { margin-top: 1rem; }
+.photo-row, .dictate-row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.photo-label { cursor: pointer; display: inline-flex; align-items: center; min-height: 44px; }
+.photo-lang { flex: 0 0 auto; width: auto; }
+.photo-preview, .dictate-panel { margin-top: .8rem; }
+.photo-preview textarea, .dictate-panel textarea {
+  width: 100%; box-sizing: border-box; border-radius: var(--radius-input);
+  resize: vertical; line-height: 1.55; font: inherit; padding: .7rem .85rem;
+  background: var(--input-bg); color: var(--ink); border: 1px solid var(--border);
+}
+.corrections-list { list-style: none; margin: .5rem 0 0; padding: 0;
+  display: flex; flex-wrap: wrap; gap: .4rem; }
+.corrections-list li { font-size: .85rem; background: var(--surface-warm);
+  border: 1px solid var(--border); border-radius: 999px; padding: .25rem .65rem; }
+.dictate-row { margin-top: .65rem; }
+#dictateBtn[aria-pressed="true"] { background: var(--rust); color: #FFFDF8; border-color: transparent; }

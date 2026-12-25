@@ -15,16 +15,16 @@
 <meta name="apple-mobile-web-app-title" content="Aaj">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Noto+Serif+Gujarati:wght@500;600;700&family=Noto+Serif+Devanagari:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Shrikhand&family=Hind+Vadodara:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
-<script src="boot.js?v=20261225-v7"></script>
-<link rel="stylesheet" href="styles.css?v=20261225-v7">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Noto+Serif+Gujarati:wght@500;600;700&family=Noto+Serif+Devanagari:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Shrikhand&family=Hind+Vadodara:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&family=Noto+Sans+Gurmukhi:wght@400;600;700&family=Noto+Sans+Oriya:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="boot.js?v=20261225-v9"></script>
+<link rel="stylesheet" href="styles.css?v=20261225-v9">
 </head>
 <body>
 <a class="skip" href="#main" data-i18n="skip">Skip to your diary</a>
 
 <header class="topbar">
   <a class="brand" href="#/today" data-i18n-aria="brandAria" aria-label="Aaj home">
-    <span class="brand-pill"><img class="brand-logo" src="logo-nav.png?v=20261225-v7" alt="Aaj" width="98" height="48"></span>
+    <span class="brand-pill"><img class="brand-logo" src="logo-nav.png?v=20261225-v9" alt="Aaj" width="98" height="48"></span>
   </a>
   <nav class="topnav" data-i18n-aria="navAria" aria-label="Main">
     <a href="#/today" data-route="today" data-i18n="navToday">Today</a>
@@ -43,11 +43,21 @@
         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.66 0-1.25.4-1.51 1Z"/>
       </svg>
     </a>
-    <div class="lang-switch" role="group" data-i18n-aria="langAria" aria-label="Choose language">
-      <span class="lang-thumb" aria-hidden="true"></span>
-      <button type="button" class="lang-opt" data-lang="gu" aria-pressed="false">ગુજરાતી</button>
-      <button type="button" class="lang-opt active" data-lang="en" aria-pressed="true">English</button>
-    </div>
+    <label class="lang-switch">
+      <span class="sr-only" data-i18n="langAria">Choose language</span>
+      <select id="langSelect" class="lang-select" data-i18n-aria="langAria" aria-label="Choose language">
+        <option value="en" selected>English</option>
+        <option value="gu">ગુજરાતી</option>
+        <option value="mr">मराठी</option>
+        <option value="bn">বাংলা</option>
+        <option value="ta">தமிழ்</option>
+        <option value="te">తెలుగు</option>
+        <option value="kn">ಕನ್ನಡ</option>
+        <option value="ml">മലയാളം</option>
+        <option value="pa">ਪੰਜਾਬੀ</option>
+        <option value="od">ଓଡ଼ିଆ</option>
+      </select>
+    </label>
   </div>
 </header>
 
@@ -115,8 +125,42 @@
               data-i18n-placeholder="typedPlaceholder" placeholder="What happened today? Write it like you'd say it…"></textarea>
             <button class="btn btn-primary btn-pill" type="submit" id="typedSendBtn" data-i18n="saveEntry">Save</button>
           </div>
+          <div class="dictate-row">
+            <button type="button" class="chip-btn" id="dictateBtn" aria-pressed="false" data-i18n="dictateBtn">Dictate a clean copy (30s)</button>
+            <span class="hint-text" data-i18n="dictateHint">Speak a short note — your exact words are saved, with a cleaned copy beside them.</span>
+          </div>
+          <div id="dictatePanel" class="dictate-panel" hidden>
+            <p class="detail-label" data-i18n="cleanCopyLabel">Clean copy</p>
+            <textarea id="cleanCopyInput" rows="3" maxlength="4000" data-i18n-aria="cleanCopyLabel" aria-label="Clean copy"></textarea>
+            <p class="hint-text" id="dictateNote"></p>
+            <ul class="corrections-list" id="dictateCorrections"></ul>
+          </div>
+          <p class="inline-msg" id="dictateMsg" role="status" aria-live="polite"></p>
         </form>
       </details>
+
+      <div class="photo-entry">
+        <div class="photo-row">
+          <label class="chip-btn photo-label" for="photoInput" data-i18n="photoBtn">Photograph a handwritten page</label>
+          <input type="file" id="photoInput" accept="image/jpeg,image/png" capture="environment" hidden>
+          <select class="select photo-lang" id="photoLangSelect" data-i18n-aria="photoLangAria" aria-label="Page language">
+            <option value="gu-IN">ગુજરાતી</option>
+            <option value="hi-IN">हिन्दी</option>
+            <option value="en-IN">English</option>
+          </select>
+        </div>
+        <p class="hint-text" data-i18n="photoPrivacy">The photo goes to Sarvam Document AI to read the handwriting. Aaj does not store the image; Sarvam keeps Document AI data for up to 8 days. You check and edit the text before anything is saved.</p>
+        <div id="photoPreview" class="photo-preview" hidden>
+          <p class="detail-label" data-i18n="photoPreviewLabel">What we read — check and edit it</p>
+          <textarea id="photoPreviewText" rows="6" maxlength="4000" data-i18n-aria="photoPreviewLabel" aria-label="What we read — check and edit it"></textarea>
+          <p class="hint-text" id="photoPreviewNote"></p>
+          <div class="detail-actions">
+            <button type="button" class="btn btn-primary btn-pill" id="photoConfirmBtn" data-i18n="photoConfirm">Save this entry</button>
+            <button type="button" class="chip-btn" id="photoDiscardBtn" data-i18n="photoDiscard">Discard</button>
+          </div>
+        </div>
+        <p class="inline-msg" id="photoMsg" role="status" aria-live="polite"></p>
+      </div>
     </div>
 
     <div id="sampleBar" class="sample-bar card" hidden>
@@ -209,6 +253,14 @@
           <option value="en-IN">English</option>
           <option value="gu-IN">ગુજરાતી</option>
           <option value="hi-IN">हिन्दी</option>
+          <option value="mr-IN">मराठी</option>
+          <option value="bn-IN">বাংলা</option>
+          <option value="ta-IN">தமிழ்</option>
+          <option value="te-IN">తెలుగు</option>
+          <option value="kn-IN">ಕನ್ನಡ</option>
+          <option value="ml-IN">മലയാളം</option>
+          <option value="pa-IN">ਪੰਜਾਬੀ</option>
+          <option value="od-IN">ଓଡ଼ିଆ</option>
         </select>
       </div>
       <div class="letter-empty" id="letterEmpty">
@@ -220,7 +272,7 @@
       <div id="letterBody" hidden>
         <div class="letter-masthead">
           <p class="eyebrow" id="letterMeta"></p>
-          <img class="letter-seal-img" src="logo.png?v=20261225-v7" alt="" width="44" height="44" aria-hidden="true">
+          <img class="letter-seal-img" src="logo.png?v=20261225-v9" alt="" width="44" height="44" aria-hidden="true">
         </div>
         <div class="letter-text" id="letterText"></div>
         <div class="letter-player" id="letterPlayer" hidden>
@@ -348,6 +400,7 @@
 
 <div id="printArea" class="print-area" aria-hidden="true"></div>
 <footer class="footer">
+  <p class="i18n-note" data-i18n="i18nNote"></p>
   <p><span data-i18n="footerLine">Aaj · built with Sarvam AI</span> · <button type="button" class="footer-link" id="privacyLink" data-i18n="privacyLink">Privacy</button> · <a class="footer-link" href="#/settings" data-i18n="settingsTitle">Settings</a></p>
 </footer>
 
@@ -418,6 +471,6 @@
   </a>
 </nav>
 
-<script src="app.js?v=20261225-v7"></script>
+<script src="app.js?v=20261225-v9"></script>
 </body>
 </html>

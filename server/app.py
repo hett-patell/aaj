@@ -19,12 +19,26 @@ Contract (SPEC.md + Het update):
   - Letter: current week (Mon-Sun IST) only; <2 entries -> not_enough.
   - Caps: per-IP 60/day + global 1000/day live calls, DEMO_KILL_SWITCH,
     audio <=4MB, transcript <=4000 chars. No key -> heuristic fallbacks.
+  - Document AI: POST /api/entries/photo (JPEG/PNG <=8MB, handwritten)
+    returns an editable preview + single-use confirm token; the image
+    is forwarded to Sarvam and never stored. Confirm saves source=photo.
+    Photo preview counts 2 quota units. AAJ_DOCAI_ENABLED=0 disables.
+  - Dictate: POST /api/dictate/text (clip <=30s) returns a clean copy
+    plus the verbatim transcript and corrections; the verbatim text is
+    what gets saved, the clean copy is stored alongside, never instead.
+    AAJ_DICTATE_ENABLED=0 disables.
+  - Prism: mood second opinion + theme scoring inside analyse() when
+    live; low confidence / failure keeps the 105B/heuristic result.
+    AAJ_PRISM_ENABLED=0 disables.
 """
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
+import secrets
+import time as _time
 import json
 import logging
 import os
@@ -59,8 +73,23 @@ IST = timezone(timedelta(hours=5, minutes=30), name="IST")
 SAMPLE_DEVICE = "sample"
 MAX_AUDIO_BYTES = 4 * 1024 * 1024
 MAX_AUDIO_MULTIPART_BYTES = MAX_AUDIO_BYTES + 256 * 1024
+MAX_PHOTO_BYTES = 8 * 1024 * 1024
+MAX_PHOTO_MULTIPART_BYTES = MAX_PHOTO_BYTES + 256 * 1024
+PRISM_MOOD_THRESHOLD = 0.60
+PRISM_THEME_THRESHOLD = 0.60
+PHOTO_PREVIEW_TTL_SECONDS = 15 * 60
 MAX_TRANSCRIPT_CHARS = 4000
 LANG_RE = re.compile(r"^[a-z]{2,3}-IN$")
+# Exactly the Bulbul (TTS) / Mayura (translate) 11-language set, so letter
+# voice and entry translation genuinely work in every language offered.
+SUPPORTED_LANGS = {
+    "en-IN": ("English", "Latin"), "gu-IN": ("Gujarati", "Gujarati"),
+    "hi-IN": ("Hindi", "Devanagari"), "mr-IN": ("Marathi", "Devanagari"),
+    "bn-IN": ("Bengali", "Bengali"), "ta-IN": ("Tamil", "Tamil"),
+    "te-IN": ("Telugu", "Telugu"), "kn-IN": ("Kannada", "Kannada"),
+    "ml-IN": ("Malayalam", "Malayalam"), "pa-IN": ("Punjabi", "Gurmukhi"),
+    "od-IN": ("Odia", "Odia"),
+}
 DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
 RESERVED_DEVICES = {"__caps__"}
 
@@ -100,7 +129,7 @@ async def add_security_headers(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault(
-        "Permissions-Policy", "camera=(), geolocation=(), microphone=(self)")
+        "Permissions-Policy", "camera=(self), geolocation=(), microphone=(self)")
     if not request.url.path.startswith("/api/"):
         response.headers.setdefault(
             "Content-Security-Policy",
@@ -118,8 +147,8 @@ class _BodyTooLargeError(Exception):
     """Sentinel raised inside ASGI receive wrapper before buffering finishes."""
 
 
-async def _send_413(send) -> None:
-    body = b'{"detail":"Audio is larger than 4MB."}'
+async def _send_413(send, detail: str = "Audio is larger than 4MB.") -> None:
+    body = json.dumps({"detail": detail}).encode("utf-8")
     await send({
         "type": "http.response.start",
         "status": 413,
@@ -137,8 +166,21 @@ class _IngressMiddleware:
     """Capture device delete generation at ASGI ingress before body parsing
     and reject oversized multipart audio uploads before Starlette spools them."""
 
-    _AUDIO_PATHS = frozenset({"/api/entries/audio", "/api/ask/audio"})
-    _INGRESS_GEN_PATHS = frozenset({"/api/entries/text", "/api/entries/audio"})
+    _UPLOAD_LIMITS = {
+        "/api/entries/audio": (MAX_AUDIO_MULTIPART_BYTES,
+                               "Audio is larger than 4MB."),
+        "/api/ask/audio": (MAX_AUDIO_MULTIPART_BYTES,
+                           "Audio is larger than 4MB."),
+        "/api/dictate/text": (MAX_AUDIO_MULTIPART_BYTES,
+                              "Audio is larger than 4MB."),
+        "/api/dictate": (MAX_AUDIO_MULTIPART_BYTES,
+                         "Audio is larger than 4MB."),
+        "/api/entries/photo": (MAX_PHOTO_MULTIPART_BYTES,
+                               "Photo is larger than 8MB."),
+    }
+    _INGRESS_GEN_PATHS = frozenset({"/api/entries/text", "/api/entries/audio",
+                                    "/api/entries/photo",
+                                    "/api/entries/photo/confirm"})
 
     def __init__(self, app):
         self.app = app
@@ -165,13 +207,14 @@ class _IngressMiddleware:
             path = scope.get("path")
             if path in self._INGRESS_GEN_PATHS:
                 self._capture_ingress_generation(scope)
-            if path in self._AUDIO_PATHS:
+            if path in self._UPLOAD_LIMITS:
+                upload_limit, too_large_detail = self._UPLOAD_LIMITS[path]
                 headers = dict(scope.get("headers") or ())
                 raw_cl = headers.get(b"content-length")
                 if raw_cl is not None:
                     try:
-                        if int(raw_cl) > MAX_AUDIO_MULTIPART_BYTES:
-                            await _send_413(send)
+                        if int(raw_cl) > upload_limit:
+                            await _send_413(send, too_large_detail)
                             return
                     except ValueError:
                         pass
@@ -192,7 +235,7 @@ class _IngressMiddleware:
                     msg = await receive()
                     if msg["type"] == "http.request":
                         seen += len(msg.get("body") or b"")
-                        if seen > MAX_AUDIO_MULTIPART_BYTES:
+                        if seen > upload_limit:
                             too_large = True
                             raise _BodyTooLargeError()
                     return msg
@@ -202,7 +245,7 @@ class _IngressMiddleware:
                 except _BodyTooLargeError:
                     pass
                 if too_large and not sent_started:
-                    await _send_413(send)
+                    await _send_413(send, too_large_detail)
                 return
         await self.app(scope, receive, send)
 
@@ -240,6 +283,12 @@ def live_enabled() -> bool:
     return sarvam_client.key_configured() and not kill_switch_on()
 
 
+def feature_enabled(name: str) -> bool:
+    """Per-product flag, enabled by default: AAJ_<NAME>_ENABLED=0 disables.
+    The demo kill switch and a missing key still win over the flag."""
+    return os.environ.get(f"AAJ_{name}_ENABLED", "1").strip() != "0"
+
+
 def ist_now() -> datetime:
     return datetime.now(IST)
 
@@ -261,8 +310,9 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def check_and_count(request: Request) -> None:
-    """Atomically enforce per-IP + global daily live-call caps in SQLite; raise 429."""
+def check_and_count(request: Request, units: int = 1) -> None:
+    """Atomically enforce per-IP + global daily live-call caps in SQLite; raise 429.
+    ``units`` lets a pricier operation (Document AI photo = 2) count more."""
     today = ist_now().date().isoformat()
     ip_bucket = f"live:{client_ip(request)}"
     global_bucket = "live:__global__"
@@ -280,25 +330,25 @@ def check_and_count(request: Request) -> None:
                 "SELECT count FROM quota_counters WHERE day=? AND bucket=?",
                 (today, global_bucket),
             ).fetchone()
-            if (ip_row[0] if ip_row else 0) >= ip_limit:
+            if (ip_row[0] if ip_row else 0) + units > ip_limit:
                 conn.execute("ROLLBACK")
                 raise HTTPException(status_code=429, detail=(
                     "Daily live limit reached for this connection. "
                     "Typed entries still work; live features resume tomorrow."))
-            if (gl_row[0] if gl_row else 0) >= gl_limit:
+            if (gl_row[0] if gl_row else 0) + units > gl_limit:
                 conn.execute("ROLLBACK")
                 raise HTTPException(status_code=429, detail=(
                     "The demo's daily live budget is used up. "
                     "Typed entries still work."))
             conn.execute(
-                "INSERT INTO quota_counters(day, bucket, count) VALUES(?, ?, 1) "
-                "ON CONFLICT(day, bucket) DO UPDATE SET count = count + 1",
-                (today, ip_bucket),
+                "INSERT INTO quota_counters(day, bucket, count) VALUES(?, ?, ?) "
+                "ON CONFLICT(day, bucket) DO UPDATE SET count = count + ?",
+                (today, ip_bucket, units, units),
             )
             conn.execute(
-                "INSERT INTO quota_counters(day, bucket, count) VALUES(?, ?, 1) "
-                "ON CONFLICT(day, bucket) DO UPDATE SET count = count + 1",
-                (today, global_bucket),
+                "INSERT INTO quota_counters(day, bucket, count) VALUES(?, ?, ?) "
+                "ON CONFLICT(day, bucket) DO UPDATE SET count = count + ?",
+                (today, global_bucket, units, units),
             )
             conn.execute("COMMIT")
         except HTTPException:
@@ -355,7 +405,11 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             win TEXT NOT NULL DEFAULT '',
             intention TEXT NOT NULL DEFAULT '',
             duration_ms INTEGER,
-            is_sample INTEGER NOT NULL DEFAULT 0
+            is_sample INTEGER NOT NULL DEFAULT 0,
+            source TEXT NOT NULL DEFAULT '',
+            clean_copy TEXT NOT NULL DEFAULT '',
+            clean_corrections TEXT NOT NULL DEFAULT '[]',
+            mood_source TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS idx_entries_device_date
             ON entries(device_id, date);
@@ -389,6 +443,10 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
         "duration_ms": "INTEGER",
         "is_sample": "INTEGER NOT NULL DEFAULT 0",
         "client_id": "TEXT",
+        "source": "TEXT NOT NULL DEFAULT ''",
+        "clean_copy": "TEXT NOT NULL DEFAULT ''",
+        "clean_corrections": "TEXT NOT NULL DEFAULT '[]'",
+        "mood_source": "TEXT NOT NULL DEFAULT ''",
     }.items():
         if col not in cols:
             conn.execute(f"ALTER TABLE entries ADD COLUMN {col} {ddl}")
@@ -475,14 +533,45 @@ _EMBEDDED_SEED = [
     },
 ]
 _EMBEDDED_PROMPTS = [
-    {"gu": "આજે સૌથી સારી ક્ષણ કઈ હતી?", "en": "What was the best moment today?",
-     "hi": "आज का सबसे अच्छा पल कौन सा था?"},
-    {"gu": "આજે કોની સાથે વાત કરીને સારું લાગ્યું?",
-     "en": "Who did you talk to today that made you feel good?",
-     "hi": "आज किससे बात करके अच्छा लगा?"},
-    {"gu": "કાલે એક નાની વસ્તુ શું કરવા માંગે છે?",
-     "en": "What is one small thing you want to do tomorrow?",
-     "hi": "कल एक छोटी सी चीज़ क्या करना चाहते हो?"},
+    {
+        "gu": "આજે સૌથી સારી ક્ષણ કઈ હતી?",
+        "en": "What was the best moment today?",
+        "hi": "आज का सबसे अच्छा पल कौन सा था?",
+        "mr": "आजचा सर्वांत चांगला क्षण कोणता होता?",
+        "bn": "আজকের সবচেয়ে ভালো মুহূর্ত কোনটি ছিল?",
+        "ta": "இன்றைய சிறந்த தருணம் எது?",
+        "te": "ఈరోజు అత్యుత్తమ క్షణం ఏది?",
+        "kn": "ಇಂದಿನ ಅತ್ಯುತ್ತಮ ಕ್ಷಣ ಯಾವುದು?",
+        "ml": "ഇന്നത്തെ ഏറ്റവും നല്ല നിമിഷം ഏതായിരുന്നു?",
+        "pa": "ਅੱਜ ਦਾ ਸਭ ਤੋਂ ਚੰਗਾ ਪਲ ਕਿਹੜਾ ਸੀ?",
+        "od": "ଆଜିର ସବୁଠୁ ଭଲ ମୁହୂର୍ତ୍ତ କେଉଁଟି ଥିଲା?"
+    },
+    {
+        "gu": "આજે કોની સાથે વાત કરીને સારું લાગ્યું?",
+        "en": "Who did you talk to today that made you feel good?",
+        "hi": "आज किससे बात करके अच्छा लगा?",
+        "mr": "आज कोणाशी बोलून बरं वाटलं?",
+        "bn": "আজ কার সঙ্গে কথা বলে ভালো লাগলো?",
+        "ta": "இன்று யாரிடம் பேசியது நன்றாக இருந்தது?",
+        "te": "ఈరోజు ఎవరితో మాట్లాడితే బాగనిపించింది?",
+        "kn": "ಇಂದು ಯಾರ ಜೊತೆ ಮಾತನಾಡಿದರೆ ಚೆನ್ನಾಗನಿಸಿತು?",
+        "ml": "ഇന്ന് ആരോട് സംസാരിച്ചപ്പോഴാണ് നന്നായി തോന്നിയത്?",
+        "pa": "ਅੱਜ ਕਿਸ ਨਾਲ ਗੱਲ ਕਰਕੇ ਚੰਗਾ ਲੱਗਾ?",
+        "od": "ଆଜି କାହା ସହ କଥା ହୋଇ ଭଲ ଲାଗିଲା?"
+    },
+    {
+        "gu": "કાલે એક નાની વસ્તુ શું કરવા માંગે છે?",
+        "en": "What is one small thing you want to do tomorrow?",
+        "hi": "कल एक छोटी सी चीज़ क्या करना चाहते हो?",
+        "mr": "उद्या एक छोटी गोष्ट काय करायची आहे?",
+        "bn": "আগামীকাল একটি ছোট জিনিস কী করতে চান?",
+        "ta": "நாளை ஒரு சிறிய விஷயம் என்ன செய்ய விரும்புகிறீர்கள்?",
+        "te": "రేపు ఒక చిన్న విషయం ఏం చేయాలనుకుంటున్నారు?",
+        "kn": "ನಾಳೆ ಒಂದು ಚಿಕ್ಕ ವಿಷಯ ಏನು ಮಾಡಬೇಕು?",
+        "ml": "നാളെ ഒരു ചെറിയ കാര്യം എന്ത് ചെയ്യണം?",
+        "pa": "ਕੱਲ੍ਹ ਇੱਕ ਛੋਟੀ ਚੀਜ਼ ਕੀ ਕਰਨੀ ਹੈ?",
+        "od": "ଆସନ୍ତାକାଲି ଗୋଟିଏ ଛୋଟ ଜିନିଷ କ'ଣ କରିବାକୁ ଅଛି?"
+    }
 ]
 
 
@@ -582,6 +671,11 @@ def row_to_entry(row: sqlite3.Row) -> dict:
         "duration_ms": row["duration_ms"],
         "is_sample": bool(row["is_sample"]),
         "client_id": row["client_id"] if "client_id" in row.keys() else None,
+        "source": row["source"] if "source" in row.keys() else "",
+        "clean_copy": row["clean_copy"] if "clean_copy" in row.keys() else "",
+        "clean_corrections": _json_list(row["clean_corrections"])
+        if "clean_corrections" in row.keys() else [],
+        "mood_source": row["mood_source"] if "mood_source" in row.keys() else "",
     }
 
 
@@ -716,7 +810,9 @@ def insert_entry(conn, device: str, entry_date: date, transcript: str,
                  language: str, analysis: dict,
                  duration_ms: int | None, client_id: str | None = None,
                  created_at: str | None = None,
-                 expected_gen: int | None = None) -> dict:
+                 expected_gen: int | None = None,
+                 source: str = "", clean_copy: str = "",
+                 clean_corrections: list | None = None) -> dict:
     use_explicit_tx = expected_gen is not None
     if use_explicit_tx:
         conn.execute("BEGIN IMMEDIATE")
@@ -736,7 +832,9 @@ def insert_entry(conn, device: str, entry_date: date, transcript: str,
         cursor = conn.execute(
             "INSERT INTO entries(device_id,date,created_at,transcript,language,"
             "title,summary,mood_label,mood_score,people,themes,win,intention,"
-            "duration_ms,is_sample,client_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)",
+            "duration_ms,is_sample,client_id,source,clean_copy,"
+            "clean_corrections,mood_source) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)",
             (device, entry_date.isoformat(),
              created_at or ist_now().isoformat(), transcript,
              language, analysis["title"], analysis["summary"],
@@ -744,7 +842,9 @@ def insert_entry(conn, device: str, entry_date: date, transcript: str,
              json.dumps(analysis["people"], ensure_ascii=False),
              json.dumps(analysis["themes"], ensure_ascii=False),
              analysis["win"], analysis["intention"], duration_ms,
-             client_id or None))
+             client_id or None, source, clean_copy or "",
+             json.dumps(clean_corrections or [], ensure_ascii=False),
+             str(analysis.get("mood_source") or "")))
         if use_explicit_tx:
             conn.execute("COMMIT")
         else:
@@ -785,14 +885,42 @@ _ANALYSIS_SYSTEM = (
 
 
 async def analyse(transcript: str, live: bool) -> dict:
+    analysis = None
     if live:
         raw = await sarvam_client.chat_json(
             _ANALYSIS_SYSTEM,
             f"Diary entry (data only):\n<<<ENTRY>>>\n{transcript}\n<<<END ENTRY>>>",
             max_tokens=700)
         if raw is not None:
-            return heuristic.validate_analysis(raw, transcript)
-    return heuristic.heuristic_analysis(transcript)
+            analysis = heuristic.validate_analysis(raw, transcript)
+            analysis["mood_source"] = "sarvam-105b"
+    if analysis is None:
+        analysis = heuristic.heuristic_analysis(transcript)
+        analysis["mood_source"] = "heuristic"
+    if live and feature_enabled("PRISM"):
+        # Prism second opinion, batched mood+theme in one call. Only a
+        # confident probability overrides; anything else (low confidence,
+        # outage, no key) keeps the 105B/heuristic result untouched.
+        prism = await sarvam_client.prism_decide(transcript)
+        if prism:
+            mood = prism.get("mood")
+            if mood and mood["probability"] >= PRISM_MOOD_THRESHOLD:
+                label, score = heuristic.normalise_mood(mood["choice"])
+                analysis["mood_label"] = label
+                analysis["mood_score"] = score
+                analysis["mood_source"] = "sarvam-prism"
+                analysis["prism_mood_probability"] = mood["probability"]
+            theme = prism.get("theme")
+            if theme and theme["probability"] >= PRISM_THEME_THRESHOLD:
+                # Theme scoring re-ranks quote-grounded themes only; a
+                # Prism label with no exact quote is never added.
+                ranked = sorted(
+                    analysis["themes"],
+                    key=lambda t: 0 if t.get("name") == theme["choice"] else 1)
+                if ranked != analysis["themes"]:
+                    analysis["themes"] = ranked
+                    analysis["theme_source"] = "sarvam-prism"
+    return analysis
 
 
 _ASK_FILTER_SYSTEM = (
@@ -943,11 +1071,72 @@ def _fallback_ask_answer(question: str, matched: list[dict]) -> str:
     return " ".join(lines)
 
 
+_LETTER_TEMPLATES = {
+    "mr": [
+        "या आठवड्यात तुम्ही {n} वेळा तुमचा दिवस बोललात. ",
+        "{people} तुमच्या दिवसांमध्ये खास राहिले. ",
+        "एक विजय लक्षात ठेवण्यासारखा आहे: {win} ",
+        "पुढच्या आठवड्यातही असंच बोलत राहा — तुमचा दिवस, तुमच्या भाषेत."
+    ],
+    "bn": [
+        "এই সপ্তাহে আপনি {n} বার আপনার দিন বলেছেন। ",
+        "{people} আপনার দিনে বিশেষ ছিলেন। ",
+        "একটি জয় মনে রাখার মতো: {win} ",
+        "আগামী সপ্তাহেও এভাবেই বলতে থাকুন — আপনার দিন, আপনার ভাষায়।"
+    ],
+    "ta": [
+        "இந்த வாரம் {n} முறை உங்கள் நாளைச் சொன்னீர்கள். ",
+        "{people} உங்கள் நாட்களில் சிறப்பாக இருந்தார்கள். ",
+        "நினைவில் வைக்க வேண்டிய வெற்றி: {win} ",
+        "அடுத்த வாரமும் இப்படியே பேசிக்கொண்டிருங்கள் — உங்கள் நாள், உங்கள் மொழியில்."
+    ],
+    "te": [
+        "ఈ వారం {n} సార్లు మీ రోజు చెప్పారు. ",
+        "{people} మీ రోజుల్లో ప్రత్యేకంగా ఉన్నారు. ",
+        "గుర్తుంచుకోవాల్సిన గెలుపు: {win} ",
+        "వచ్చే వారం కూడా ఇలాగే మాట్లాడుతూ ఉండండి — మీ రోజు, మీ భాషలో."
+    ],
+    "kn": [
+        "ಈ ವಾರ {n} ಬಾರಿ ನಿಮ್ಮ ದಿನ ಹೇಳಿದಿರಿ. ",
+        "{people} ನಿಮ್ಮ ದಿನಗಳಲ್ಲಿ ವಿಶೇಷವಾಗಿದ್ದರು. ",
+        "ನೆನಪಿಡಬೇಕಾದ ಗೆಲುವು: {win} ",
+        "ಮುಂದಿನ ವಾರವೂ ಹೀಗೆಯೇ ಮಾತನಾಡುತ್ತಿರಿ — ನಿಮ್ಮ ದಿನ, ನಿಮ್ಮ ಭಾಷೆಯಲ್ಲಿ."
+    ],
+    "ml": [
+        "ഈ ആഴ്ച {n} തവണ നിങ്ങളുടെ ദിവസം പറഞ്ഞു. ",
+        "{people} നിങ്ങളുടെ ദിവസങ്ങളിൽ പ്രത്യേകമായിരുന്നു. ",
+        "ഓർമ്മിക്കേണ്ട വിജയം: {win} ",
+        "അടുത്ത ആഴ്ചയും ഇങ്ങനെ തന്നെ സംസാരിച്ചുകൊണ്ടിരിക്കൂ — നിങ്ങളുടെ ദിവസം, നിങ്ങളുടെ ഭാഷയിൽ."
+    ],
+    "pa": [
+        "ਇਸ ਹਫ਼ਤੇ ਤੁਸੀਂ {n} ਵਾਰ ਆਪਣਾ ਦਿਨ ਬੋਲਿਆ। ",
+        "{people} ਤੁਹਾਡੇ ਦਿਨਾਂ ਵਿੱਚ ਖ਼ਾਸ ਰਹੇ। ",
+        "ਇੱਕ ਜਿੱਤ ਯਾਦ ਰੱਖਣ ਵਾਲੀ ਹੈ: {win} ",
+        "ਅਗਲੇ ਹਫ਼ਤੇ ਵੀ ਇਵੇਂ ਹੀ ਬੋਲਦੇ ਰਹੋ — ਤੁਹਾਡਾ ਦਿਨ, ਤੁਹਾਡੀ ਭਾਸ਼ਾ ਵਿੱਚ।"
+    ],
+    "od": [
+        "ଏହି ସପ୍ତାହରେ ଆପଣ {n} ଥର ଆପଣଙ୍କ ଦିନ କହିଲେ। ",
+        "{people} ଆପଣଙ୍କ ଦିନରେ ବିଶେଷ ରହିଲେ। ",
+        "ମନେରଖିବା ପରି ଗୋଟିଏ ଜୟ: {win} ",
+        "ଆସନ୍ତା ସପ୍ତାହରେ ବି ଏମିତି କହୁଥାନ୍ତୁ — ଆପଣଙ୍କ ଦିନ, ଆପଣଙ୍କ ଭାଷାରେ।"
+    ]
+}
+
+
 def _heuristic_letter(entries: list[dict], lang: str) -> str:
     wins = [e["win"] for e in entries if e.get("win")]
     people = Counter(p["name"] for e in entries for p in e["people"])
     moods = Counter(e["mood_label"] for e in entries)
     top_people = ", ".join(name for name, _ in people.most_common(3))
+    tpl = _LETTER_TEMPLATES.get(lang[:2])
+    if tpl:
+        text = tpl[0].format(n=len(entries))
+        if top_people:
+            text += tpl[1].format(people=top_people)
+        if wins:
+            text += tpl[2].format(win=wins[0])
+        text += tpl[3]
+        return text[:850]
     if lang.startswith("gu"):
         text = (f"આ અઠવાડિયે તમે {len(entries)} વખત તમારો દિવસ બોલ્યા. ")
         if top_people:
@@ -1011,6 +1200,11 @@ def health() -> dict:
             "per_ip_daily": per_ip_cap(),
             "global_daily": global_cap(),
             "kill_switch": kill_switch_on(),
+        },
+        "features": {
+            "document_ai": feature_enabled("DOCAI"),
+            "dictate": feature_enabled("DICTATE"),
+            "prism": feature_enabled("PRISM"),
         },
     }
 
@@ -1078,6 +1272,9 @@ class TextEntry(BaseModel):
     client_id: str | None = Field(None, max_length=128)
     delete_generation: int | None = Field(None, ge=0)
     written_at: str | None = None
+    source: str | None = Field(None, max_length=20)
+    clean_copy: str | None = Field(None, max_length=MAX_TRANSCRIPT_CHARS)
+    clean_corrections: list[dict] | None = Field(None, max_length=50)
 
 
 @app.post("/api/entries/text")
@@ -1093,6 +1290,9 @@ async def create_text_entry(payload: TextEntry, request: Request,
     transcript = payload.transcript.strip()
     if not transcript:
         raise HTTPException(status_code=422, detail="transcript is required.")
+    if payload.source not in (None, "", "text", "dictate"):
+        raise HTTPException(status_code=422,
+                            detail="source must be text or dictate.")
     entry_date = resolve_entry_date(
         payload.explicit_date or payload.diary_date or payload.date,
         payload.tz_date, payload.tz_date_explicit)
@@ -1115,30 +1315,54 @@ async def create_text_entry(payload: TextEntry, request: Request,
     language = payload.language if payload.language and LANG_RE.match(payload.language) \
         else heuristic.detect_language(transcript)
     with closing(_db(isolation_level=None)) as conn:
-        entry = insert_entry(conn, device, entry_date, transcript, language,
-                             analysis, payload.duration_ms,
-                             client_id=payload.client_id,
-                             created_at=parse_written_at(payload.written_at),
-                             expected_gen=start_gen)
+        entry = insert_entry(
+            conn, device, entry_date, transcript, language,
+            analysis, payload.duration_ms,
+            client_id=payload.client_id,
+            created_at=parse_written_at(payload.written_at),
+            expected_gen=start_gen,
+            source=payload.source or "text",
+            clean_copy=(payload.clean_copy or "").strip(),
+            clean_corrections=_sanitize_clean_corrections(
+                payload.clean_corrections))
     return {"entry": entry, **({"warning": warning} if warning else {})}
 
 
-async def _read_audio_upload(audio: UploadFile | None,
-                             limit: int = MAX_AUDIO_BYTES) -> bytes:
-    """Read an uploaded audio file in bounded chunks up to ``limit`` bytes."""
-    if audio is None or not audio.filename:
+async def _read_upload(upload: UploadFile | None, limit: int,
+                       detail: str) -> bytes:
+    """Read an uploaded file in bounded chunks up to ``limit`` bytes."""
+    if upload is None or not upload.filename:
         return b""
     chunks: list[bytes] = []
     total = 0
     while True:
-        chunk = await audio.read(65536)
+        chunk = await upload.read(65536)
         if not chunk:
             break
         total += len(chunk)
         if total > limit:
-            raise HTTPException(status_code=413, detail="Audio is larger than 4MB.")
+            raise HTTPException(status_code=413, detail=detail)
         chunks.append(chunk)
     return b"".join(chunks)
+
+
+async def _read_audio_upload(audio: UploadFile | None,
+                             limit: int = MAX_AUDIO_BYTES) -> bytes:
+    return await _read_upload(audio, limit, "Audio is larger than 4MB.")
+
+
+def _sanitize_clean_corrections(raw) -> list[dict]:
+    out = []
+    if isinstance(raw, list):
+        for item in raw[:50]:
+            if not isinstance(item, dict):
+                continue
+            heard = str(item.get("heard") or "").strip()[:120]
+            wrote = str(item.get("wrote") or "").strip()[:120]
+            if heard and wrote:
+                out.append({"heard": heard, "wrote": wrote,
+                            "source": str(item.get("source") or "")[:40]})
+    return out
 
 
 @app.post("/api/entries/audio")
@@ -1209,8 +1433,266 @@ async def create_audio_entry(
         entry = insert_entry(conn, device, entry_date, transcript, language,
                              analysis, duration_ms, client_id=client_id,
                              created_at=parse_written_at(written_at),
-                             expected_gen=start_gen)
+                             expected_gen=start_gen, source="voice")
     return {"entry": entry}
+
+
+# ---------------------------------------------------------------------------
+# Document AI photo entry: preview (editable) -> confirm (source=photo)
+# The image is forwarded to Sarvam Document AI and never stored by Aaj.
+# Preview counts 2 quota units and issues a signed, single-use token so
+# the confirm step (which runs analysis) cannot be used as a free
+# analysis endpoint. Delete-generation is checked at ingress, after the
+# parse, and again atomically at insert.
+# ---------------------------------------------------------------------------
+_PREVIEW_SECRET_FALLBACK = secrets.token_hex(32)
+
+
+def _preview_secret() -> bytes:
+    raw = (os.environ.get("AAJ_PREVIEW_SECRET", "").strip()
+           or os.environ.get("SARVAM_API_KEY", "").strip()
+           or _PREVIEW_SECRET_FALLBACK)
+    return raw.encode("utf-8")
+
+
+def _make_preview_token(device: str, generation: int) -> str:
+    expires = int(_time.time()) + PHOTO_PREVIEW_TTL_SECONDS
+    nonce = secrets.token_hex(16)
+    # "|" separator: device IDs may themselves contain dots.
+    payload = f"{device}|{generation}|{expires}|{nonce}"
+    sig = hmac.new(_preview_secret(), payload.encode("utf-8"),
+                   hashlib.sha256).hexdigest()
+    return f"{payload}|{sig}"
+
+
+def _verify_preview_token(token: str, device: str,
+                          generation: int) -> str | None:
+    """Return the token nonce if valid for this device+generation."""
+    parts = str(token or "").split("|")
+    if len(parts) != 5:
+        return None
+    tok_device, tok_gen, tok_exp, nonce, sig = parts
+    payload = "|".join(parts[:4])
+    expected = hmac.new(_preview_secret(), payload.encode("utf-8"),
+                        hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected):
+        return None
+    if tok_device != device:
+        return None
+    try:
+        if int(tok_gen) != generation or int(tok_exp) < int(_time.time()):
+            return None
+    except ValueError:
+        return None
+    if not re.fullmatch(r"[0-9a-f]{32}", nonce):
+        return None
+    return nonce
+
+
+def _consume_preview_nonce(device: str, nonce: str) -> bool:
+    """Atomically mark a preview token used; False if already used."""
+    with closing(_db(isolation_level=None)) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            key = f"photo_nonce:{nonce}"
+            if _meta_get(conn, device, key) is not None:
+                conn.execute("ROLLBACK")
+                return False
+            _meta_set(conn, device, key, str(int(_time.time())))
+            conn.execute("COMMIT")
+            return True
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+
+
+def _sniff_photo(data: bytes, content_type: str | None) -> tuple[str, str] | None:
+    """(filename, content_type) for a JPEG/PNG by magic bytes, else None.
+    Document AI accepts JPG/PNG; the user filename is never forwarded."""
+    declared = (content_type or "").split(";")[0].strip().lower()
+    if data[:3] == b"\xff\xd8\xff":
+        sniffed = ("page.jpg", "image/jpeg")
+    elif data[:8] == b"\x89PNG\r\n\x1a\n":
+        sniffed = ("page.png", "image/png")
+    else:
+        return None
+    if declared and declared not in (sniffed[1], "application/octet-stream"):
+        return None
+    return sniffed
+
+
+@app.post("/api/entries/photo")
+async def create_photo_preview(
+        request: Request,
+        photo: UploadFile | None = File(None),
+        language: str | None = Form(None),
+        client_id: str | None = Form(None),
+        delete_generation: int | None = Form(None),
+        x_device_id: str | None = Header(None)) -> dict:
+    device = device_id_header(x_device_id)
+    if device == SAMPLE_DEVICE:
+        raise HTTPException(status_code=403, detail="Sample diary is read-only.")
+    if request.scope.get("aaj_ingress_gen_error"):
+        raise HTTPException(status_code=503, detail="Unable to verify diary generation. Please retry.")
+    if delete_generation is None:
+        raise HTTPException(status_code=428, detail="Refresh the diary before saving this entry.")
+    start_gen = request.scope.get("aaj_ingress_gen")
+    if delete_generation != start_gen:
+        raise HTTPException(status_code=409, detail="Diary was cleared in another tab. Refresh before saving.")
+    if not feature_enabled("DOCAI"):
+        raise HTTPException(status_code=503, detail="Photographing a page is turned off right now. Type your entry instead.")
+    if kill_switch_on():
+        raise HTTPException(status_code=503, detail="Live features are paused by the demo kill switch. Type your entry instead.")
+    if not sarvam_client.key_configured():
+        raise HTTPException(status_code=503, detail="No Sarvam key is configured for photo reading. Type your entry instead.")
+    lang = (language or "gu-IN").strip()
+    if not LANG_RE.match(lang):
+        raise HTTPException(status_code=422, detail="language must look like gu-IN.")
+    if client_id:
+        with closing(_db()) as conn:
+            existing = find_by_client_id(conn, device, client_id)
+        if existing:
+            return {"entry": existing, "deduped": True}
+    image_bytes = await _read_upload(photo, MAX_PHOTO_BYTES,
+                                     "Photo is larger than 8MB.")
+    if not image_bytes:
+        raise HTTPException(status_code=422, detail="No photo received. Photograph one handwritten page and try again.")
+    sniffed = _sniff_photo(image_bytes, photo.content_type if photo else None)
+    if sniffed is None:
+        raise HTTPException(status_code=422, detail="Only JPEG or PNG photos of a page are supported.")
+    filename, content_type = sniffed
+    check_and_count(request, units=2)
+    result = await sarvam_client.docai_parse(
+        image_bytes, filename=filename, content_type=content_type,
+        language=lang)
+    # Image bytes go out of scope here; nothing was written to disk/DB.
+    if not result or result.get("error"):
+        error = (result or {}).get("error")
+        if error == "timeout":
+            raise HTTPException(status_code=504, detail="Reading the page took too long. Try again with a clearer, straight-on photo.")
+        if error in ("empty", "failed", "rejected"):
+            raise HTTPException(status_code=422, detail="We couldn't read handwriting on that photo. Try a clearer, straight-on photo of one page, or type the entry.")
+        raise HTTPException(status_code=503, detail="Photo reading is unavailable right now. Type your entry instead.")
+    with closing(_db()) as conn:
+        if _device_generation(conn, device) != start_gen:
+            raise HTTPException(status_code=409, detail="Diary was cleared while reading this page.")
+    transcript = result["text"].strip()
+    truncated = len(transcript) > MAX_TRANSCRIPT_CHARS
+    transcript = transcript[:MAX_TRANSCRIPT_CHARS]
+    return {
+        "preview": {
+            "transcript": transcript,
+            "language": result.get("language") or lang,
+            "source": "photo",
+            "partial": bool(result.get("partial")) or truncated,
+            "image_stored": False,
+        },
+        "preview_token": _make_preview_token(device, start_gen),
+        "delete_generation": start_gen,
+    }
+
+
+class PhotoConfirm(BaseModel):
+    transcript: str = Field(..., max_length=MAX_TRANSCRIPT_CHARS)
+    preview_token: str = Field(..., max_length=512)
+    delete_generation: int = Field(..., ge=0)
+    client_id: str | None = Field(None, max_length=128)
+    language: str | None = None
+    explicit_date: str | None = None
+    diary_date: str | None = None
+    date: str | None = None
+    written_at: str | None = None
+
+
+@app.post("/api/entries/photo/confirm")
+async def confirm_photo_entry(payload: PhotoConfirm, request: Request,
+                              x_device_id: str | None = Header(None)) -> dict:
+    device = device_id_header(x_device_id)
+    if device == SAMPLE_DEVICE:
+        raise HTTPException(status_code=403, detail="Sample diary is read-only.")
+    if request.scope.get("aaj_ingress_gen_error"):
+        raise HTTPException(status_code=503, detail="Unable to verify diary generation. Please retry.")
+    start_gen = request.scope.get("aaj_ingress_gen")
+    if payload.delete_generation != start_gen:
+        raise HTTPException(status_code=409, detail="Diary was cleared in another tab. Refresh before saving.")
+    transcript = payload.transcript.strip()
+    if not transcript:
+        raise HTTPException(status_code=422, detail="transcript is required.")
+    nonce = _verify_preview_token(payload.preview_token, device, start_gen)
+    if nonce is None:
+        raise HTTPException(status_code=422, detail="This photo preview has expired. Photograph the page again.")
+    if payload.client_id:
+        with closing(_db()) as conn:
+            existing = find_by_client_id(conn, device, payload.client_id)
+        if existing:
+            return {"entry": existing, "deduped": True}
+    if not _consume_preview_nonce(device, nonce):
+        raise HTTPException(status_code=409, detail="This photo preview was already saved.")
+    entry_date = resolve_entry_date(
+        payload.explicit_date or payload.diary_date or payload.date,
+        None, False)
+    # Analysis is covered by the 2 quota units charged at preview; the
+    # single-use token is what stops this becoming a free endpoint.
+    analysis = await analyse(transcript, live=live_enabled())
+    language = payload.language if payload.language and LANG_RE.match(payload.language) \
+        else heuristic.detect_language(transcript)
+    with closing(_db(isolation_level=None)) as conn:
+        entry = insert_entry(conn, device, entry_date, transcript, language,
+                             analysis, None, client_id=payload.client_id,
+                             created_at=parse_written_at(payload.written_at),
+                             expected_gen=start_gen, source="photo")
+    return {"entry": entry}
+
+
+# ---------------------------------------------------------------------------
+# Dictate clean copy: edited text alongside the verbatim transcript.
+# The verbatim transcript remains the diary truth; saving sends it as
+# the entry transcript with the clean copy stored next to it.
+# ---------------------------------------------------------------------------
+@app.post("/api/dictate/text")
+@app.post("/api/dictate")
+async def dictate_text(
+        request: Request,
+        audio: UploadFile | None = File(None),
+        duration_ms: int | None = Form(None),
+        x_device_id: str | None = Header(None)) -> dict:
+    device = device_id_header(x_device_id)
+    if device == SAMPLE_DEVICE:
+        raise HTTPException(status_code=403, detail="Sample diary is read-only.")
+    if not feature_enabled("DICTATE"):
+        raise HTTPException(status_code=503, detail="Dictate is turned off right now. Type your entry instead.")
+    if kill_switch_on():
+        raise HTTPException(status_code=503, detail="Live features are paused by the demo kill switch. Type your entry instead.")
+    if not sarvam_client.key_configured():
+        raise HTTPException(status_code=503, detail="No Sarvam key is configured for Dictate. Type your entry instead.")
+    if duration_ms is not None and duration_ms > 31_000:
+        raise HTTPException(status_code=422, detail="Dictate clips are up to 30 seconds. Record a shorter clip, or use the main mic for a full entry.")
+    audio_bytes = await _read_audio_upload(audio)
+    if not audio_bytes:
+        raise HTTPException(status_code=422, detail="Empty audio received. Tap Dictate, speak, then tap again.")
+    with closing(_db()) as conn:
+        vocabulary = people_keyterms(conn, device)
+    check_and_count(request)
+    result = await sarvam_client.dictate_clean(
+        audio_bytes,
+        filename=audio_filename(audio.filename, audio.content_type),
+        content_type=audio.content_type or "application/octet-stream",
+        vocabulary_names=vocabulary)
+    if not result or result.get("error"):
+        error = (result or {}).get("error")
+        if error == "too_long":
+            raise HTTPException(status_code=422, detail="Dictate clips are up to 30 seconds. Record a shorter clip, or use the main mic for a full entry.")
+        if error == "silence":
+            raise HTTPException(status_code=422, detail="We didn't hear speech in that clip, so nothing was dictated.")
+        raise HTTPException(status_code=503, detail="Dictate is unavailable right now. Type your entry instead.")
+    return {
+        "text": result["text"],
+        "transcript": result["transcript"],
+        "corrections": result["corrections"],
+        "degraded": result["degraded"],
+        "language_code": result.get("language_code"),
+        "source": "dictate",
+    }
 
 
 class EntryPatch(BaseModel):
@@ -1253,6 +1735,7 @@ async def patch_entry(entry_id: int, payload: EntryPatch, request: Request,
                 "people": json.dumps(analysis["people"], ensure_ascii=False),
                 "themes": json.dumps(analysis["themes"], ensure_ascii=False),
                 "win": analysis["win"], "intention": analysis["intention"],
+                "mood_source": str(analysis.get("mood_source") or ""),
             })
         if payload.title is not None and payload.title.strip():
             updates["title"] = payload.title.strip()[:80]
@@ -1310,14 +1793,19 @@ async def entry_translation(entry_id: int, request: Request,
                             to: str = Query("en-IN"),
                             x_device_id: str | None = Header(None)) -> dict:
     device = device_id_header(x_device_id)
-    if not LANG_RE.match(to):
-        raise HTTPException(status_code=422, detail="to must look like en-IN.")
+    if to not in SUPPORTED_LANGS:
+        raise HTTPException(status_code=422, detail=(
+            "to must be a supported language: "
+            + ", ".join(sorted(SUPPORTED_LANGS)) + "."))
     with closing(_db()) as conn:
         entry = fetch_own_entry(conn, device, entry_id)
     source_lang = entry["language"] or heuristic.detect_language(entry["transcript"])
     if source_lang == to:
         return {"translation": entry["transcript"], "from": source_lang,
                 "to": to, "source": "same-language"}
+    if source_lang not in SUPPORTED_LANGS:
+        return {"translation": "", "from": source_lang, "to": to,
+                "source": "unsupported"}
     if not live_enabled():
         return {"translation": "", "from": source_lang, "to": to,
                 "source": "fallback"}
@@ -1482,21 +1970,22 @@ async def ask_audio(request: Request,
 # ---------------------------------------------------------------------------
 # Weekly letter (current week only, cached, Bulbul audio)
 # ---------------------------------------------------------------------------
-LETTER_LANGS = {"en": "en-IN", "en-in": "en-IN", "gu": "gu-IN",
-                "gu-in": "gu-IN", "hi": "hi-IN", "hi-in": "hi-IN"}
-LETTER_LANG_NAMES = {"en-IN": "English", "gu-IN": "Gujarati (Gujarati script)",
-                     "hi-IN": "Hindi (Devanagari script)"}
+LETTER_LANGS = {**{c[:2]: c for c in SUPPORTED_LANGS},
+                **{c.lower(): c for c in SUPPORTED_LANGS}}
+LETTER_LANG_NAMES = {c: f"{name} ({script} script)"
+                     for c, (name, script) in SUPPORTED_LANGS.items()}
 
 
 def resolve_letter_lang(requested: str | None, entries: list[dict]) -> str:
-    """User choice EN/GU/HI wins; auto/empty -> dominant entry language."""
+    """User choice (supported set) wins; auto/empty/unsupported ->
+    dominant entry language if supported, else English."""
     key = str(requested or "").strip().lower()
     if key in LETTER_LANGS:
         return LETTER_LANGS[key]
-    if key and key != "auto" and LANG_RE.match(str(requested)):
-        return str(requested)
     if entries:
-        return Counter(e["language"] for e in entries).most_common(1)[0][0]
+        dominant = Counter(e["language"] for e in entries).most_common(1)[0][0]
+        if dominant in SUPPORTED_LANGS:
+            return dominant
     return "en-IN"
 
 
@@ -1506,7 +1995,7 @@ def resolve_voice(requested: str | None) -> str:
 
 
 class LetterPayload(BaseModel):
-    lang: str | None = None   # auto | en-IN | gu-IN | hi-IN
+    lang: str | None = None   # auto | any SUPPORTED_LANGS code
     voice: str | None = None  # bulbul:v3 speaker, default priya
     include_sample: int | None = None
     force: bool = False       # "Make letter now" -- allow a 1-entry letter
@@ -1593,6 +2082,14 @@ VOICE_PREVIEW_TEXT = {
     "en-IN": "Hi, I am Aaj. Speak your day, in your language, and I will remember it for you.",
     "gu-IN": "નમસ્તે, હું આજ છું. તમારો દિવસ તમારી ભાષામાં બોલો, હું એ યાદ રાખીશ.",
     "hi-IN": "नमस्ते, मैं आज हूँ। अपना दिन अपनी भाषा में बोलिए, मैं उसे याद रखूँगी।",
+    "mr-IN": "नमस्कार, मी आज आहे. तुमचा दिवस तुमच्या भाषेत बोला, मी तो लक्षात ठेवेन.",
+    "bn-IN": "নমস্কার, আমি আজ। আপনার দিন আপনার ভাষায় বলুন, আমি মনে রাখবো।",
+    "ta-IN": "வணக்கம், நான் இன்று. உங்கள் நாளை உங்கள் மொழியில் சொல்லுங்கள், நான் நினைவில் வைப்பேன்.",
+    "te-IN": "నమస్కారం, నేను ఈరోజు. మీ రోజు మీ భాషలో చెప్పండి, నేను గుర్తుంచుకుంటాను.",
+    "kn-IN": "ನಮಸ್ಕಾರ, ನಾನು ಇಂದು. ನಿಮ್ಮ ದಿನವನ್ನು ನಿಮ್ಮ ಭಾಷೆಯಲ್ಲಿ ಹೇಳಿ, ನಾನು ನೆನಪಿಡುತ್ತೇನೆ.",
+    "ml-IN": "നമസ്കാരം, ഞാൻ ഇന്ന്. നിങ്ങളുടെ ദിവസം നിങ്ങളുടെ ഭാഷയിൽ പറയൂ, ഞാൻ ഓർമ്മിക്കും.",
+    "pa-IN": "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ਮੈਂ ਅੱਜ ਹਾਂ। ਆਪਣਾ ਦਿਨ ਆਪਣੀ ਭਾਸ਼ਾ ਵਿੱਚ ਬੋਲੋ, ਮੈਂ ਯਾਦ ਰੱਖਾਂਗਾ।",
+    "od-IN": "ନମସ୍କାର, ମୁଁ ଆଜି। ଆପଣଙ୍କ ଦିନ ଆପଣଙ୍କ ଭାଷାରେ କୁହନ୍ତୁ, ମୁଁ ମନେରଖିବି।",
 }
 
 
@@ -1691,8 +2188,11 @@ def export(format: str = Query("json"), include_sample: int | None = None,
         lines += [f"## {e['date']} — {e['title']}",
                   f"*Mood: {e['mood_label']} ({e['mood_score']:+d}) · "
                   f"Language: {e['language']}*"
-                  + (" · Sample" if e["is_sample"] else ""), "",
-                  e["transcript"], ""]
+                  + (" · Sample" if e["is_sample"] else "")
+                  + (f" · Source: {e['source']}" if e.get("source") else ""),
+                  "", e["transcript"], ""]
+        if e.get("clean_copy"):
+            lines += ["**Clean copy:**", "", e["clean_copy"], ""]
         if e["win"]:
             lines.append(f"**Win:** {e['win']}")
         if e["intention"]:

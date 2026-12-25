@@ -16,10 +16,10 @@
   }
   try {
     var lang = JSON.parse(localStorage.getItem("aaj_lang") || localStorage.getItem("bol_lang") || '"en"');
-    if (lang !== "gu") lang = "en";
-    root.lang = lang;
+    if (["en","gu","mr","bn","ta","te","kn","ml","pa","od"].indexOf(lang) < 0) lang = "en";
+    root.lang = lang === "od" ? "or" : lang;
     root.dataset.lang = lang;
-    if (lang === "gu") {
+    if (lang !== "en") {
       root.classList.add("i18n-pending");
       setTimeout(function () { root.classList.remove("i18n-pending"); }, 350);
     }
