@@ -1,6 +1,7 @@
 """Aaj backend tests. Sarvam is always mocked -- no live spend."""
 
 import json
+import stat
 from datetime import date, datetime, time, timedelta, timezone
 
 import asyncio
@@ -24,6 +25,13 @@ def test_health(client):
     assert body["caps"]["per_ip_daily"] == 60
     assert body["caps"]["global_daily"] == 1000
     assert body["caps"]["kill_switch"] is False
+
+
+def test_sqlite_database_file_is_owner_only(client):
+    with app_mod.closing(app_mod._db()):
+        pass
+    mode = stat.S_IMODE(app_mod._db_path().stat().st_mode)
+    assert mode & 0o077 == 0
 
 
 def test_private_diary_api_responses_are_not_cacheable(client, device_a):
