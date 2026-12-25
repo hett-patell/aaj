@@ -47,6 +47,54 @@ def test_tz_date_ignored_unless_explicit(client, device_a):
     assert explicit["diary_date"] == "2020-01-02"
 
 
+# ------------------------------------------------ delete generation races
+def test_stale_text_write_after_delete_all_is_rejected(client, device_a):
+    make_entry(client, device_a, "This entry will be deleted.")
+    deleted = client.delete("/api/entries", headers=device_a)
+    assert deleted.status_code == 200
+    assert deleted.json()["generation"] == 1
+
+    stale = client.post("/api/entries/text",
+                        json={"transcript": "Stale queued entry.",
+                              "delete_generation": 0},
+                        headers=device_a)
+    assert stale.status_code == 409
+    assert client.get("/api/entries?include_sample=0",
+                      headers=device_a).json()["total"] == 0
+
+
+def test_stale_audio_write_after_delete_all_is_rejected(client, device_a):
+    client.delete("/api/entries", headers=device_a)
+    stale = client.post(
+        "/api/entries/audio",
+        files={"audio": ("entry.webm", b"audio", "audio/webm")},
+        data={"delete_generation": "0"},
+        headers=device_a)
+    assert stale.status_code == 409
+    assert client.get("/api/entries?include_sample=0",
+                      headers=device_a).json()["total"] == 0
+
+
+def test_missing_delete_generation_is_rejected(client, device_a):
+    response = client.post("/api/entries/text",
+                           json={"transcript": "No generation token."},
+                           headers=device_a)
+    assert response.status_code == 428
+
+
+def test_ingress_generation_database_failure_fails_closed(
+        client, device_a, monkeypatch):
+    def unavailable_db(*args, **kwargs):
+        raise RuntimeError("database unavailable")
+    monkeypatch.setattr(app_mod, "_db", unavailable_db)
+    response = client.post(
+        "/api/entries/text",
+        json={"transcript": "Must not use a fresh generation.",
+              "delete_generation": 0},
+        headers=device_a)
+    assert response.status_code == 503
+
+
 # ------------------------------------------------------------------ CRUD
 def test_text_entry_crud_and_search(client, device_a):
     entry = make_entry(client, device_a,
@@ -274,7 +322,7 @@ def test_caps_and_kill_switch(client, device_a, monkeypatch):
     make_entry(client, device_a, "One calm entry.")
     make_entry(client, device_a, "Two calm entry.")
     resp = client.post("/api/entries/text",
-                       json={"transcript": "Three calm entry."},
+                       json={"transcript": "Three calm entry.", "delete_generation": 0},
                        headers=device_a)
     # Typed entries always save at the cap (heuristic analysis) with a
     # clear warning instead of a hard 429 losing the entry.
@@ -288,7 +336,7 @@ def test_caps_and_kill_switch(client, device_a, monkeypatch):
     resp = client.post("/api/entries/audio",
                        files={"audio": ("entry.webm", b"x" * 2048,
                                         "audio/webm")},
-                       headers=device_a)
+                       data={"delete_generation": "0"}, headers=device_a)
     assert resp.status_code == 503
     assert client.get("/health").json()["caps"]["kill_switch"] is True
 
@@ -296,17 +344,17 @@ def test_caps_and_kill_switch(client, device_a, monkeypatch):
 def test_audio_without_key_and_oversize(client, device_a):
     resp = client.post("/api/entries/audio",
                        files={"audio": ("entry.m4a", b"x" * 2048, "audio/mp4")},
-                       headers=device_a)
+                       data={"delete_generation": "0"}, headers=device_a)
     assert resp.status_code == 503  # no key -> typed fallback
     resp = client.post("/api/entries/audio",
                        files={"audio": ("entry.webm", b"", "audio/webm")},
-                       headers=device_a)
+                       data={"delete_generation": "0"}, headers=device_a)
     assert resp.status_code == 422
     resp = client.post(
         "/api/entries/audio",
         files={"audio": ("entry.webm", b"x" * (4 * 1024 * 1024 + 1),
                          "audio/webm")},
-        headers=device_a)
+        data={"delete_generation": "0"}, headers=device_a)
     assert resp.status_code == 413
 
 
@@ -327,7 +375,7 @@ def test_audio_entry_mocked_stt(client, device_a, monkeypatch):
     resp = client.post("/api/entries/audio",
                        files={"audio": ("recording.m4a", b"x" * 4096,
                                         "audio/mp4")},
-                       data={"duration_ms": "75000"},
+                       data={"duration_ms": "75000", "delete_generation": "0"},
                        headers=device_a)
     assert resp.status_code == 200, resp.text
     entry = resp.json()["entry"]
@@ -512,7 +560,8 @@ def test_idempotent_text_and_written_at(client, device_a):
     payload = {"transcript": "Offline entry written at night, calm.",
                "client_id": "local-abc-123",
                "explicit_date": "2026-12-24",
-               "written_at": "2026-12-24T23:30:00+05:30"}
+               "written_at": "2026-12-24T23:30:00+05:30",
+               "delete_generation": 0}
     first = client.post("/api/entries/text", json=payload,
                         headers=device_a).json()
     second = client.post("/api/entries/text", json=payload,
@@ -588,7 +637,7 @@ def test_audio_silence_creates_no_entry(client, device_a, monkeypatch):
     monkeypatch.setattr(sarvam_client, "transcribe_saaras", fake_stt)
     resp = client.post("/api/entries/audio",
                        files={"audio": ("entry.m4a", b"x" * 4096, "audio/mp4")},
-                       headers=device_a)
+                       data={"delete_generation": "0"}, headers=device_a)
     assert resp.status_code == 422
     assert client.get("/api/entries?include_sample=0",
                       headers=device_a).json()["entries"] == []

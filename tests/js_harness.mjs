@@ -221,7 +221,7 @@ fetchHandler = async (path, opts) => {
     return { ok: true, status: 200, json: async () => ({ ok: true, deleted: 1 }) };
   }
   if (String(path).startsWith("/api/entries?")) {
-    return { ok: true, status: 200, json: async () => ({ entries: [] }) };
+    return { ok: true, status: 200, json: async () => ({ entries: [], generation: 0 }) };
   }
   if (path === "/api/entries/audio") {
     audioUploads++;
