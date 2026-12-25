@@ -147,6 +147,7 @@ def test_decoded_audio_duration_cap_blocks_compressed_bomb(client, device_a, mon
         resp = client.post(
             endpoint,
             files={"audio": ("bomb.ogg", b"x" * 4096, "audio/ogg")},
+            data={"delete_generation": "0"} if endpoint == "/api/entries/audio" else None,
             headers=device_a,
         )
         assert resp.status_code == 413, (endpoint, resp.text)
