@@ -2061,6 +2061,24 @@ async function idbClear() {
     tx.onerror = () => reject(tx.error);
   });
 }
+const PENDING_WIPE_KEY = "aaj_pending_local_wipe";
+const pendingLocalWipe = () => !!loadJSON(PENDING_WIPE_KEY, false);
+function setPendingLocalWipe(on) {
+  if (on) saveJSON(PENDING_WIPE_KEY, true);
+  else try { localStorage.removeItem(PENDING_WIPE_KEY); } catch (e) {}
+}
+async function completePendingLocalWipe() {
+  if (!pendingLocalWipe()) return true;
+  saveLocalEntries([]);
+  try {
+    if (window.indexedDB) await idbClear();
+  } catch (e) {
+    return false;
+  }
+  setPendingLocalWipe(false);
+  const micMsg = $("#micMsg"); if (micMsg) micMsg.textContent = "";
+  return true;
+}
 let deleteEpoch = 0;
 let retryingPending = false;
 let wakeLock = null;
@@ -2088,6 +2106,8 @@ async function retryPendingAudio() {
   retryingPending = true;
   const epoch = deleteEpoch;
   try {
+    if (!(await completePendingLocalWipe())) return;
+    if (deleteEpoch !== epoch) return;
     let pending = [];
     try { pending = await idbAll(); } catch (e) {}
     pending = pending.filter((r) => r && r.kind !== "ask");
@@ -2384,15 +2404,17 @@ function saveLocalEntry(transcript) {
 
 let syncingLocals = false;
 async function syncLocalEntries(includeFailed = false) {
-  if (syncingLocals || (!includeFailed && state.backendDown)) return;
-  const queued = localEntries().filter((e) =>
-    e.is_local && (includeFailed || e.sync_state !== "failed"));
-  if (!queued.length) return;
+  if (syncingLocals) return;
   syncingLocals = true;
   const epoch = deleteEpoch;
-  let anySynced = false, anyFailed = false;
-  toast(t("syncing"));
   try {
+    if (!(await completePendingLocalWipe())) return;
+    if (deleteEpoch !== epoch || (!includeFailed && state.backendDown)) return;
+    const queued = localEntries().filter((e) =>
+      e.is_local && (includeFailed || e.sync_state !== "failed"));
+    if (!queued.length) return;
+    let anySynced = false, anyFailed = false;
+    toast(t("syncing"));
     for (const local of queued) {
       if (deleteEpoch !== epoch) return;
       const clientId = local.client_id || String(local.id).replace(/^local-/, "");
@@ -2667,8 +2689,10 @@ async function deleteAll(btn) {
   deleteEpoch++;
   try {
     await api("/api/entries", { method: "DELETE" }, 20000);
-    if (window.indexedDB) await idbClear();
+    setPendingLocalWipe(true);
     saveLocalEntries([]);
+    if (window.indexedDB) await idbClear();
+    setPendingLocalWipe(false);
     state.backendDown = false; refreshBanner();
     const micMsg = $("#micMsg"); if (micMsg) micMsg.textContent = "";
     closeEntry();
@@ -2677,6 +2701,7 @@ async function deleteAll(btn) {
     toast(t("deleteAllDone"));
   } catch (e) {
     toast(t("deleteAllFailed") + " [" + e.message + "]");
+    if (pendingLocalWipe()) loadEntries().then(renderAll).catch(() => {});
     return;
   } finally {
     btn.disabled = false; btn.classList.remove("armed"); btn.textContent = t("deleteAll");
@@ -2794,11 +2819,20 @@ function init() {
   applyLanguage(lang, { noRerender: true });
   setActiveRoute(currentScreenName());
   renderAll();
-  loadAll(false).then(() => { syncLocalEntries(); });
-  window.addEventListener("online", () => { loadAll(false).then(syncLocalEntries); retryPendingAudio(); });
-  idbAll().then((pending) => {
-    if (pending.some((r) => r && r.kind !== "ask")) showPendingRetry();
-  }).catch(() => {});
+  completePendingLocalWipe().then((ok) => {
+    if (ok) {
+      idbAll().then((pending) => {
+        if (!pendingLocalWipe() && pending.some((r) => r && r.kind !== "ask")) showPendingRetry();
+      }).catch(() => {});
+    }
+    loadAll(false).then(() => { syncLocalEntries(); });
+  });
+  window.addEventListener("online", () => {
+    completePendingLocalWipe().then(() => {
+      loadAll(false).then(syncLocalEntries);
+      retryPendingAudio();
+    });
+  });
   const recInput = $("#recoveryCode");
   if (recInput) recInput.value = deviceId;
   const copyBtn = $("#recoveryCopyBtn");

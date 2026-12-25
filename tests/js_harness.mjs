@@ -19,7 +19,7 @@ function makeFakeElement(id = "") {
     textContent: "",
     isConnected: true,
     dataset: {},
-    style: {},
+    style: { setProperty() {}, removeProperty() {} },
     _innerHTML: "",
     get innerHTML() { return this._innerHTML; },
     set innerHTML(v) { this._innerHTML = String(v); },
@@ -27,6 +27,11 @@ function makeFakeElement(id = "") {
       add: (c) => classes.add(c),
       remove: (c) => classes.delete(c),
       contains: (c) => classes.has(c),
+      toggle: (c, force) => {
+        const next = force === undefined ? !classes.has(c) : Boolean(force);
+        if (next) classes.add(c); else classes.delete(c);
+        return next;
+      },
     },
     setAttribute() {},
     getAttribute() { return ""; },
@@ -262,13 +267,20 @@ assert.equal(remaining[0].id, "local-bad");
 assert.equal(remaining[0].sync_state, "failed");
 assert.match(remaining[0].sync_error, /too long or invalid/);
 
-// 5. deleteAll() must treat IndexedDB clear() failure as failed deletion (never deleteAllDone)
+// 5. deleteAll() must treat IndexedDB clear() failure as failed deletion, set persistent wipe barrier,
+// and keep BOTH text sync and audio retries suppressed across reload until IDB succeeds
 failIdbClear = true;
 idbRecords.set("rec-stuck", { id: "rec-stuck", kind: "entry", blob: new Uint8Array([1, 2]), durationMs: 2000 });
+ctx.saveLocalEntries([
+  { id: "local-before-wipe", client_id: "c-wipe", date: "2026-12-25", transcript: "queued offline note", sync_state: "queued", is_local: true },
+]);
 lastToast = "";
 fetchHandler = async (path, opts) => {
   if (path === "/api/entries" && opts?.method === "DELETE") {
     return { ok: true, status: 200, json: async () => ({ ok: true, deleted: 0, generation: 2 }) };
+  }
+  if (String(path).startsWith("/api/entries?")) {
+    return { ok: true, status: 200, json: async () => ({ entries: [] }) };
   }
   throw new Error("unexpected fetch: " + path);
 };
@@ -276,7 +288,77 @@ await ctx.deleteAll(delBtn); // arm
 await ctx.deleteAll(delBtn); // confirm while IDB fails
 assert.ok(!lastToast.includes("All your entries are deleted"), "IDB error must block false success toast");
 assert.match(lastToast, /Couldn't finish deleting all entries/);
+assert.equal(storageMap.get("aaj_pending_local_wipe"), "true", "persistent wipe marker must be set");
+assert.equal(localEntries().length, 0, "queued local text entries cleared once server confirms delete");
+
+// Simulate page reload into a fresh JS VM context while IDB clear() STILL fails,
+// and simulate stale offline entry still present in storageMap from another tab/edge case
+storageMap.set("aaj_local_entries", JSON.stringify([
+  { id: "local-stale-after-reload", client_id: "c-reload", date: "2026-12-25", transcript: "must not upload", sync_state: "queued", is_local: true },
+]));
+let uploadedAfterReload = 0;
+let audioUploadedAfterReload = 0;
+const elements2 = new Map();
+const fakeDoc2 = {
+  body: makeFakeElement("body"),
+  documentElement: makeFakeElement("html"),
+  activeElement: null,
+  querySelector(sel) {
+    if (sel.startsWith("#")) {
+      const k = sel.slice(1);
+      if (!elements2.has(k)) elements2.set(k, makeFakeElement(k));
+      return elements2.get(k);
+    }
+    return makeFakeElement(sel);
+  },
+  querySelectorAll() { return []; },
+  createElement(tag) { return makeFakeElement(tag); },
+  addEventListener() {},
+};
+let micRetryShown = false;
+const onlineListeners = [];
+const ctx2 = {
+  ...ctx,
+  document: fakeDoc2,
+  addEventListener(ev, fn) { if (ev === "online") onlineListeners.push(fn); },
+  fetch: async (path, opts) => {
+    if (path === "/api/entries/text") { uploadedAfterReload++; return { ok: true, status: 200, json: async () => ({ entry: { id: 1 } }) }; }
+    if (path === "/api/entries/audio") { audioUploadedAfterReload++; return { ok: true, status: 200, json: async () => ({ entry: { id: 2 } }) }; }
+    if (path === "/health") return { ok: true, status: 200, json: async () => ({ ok: true, key_configured: false }) };
+    if (path === "/api/prompts") return { ok: true, status: 200, json: async () => ({ prompts: [] }) };
+    if (String(path).startsWith("/api/entries?")) return { ok: true, status: 200, json: async () => ({ entries: [] }) };
+    throw new Error("unexpected reload fetch: " + path + " " + opts?.method);
+  },
+};
+ctx2.window = ctx2;
+ctx2.self = ctx2;
+vm.createContext(ctx2);
+vm.runInContext(code + "\n;globalThis.__exports2 = { localEntries, pendingLocalWipe };", ctx2, { filename: appPath });
+const origMicEl = fakeDoc2.querySelector("#micMsg");
+origMicEl.append = () => { micRetryShown = true; };
+
+await ctx2.init();
+await new Promise((r) => setTimeout(r, 30));
+assert.equal(uploadedAfterReload, 0, "local entries must NOT upload after reload while wipe is pending");
+assert.equal(audioUploadedAfterReload, 0, "pending audio must NOT upload after reload while wipe is pending");
+assert.equal(micRetryShown, false, "pending audio retry UI must NOT show while wipe is pending");
+assert.equal(ctx2.__exports2.pendingLocalWipe(), true);
+
+// Even firing online event while IDB still fails must upload nothing
+for (const fn of onlineListeners) fn();
+await new Promise((r) => setTimeout(r, 30));
+assert.equal(uploadedAfterReload, 0);
+assert.equal(audioUploadedAfterReload, 0);
+
+// Now IndexedDB recovers: next retry / sync clears IDB + clears wipe barrier without uploading old data
 failIdbClear = false;
+for (const fn of onlineListeners) fn();
+await new Promise((r) => setTimeout(r, 30));
+assert.equal(idbRecords.size, 0, "recovered IndexedDB must finish clearing stuck recordings");
+assert.equal(ctx2.__exports2.localEntries().length, 0);
+assert.equal(ctx2.__exports2.pendingLocalWipe(), false, "wipe barrier clears once IDB cleanup completes");
+assert.equal(uploadedAfterReload, 0);
+assert.equal(audioUploadedAfterReload, 0);
 
 // 6. syncLocalEntries() receiving 409 conflict (deleted while in-flight) discards stale draft cleanly
 ctx.saveLocalEntries([

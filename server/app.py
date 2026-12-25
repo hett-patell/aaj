@@ -131,59 +131,80 @@ async def _send_413(send) -> None:
     await send({"type": "http.response.body", "body": body})
 
 
-class _AudioUploadLimitMiddleware:
-    """Reject oversized multipart audio uploads before Starlette spools them."""
+class _IngressMiddleware:
+    """Capture device delete generation at ASGI ingress before body parsing
+    and reject oversized multipart audio uploads before Starlette spools them."""
 
     _AUDIO_PATHS = frozenset({"/api/entries/audio", "/api/ask/audio"})
+    _INGRESS_GEN_PATHS = frozenset({"/api/entries/text", "/api/entries/audio"})
 
     def __init__(self, app):
         self.app = app
 
-    async def __call__(self, scope, receive, send):
-        if (scope["type"] == "http" and scope.get("method") == "POST"
-                and scope.get("path") in self._AUDIO_PATHS):
-            headers = dict(scope.get("headers") or ())
-            raw_cl = headers.get(b"content-length")
-            if raw_cl is not None:
-                try:
-                    if int(raw_cl) > MAX_AUDIO_MULTIPART_BYTES:
-                        await _send_413(send)
-                        return
-                except ValueError:
-                    pass
-            seen = 0
-            too_large = False
-            sent_started = False
-
-            async def guarded_send(message):
-                nonlocal sent_started
-                if too_large:
-                    return
-                if message["type"] == "http.response.start":
-                    sent_started = True
-                await send(message)
-
-            async def guarded_receive():
-                nonlocal seen, too_large
-                msg = await receive()
-                if msg["type"] == "http.request":
-                    seen += len(msg.get("body") or b"")
-                    if seen > MAX_AUDIO_MULTIPART_BYTES:
-                        too_large = True
-                        raise _BodyTooLargeError()
-                return msg
-
-            try:
-                await self.app(scope, guarded_receive, guarded_send)
-            except _BodyTooLargeError:
-                pass
-            if too_large and not sent_started:
-                await _send_413(send)
+    def _capture_ingress_generation(self, scope) -> None:
+        headers = dict(scope.get("headers") or ())
+        raw_dev = headers.get(b"x-device-id")
+        if raw_dev is None:
             return
+        device = raw_dev.decode("latin-1").strip()
+        if not device or device == SAMPLE_DEVICE or device in RESERVED_DEVICES:
+            return
+        if not DEVICE_ID_RE.match(device):
+            return
+        try:
+            with closing(_db()) as conn:
+                scope["aaj_ingress_gen"] = _device_generation(conn, device)
+        except Exception:
+            pass
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("method") == "POST":
+            path = scope.get("path")
+            if path in self._INGRESS_GEN_PATHS:
+                self._capture_ingress_generation(scope)
+            if path in self._AUDIO_PATHS:
+                headers = dict(scope.get("headers") or ())
+                raw_cl = headers.get(b"content-length")
+                if raw_cl is not None:
+                    try:
+                        if int(raw_cl) > MAX_AUDIO_MULTIPART_BYTES:
+                            await _send_413(send)
+                            return
+                    except ValueError:
+                        pass
+                seen = 0
+                too_large = False
+                sent_started = False
+
+                async def guarded_send(message):
+                    nonlocal sent_started
+                    if too_large:
+                        return
+                    if message["type"] == "http.response.start":
+                        sent_started = True
+                    await send(message)
+
+                async def guarded_receive():
+                    nonlocal seen, too_large
+                    msg = await receive()
+                    if msg["type"] == "http.request":
+                        seen += len(msg.get("body") or b"")
+                        if seen > MAX_AUDIO_MULTIPART_BYTES:
+                            too_large = True
+                            raise _BodyTooLargeError()
+                    return msg
+
+                try:
+                    await self.app(scope, guarded_receive, guarded_send)
+                except _BodyTooLargeError:
+                    pass
+                if too_large and not sent_started:
+                    await _send_413(send)
+                return
         await self.app(scope, receive, send)
 
 
-app.add_middleware(_AudioUploadLimitMiddleware)
+app.add_middleware(_IngressMiddleware)
 
 
 # ---------------------------------------------------------------------------
@@ -1051,7 +1072,9 @@ async def create_text_entry(payload: TextEntry, request: Request,
         payload.explicit_date or payload.diary_date or payload.date,
         payload.tz_date, payload.tz_date_explicit)
     with closing(_db()) as conn:
-        start_gen = _device_generation(conn, device)
+        start_gen = request.scope.get("aaj_ingress_gen")
+        if start_gen is None:
+            start_gen = _device_generation(conn, device)
         existing = find_by_client_id(conn, device, payload.client_id)
     if existing:
         return {"entry": existing, "deduped": True}
@@ -1122,7 +1145,9 @@ async def create_audio_entry(
             "Type your entry instead."))
     entry_date = resolve_entry_date(explicit_date, tz_date, tz_date_explicit)
     with closing(_db()) as conn:
-        start_gen = _device_generation(conn, device)
+        start_gen = request.scope.get("aaj_ingress_gen")
+        if start_gen is None:
+            start_gen = _device_generation(conn, device)
         existing = find_by_client_id(conn, device, client_id)
         keyterms = people_keyterms(conn, device)
     if existing:

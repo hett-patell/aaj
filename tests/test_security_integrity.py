@@ -362,6 +362,109 @@ def test_delete_all_generation_rejects_inflight_text_and_audio_inserts(
     asyncio.run(run_race())
 
 
+def test_delete_all_generation_captured_before_body_streaming(
+        client, device_a, monkeypatch):
+    """Delete All during an in-progress body upload must reject the upload with 409."""
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key-not-real")
+    monkeypatch.setenv("PER_IP_DAILY_CAP", "100")
+
+    async def fast_stt(*args, **kwargs):
+        return {"transcript": "Uploaded while delete happened.",
+                "language": "en-IN", "segments": 1}
+
+    async def fast_chat(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(sarvam_client, "transcribe_saaras", fast_stt)
+    monkeypatch.setattr(sarvam_client, "chat_json", fast_chat)
+
+    async def run_streaming_race():
+        transport = httpx.ASGITransport(app=app_mod.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
+            # Case 1: Slow-uploading multipart audio request paused mid-body
+            body_started = asyncio.Event()
+            release_body = asyncio.Event()
+            sent_messages = []
+            part1 = (
+                b'--race\r\nContent-Disposition: form-data; name="audio"; filename="entry.webm"\r\n'
+                b"Content-Type: audio/webm\r\n\r\n" + b"x" * 1024
+            )
+            part2 = b"y" * 1024 + b"\r\n--race--\r\n"
+            idx = 0
+
+            async def slow_audio_receive():
+                nonlocal idx
+                if idx == 0:
+                    idx = 1
+                    body_started.set()
+                    await release_body.wait()
+                    return {"type": "http.request", "body": part1, "more_body": True}
+                return {"type": "http.request", "body": part2, "more_body": False}
+
+            async def send(msg):
+                sent_messages.append(msg)
+
+            scope_audio = {
+                "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+                "method": "POST", "path": "/api/entries/audio",
+                "raw_path": b"/api/entries/audio", "query_string": b"",
+                "headers": [
+                    (b"x-device-id", device_a["X-Device-Id"].encode()),
+                    (b"content-type", b"multipart/form-data; boundary=race"),
+                ],
+            }
+            upload_task = asyncio.create_task(app_mod.app(scope_audio, slow_audio_receive, send))
+            await body_started.wait()
+
+            # Delete All completes BEFORE upload body finishes arriving
+            del1 = await ac.delete("/api/entries", headers=device_a)
+            assert del1.status_code == 200 and del1.json()["generation"] == 1
+            release_body.set()
+            await upload_task
+            assert sent_messages[0]["status"] == 409
+
+            # Case 2: Slow-uploading typed JSON request paused mid-body
+            body_started.clear()
+            release_body.clear()
+            text_msgs = []
+            text_step = 0
+
+            async def slow_text_receive():
+                nonlocal text_step
+                if text_step == 0:
+                    text_step = 1
+                    body_started.set()
+                    await release_body.wait()
+                    return {"type": "http.request", "body": b'{"transcript":', "more_body": True}
+                return {"type": "http.request", "body": b'"Typed mid-delete"}', "more_body": False}
+
+            async def send_text(msg):
+                text_msgs.append(msg)
+
+            scope_text = {
+                "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+                "method": "POST", "path": "/api/entries/text",
+                "raw_path": b"/api/entries/text", "query_string": b"",
+                "headers": [
+                    (b"x-device-id", device_a["X-Device-Id"].encode()),
+                    (b"content-type", b"application/json"),
+                ],
+            }
+            text_task = asyncio.create_task(app_mod.app(scope_text, slow_text_receive, send_text))
+            await body_started.wait()
+
+            del2 = await ac.delete("/api/entries", headers=device_a)
+            assert del2.status_code == 200 and del2.json()["generation"] == 2
+            release_body.set()
+            await text_task
+            assert text_msgs[0]["status"] == 409
+
+            listed = await ac.get("/api/entries?include_sample=0", headers=device_a)
+            assert listed.json()["entries"] == []
+
+    asyncio.run(run_streaming_race())
+
+
 def test_ffmpeg_blocks_playlists_and_enforces_protocol_format_whitelists(
         tmp_path, monkeypatch):
     """Playlists/SSRF payloads must be rejected pre-FFmpeg and whitelists/env enforced."""
