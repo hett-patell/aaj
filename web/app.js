@@ -1225,7 +1225,7 @@ async function toggleRecording(kind) {
   const msgEl = $("#micMsg");
   if (state.recording) { state.recording.stop(); return; }
   if (state.micBusy) return; /* double-tap race guard */
-  if (!ensurePrivacy(() => toggleRecording(kind))) return;
+  if (!privacyAccepted()) { ensurePrivacy(() => toggleRecording(kind)); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia ||
       !window.MediaRecorder) {
     state.micError = "MediaRecorder/getUserMedia unavailable";
