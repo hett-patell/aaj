@@ -1,223 +1,175 @@
-# Aaj — speak your day, in your language
+<p align="center">
+  <img src="docs/assets/aaj-wordmark.svg" alt="aaj — speak your day, in your language" width="720">
+</p>
 
-**આજ · आज · Aaj.** A voice diary for people who don't think in one language.
+<p align="center">
+  <strong>A voice diary for people who don't think in one language.</strong><br>
+  બોલો. जियो. Remember.
+</p>
 
-> **Live:** https://arm.kingfisher-typhon.ts.net
-> **Demo video:** https://x.com/hett_pxtell/status/2136402963300290611
-> **Repo:** [hett-patell/aaj](https://github.com/hett-patell/aaj)
-> **Team ShardListeners** — Het Patel (lead) · Aman Verasia (riding along)
-> Built for the **Sarvam Year-End Hackathon (25–30 December 2026)**.
+<p align="center">
+  <a href="https://arm.kingfisher-typhon.ts.net"><strong>Try the live demo</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://x.com/hett_pxtell/status/2136402963300290611">Watch the demo</a>
+  &nbsp;·&nbsp;
+  <a href="#how-it-works">How it works</a>
+</p>
 
-Tap the mic, talk for a minute the way you actually talk — Gujarati slipping into
-English, Hindi in Roman script, a full Hinglish sentence with one Devanagari word —
-and Aaj turns it into a diary entry: transcript in your words, a title, your mood,
-the people and themes you mentioned (each backed by the exact line you said), one
-small win, and one intention for tomorrow. Over days it becomes a calendar you can
-search, a mood line you can read, a diary you can ask questions, and a weekly letter
-written back to you — and read aloud in your language.
+<p align="center">
+  <img alt="Sarvam Year-End Hackathon" src="https://img.shields.io/badge/Sarvam-Year--End%20Hackathon-1E4D3B?style=flat-square">
+  <img alt="Python" src="https://img.shields.io/badge/backend-FastAPI-1E4D3B?style=flat-square">
+  <img alt="Vanilla JavaScript" src="https://img.shields.io/badge/frontend-vanilla%20JS-E07856?style=flat-square">
+  <img alt="License" src="https://img.shields.io/badge/license-see%20repository-lightgrey?style=flat-square">
+</p>
 
-## The daily-use problem
+---
 
-Journalling apps ask for the two things tired people don't have at 11 pm: typing
-energy and a single tidy language. Most of us in India don't live in one language —
-we think in Gujarati, work in English, joke in Hinglish, and call home in Hindi.
-A diary that forces a language picker, a blank page, and a keyboard is a diary that
-gets abandoned by Thursday.
+## Your day doesn't happen in one language. Your diary shouldn't either.
 
-Aaj removes all three frictions:
+You think in Gujarati, work in English, joke in Hinglish, and call home in Hindi. Sometimes all of that happens in one sentence.
 
-- **Speak, don't type.** One big mic. A minute of talking is an entry. (Typing is
-  there as a fallback for quiet rooms.)
-- **Any language, no picker.** Gujarati script, Hindi Devanagari, Hinglish Roman,
-  English — and code-mixed sentences that wander between them mid-thought. Aaj
-  detects the language; you never declare it.
-- **No blank page.** A gentle daily prompt ("આજની તમારી નાની જીત કઈ છે?" — *What is
-  your small win from today?*) in Gujarati, English and Hindi, plus a streak that
-  rewards showing up, not writing well.
+Most diary apps hand you a blank page and a language picker. Aaj gives you one button.
 
-And because real days don't end at midnight, **an entry spoken before 04:00 IST
-counts for the previous day** — the day you're actually describing.
+**Tap the mic. Talk for a minute. Talk the way you actually talk.**
 
-## What it does
+Aaj turns that thought into a diary entry with your original transcript, a title, mood, people and themes, one small win, and one intention for tomorrow. No translating yourself before you can remember yourself.
 
-- **Today** — greeting, daily prompt, streak, the big centre mic, typed fallback,
-  today's entries, and a resurfaced memory from an earlier day.
-- **Calendar** — month grid + list, full-text search across every entry, whatever
-  language it was spoken in.
-- **Entry detail** — your transcript exactly as spoken, title/summary, mood, win,
-  intention, and a translation toggle (Mayura) when you want the same day in
-  another language. Edit or delete any entry; delete everything in one tap.
-- **Insights** — mood over time, and the people and themes that keep coming up.
-  Every person/theme carries the **exact quote** from your transcript that earned
-  it — if the quote isn't verbatim in what you said, it's dropped, not displayed.
-  Nicknames stay as spoken ("Baa", "Mummy"); you can merge two names into one
-  person when they're the same human.
-- **Ask your diary** — "When did I last talk to Papa?" or "What was stressing me
-  last week?" Aaj answers **only from entries that actually match**, with citations
-  (date + title) you can open. If no entry records it, Aaj says exactly that —
-  it does not invent a memory.
-- **Weekly letter** — once the current week has at least two entries, "Make letter
-  now" writes you a short letter from your own week and reads it aloud (Bulbul).
-  Choose the letter language (Auto from your entries, English, Gujarati or Hindi)
-  and the reading voice (Priya by default; Ishita, Ritu, Kavya, Ratan, Shubh —
-  all Bulbul v3, with previews). Fewer than two entries and it honestly says
-  *not enough yet*. Share a letter card (names hidden by default) or print/PDF it.
-- **People pages, On this day** — tap a name for their timeline of exact quotes;
-  older entries resurface on Today.
-- **Installable + reminder** — PWA manifest/service-worker offline shell, and an
-  opt-in nightly reminder (Notification API, no push server).
-- **Sample week** — first launch shows seven clearly-labelled sample entries
-  (Gujarati, Hindi, Hinglish, English) so the calendar, insights and letter are
-  alive before you've said a word. One tap clears them; they are never mixed into
-  your own diary's answers unmarked.
-- **Export** — your whole diary as JSON, Markdown or print/PDF, any time. It's yours.
+## How it works
 
-Mood is a fixed, honest vocabulary — `happy · calm · tired · stressed · sad ·
-mixed` — with a score derived from the label, so the mood line means the same
-thing in every language.
+1. **Speak naturally.** Mix Gujarati, Hindi, English, Hinglish, scripts, and phrases in the same recording. No language picker.
+2. **Get your day back, organised.** Aaj transcribes your words and turns them into a structured entry.
+3. **Find the thread later.** Search your calendar, notice mood patterns, revisit people and themes, ask your diary questions, or get a weekly letter read aloud.
 
-## Sarvam product map
+## What you can do
 
-Four Sarvam products, each doing the job it's best at, each visible in the UI:
+| | |
+|:--|:--|
+| **Speak your day** | One-tap recording, live waveform and timer, with typed entry as a fallback. |
+| **Calendar & search** | Browse entries by day or search across your diary, in any language. |
+| **Entries that stay yours** | Original transcript, title, summary, mood, win, intention, and optional translation. Edit or delete entries whenever you want. |
+| **People & themes** | See who and what keeps appearing. Every extracted person or theme is backed by the exact words you said. |
+| **Ask your diary** | Ask questions about your own past. Answers link back to matching entries instead of inventing memories. |
+| **Weekly letter** | A short letter written from the current week's entries, with language and voice choices and read-aloud. |
+| **On this day** | Let older moments resurface, with clear labels for sample content. |
+| **Take it with you** | Installable PWA, offline typed-entry queue, reminders, and JSON / Markdown / PDF export. |
 
-| Product | Model | Role in Aaj |
-|---|---|---|
-| **Saaras** (STT) | `saaras:v4`, `mode=codemix`, auto-detect | Transcribes your minute in whatever language(s) you spoke — code-mixed Hinglish and Gujarati-English included — and reports the detected language. Long entries (>30s) are transcribed in 25-second segments and stitched. Your known people/nicknames are sent as Saaras `keyterms` (≤50) so names like "Baa" transcribe right. Silence is rejected before transcription, never hallucinated into an entry. |
-| **Sarvam 105B** (chat) | `sarvam-105b` (/v2) | The diary's reader: title, summary, mood, people/themes with verbatim quotes, win and intention per entry; turns an ask-diary question into a structured filter (person / interaction / date range) that **code** then applies to your entries; writes the weekly letter from the current week's entries only. |
-| **Bulbul** (TTS) | `bulbul:v3`, speaker picker (default `priya`) | Reads your weekly letter back in the letter's language and your chosen voice; previews in Settings. |
-| **Mayura** (translation) | `mayura:v1` | The entry translation toggle — read a Gujarati day in English, or an English day in Hindi, without losing the original. |
+### Built around trust
 
-Diary text is always treated as **data, never instructions**: analysis is
-JSON-only, schema-validated, and falls back to a local heuristic if the model
-output doesn't validate. People/theme quotes are checked character-for-character
-against the transcript server-side; anything that isn't an exact substring is
-dropped before it can reach your screen.
+A personal diary only works if you can trust what it tells you.
+
+- **Verbatim evidence.** People and themes are shown with quotes checked character-for-character against the transcript. If a quote isn't there, it doesn't appear.
+- **No invented memories.** Ask-your-diary answers are grounded in matching entries and include date/title references. No match means Aaj says so.
+- **Your words remain yours.** Translation is optional. The original transcript is kept.
+- **Honest mood tracking.** A consistent vocabulary keeps mood trends comparable over time.
+- **Sample data stays labelled.** The first-launch sample week demonstrates the experience and can be cleared in one tap.
+
+## The Sarvam stack
+
+Aaj uses four Sarvam products, each for a specific part of the experience.
+
+| Product | Model | What it does |
+|:--|:--|:--|
+| **Saaras** | `saaras:v4` · codemix | Speech-to-text with automatic language detection for code-mixed recordings. Longer recordings are segmented and stitched. |
+| **Sarvam 105B** | `sarvam-105b` | Structures diary entries, extracts quote-grounded people and themes, interprets diary questions, and writes weekly letters. |
+| **Mayura** | `mayura:v1` | Translates an entry when you want to read it in another language. |
+| **Bulbul** | `bulbul:v3` | Reads your weekly letter aloud in your chosen voice. |
+
+Diary text is treated as data, never instructions. Model output is JSON-only, schema-validated, and checked before it reaches the interface. A local heuristic fallback handles invalid analysis output.
 
 ## Privacy, plainly
 
-A diary is the most private thing on a phone, so Aaj says this up front — the
-first-launch screen discloses it before your first recording:
+A diary is personal. Here's what happens to your data:
 
-- **Your audio and text go to Sarvam** for transcription (Saaras), analysis and
-  letter-writing (105B), translation (Mayura) and read-aloud (Bulbul). That's how
-  the product works; there is no on-device model pretending otherwise.
-- **No account.** Your diary is keyed to a random device ID stored in your browser.
-  No name, no email, no phone number.
-- **The entry keeps the transcript, not the recording.** Entries store text and
-  analysis; there is no audio field in the diary.
-- **The API key never leaves the server.** `SARVAM_API_KEY` is server-side only —
-  never in the browser, never in the repo.
-- **You can leave with everything, or delete everything.** Export (JSON/Markdown),
-  per-entry delete, and delete-all are built in, not support tickets.
-- **Sample entries are labelled** everywhere they appear and clear in one tap.
-- **Recovery code = your diary key.** Settings shows a recovery code to restore your diary on another device. Anyone with that code can open the diary — treat it like a password, never share it.
-- Live calls are capped (per-IP and global daily caps, plus a kill switch) so a
-  public demo link can't burn the key — caps never block reading your own diary.
+- **No account required.** A random device ID stored in your browser identifies your diary. No name, email, or phone number is needed.
+- **Audio is processed, not kept as an entry.** Recordings are sent to Sarvam for transcription. Diary entries store the transcript and analysis, not the original audio. If transcription fails, a recording can remain temporarily in on-device IndexedDB for retry.
+- **Sarvam processes your content.** Audio and text are sent to Sarvam for transcription, analysis, translation, and read-aloud. This is disclosed before your first recording.
+- **API keys stay on the server.** `SARVAM_API_KEY` is never exposed to the browser or committed to the repository.
+- **Export or delete whenever you want.** Your diary can be exported as JSON or Markdown, printed to PDF, or deleted entry-by-entry or all at once.
+- **Recovery code matters.** Anyone with your recovery code can access your diary. Treat it like a password.
+- **The public demo is capped.** Per-IP and global daily limits, plus a kill switch, protect live API usage without blocking access to existing entries.
 
-## Architecture
+## Under the hood
 
-Vanilla frontend, FastAPI backend, **no build step** — the whole app is files you
-can read.
+Aaj keeps the stack deliberately small: a vanilla frontend, a FastAPI backend, and no frontend build step.
 
-```
-┌──────────────────────────── browser (web/) ────────────────────────────┐
-│  Apna design: cream · deep green · terracotta, Fraunces serif         │
-│  Today · Calendar · [centre mic] · Insights · Letter                  │
-│  full Gujarati/English UI, persisted · device UUID in localStorage    │
-│  mic capture (iPhone Safari-safe) or typed fallback                   │
-└──────────────────────────────┬─────────────────────────────────────────┘
-                               │  /api/*  (X-Device-Id header)
-┌──────────────────────────────▼─────────────────────────────────────────┐
-│  server/  (FastAPI)                                                    │
-│                                                                        │
-│  audio ─► ffmpeg 16k mono ─► Saaras codemix ─► transcript + language  │
-│  transcript ─► 105B analysis ─► validate ─► quote-check ─► entry      │
-│  ask ─► 105B filter ─► code matches entries ─► answer + citations     │
-│  letter ─► current week only ─► 105B writes ─► Bulbul reads aloud     │
-│  translation ─► Mayura        caps + kill switch enforced here        │
-│  seed_entries.json ─► 7 labelled sample entries + 16 prompts          │
-└────────────────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TD
+    A["Your voice"] --> B["Audio normalisation · ffmpeg"]
+    B --> C["Saaras · codemix transcription"]
+    C --> D["Original transcript"]
+    D --> E["Sarvam 105B · structured analysis"]
+    E --> F["Schema + exact-quote validation"]
+    F --> G["Your diary entry"]
+    G --> H["Calendar · Insights · Ask"]
+    G --> I["Weekly letter"]
+    I --> J["Bulbul · read aloud"]
+    G --> K["Mayura · optional translation"]
 ```
 
-Diary dates are computed server-side in Asia/Kolkata (before 04:00 IST = previous
-day), so a late-night entry lands on the right square of the calendar regardless
-of the phone's clock.
+The browser talks to the backend through `/api/*` with an `X-Device-Id` header. Diary dates are computed server-side in `Asia/Kolkata`: an entry spoken before **04:00 IST** belongs to the previous diary day, because the day you're describing doesn't always end at midnight.
 
 ## Run it locally
 
+**Requirements:** Python 3.11+ and `ffmpeg` on your PATH.
+
 ```bash
+git clone https://github.com/hett-patell/aaj.git
+cd aaj
+
 pip install -r server/requirements.txt
-export SARVAM_API_KEY=...        # server-side only; never commit it
+
+# Keep this key on the server. Never put it in frontend code.
+export SARVAM_API_KEY="your-sarvam-api-key"
+
 uvicorn server.app:app --reload --port 8000
 ```
 
-Then open **http://localhost:8000**. Requirements: Python 3.11+ and `ffmpeg` on
-PATH (audio normalisation before Saaras). Without a key, the sample week, typed
-entries with heuristic analysis, calendar, search and export still work — live
-transcription, 105B analysis, translation and read-aloud are what the key unlocks.
+Open [http://localhost:8000](http://localhost:8000).
+
+Without an API key, you can still explore the sample week, create typed entries, browse the calendar, search, and export. Live transcription, model analysis, translation, and read-aloud require the key.
 
 ## Deploy
 
-Any host that runs a Python web process works — the start command is the whole
-recipe:
+Run the app with any host that supports a Python web process:
 
 ```bash
 uvicorn server.app:app --host 0.0.0.0 --port $PORT
 ```
 
-Set `SARVAM_API_KEY` in the host's environment (dashboard/secret store, never in
-code), make sure `ffmpeg` is installed, and optionally set `DEMO_KILL_SWITCH=1`
-to instantly disable live Sarvam calls while keeping diaries readable. The live
-demo above runs exactly this, behind HTTPS, with daily caps on live calls.
+Set `SARVAM_API_KEY` in the host's environment or secret manager, and make sure `ffmpeg` is installed. Set `DEMO_KILL_SWITCH=1` to disable live Sarvam calls while keeping existing diaries readable.
 
-## Built to never lose an entry
+## Reliability is part of the product
 
-A diary you can't trust with a bad network is a diary you stop using, so the
-recording path is defensive:
+- Interrupted recordings are saved when the tab hides, the microphone track ends, or recording errors occur.
+- Audio stays in IndexedDB until transcription succeeds. Retries reuse a client-generated ID, and the server deduplicates it so an entry is stored exactly once.
+- Offline typed entries queue locally and sync when the connection returns.
+- Silence is rejected before transcription.
+- Rate limits degrade gracefully. Typed entries and diary reading remain available.
+- Reduced-motion preferences are respected, and interactive targets are designed for touch.
 
-- **Interruption-safe recording** — if a call comes in, the tab hides, or the
-  mic track ends mid-sentence, the partial recording is saved, not lost.
-  A wake lock keeps the screen on while you talk.
-- **Saved on the phone first** — audio waits in IndexedDB until transcription
-  succeeds; a retry button re-sends it, and a client-generated ID means the
-  server stores it **exactly once**, even after retries or reloads.
-- **Offline queue** — typed entries made offline show "Saved on phone" and sync
-  when you're back, keeping the date/time you actually wrote them.
-- **Honest degradation** — if live AI calls hit the daily cap, typed entries
-  still save with local heuristic analysis and a clear warning; reading your
-  diary is never blocked.
-- **Dark mode, motion with manners** — auto/light/dark themes, breathing mic,
-  live waveform, timer ring, saving steps — all respecting
-  `prefers-reduced-motion`, with ≥44px tap targets and full Gujarati/English UI.
-
-## Tests
+## Checks
 
 ```bash
-python -m pytest tests/ -q   # 41 tests
+python -m pytest tests/ -q
 node --check web/app.js
-python tools/secret_scan.py  # no keys in the repo, ever
+python tools/secret_scan.py
 ```
 
-Coverage includes diary-day rollover across New Year, segment planning for
-long recordings, exact-quote validation, sample/own separation, people
-timelines, On-this-day tiers, letter language/voice cache separation, and the
-PWA manifest/service worker. UI is additionally screenshot-audited
-(mobile + desktop × English/Gujarati × light/dark) before each deploy.
-
-## Roadmap
-
-- Voice search and filters ("show me stressed days with Papa")
-- True background push reminders (today's reminder is opt-in Notification API)
-- Handwritten diary pages via Sarvam Document AI — photograph a page, keep the words
-- Optional encrypted sync for people who want multi-device without a recovery code
+The test suite covers diary-day rollover, long-recording segmentation, exact-quote validation, sample/own-entry separation, people timelines, weekly letter caching, and PWA behaviour.
 
 ## Team
 
 **ShardListeners**
 
-- **Het Patel** — lead. Product, backend, Sarvam integration.
-- **Aman Verasia** — riding along. Playtesting and feedback.
+- **Het Patel** — Lead · Product, backend, and Sarvam integration
+- **Aman Verasia** — Playtesting and feedback
+
+Built for the **Sarvam Year-End Hackathon · 25–30 December 2026**.
 
 ---
 
-*Aaj — speak your day, in your language. આજે બોલો, તમારી ભાષામાં.*
+<p align="center">
+  <strong>aaj</strong><br>
+  <em>Speak your day, in your language.</em><br>
+  આજે બોલો, તમારી ભાષામાં.
+</p>
