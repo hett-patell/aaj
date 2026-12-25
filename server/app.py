@@ -407,6 +407,14 @@ def _meta_set(conn, device_id: str, key: str, value: str) -> None:
         (device_id, key, value))
 
 
+def _device_generation(conn, device: str) -> int:
+    raw = _meta_get(conn, device, "delete_gen")
+    try:
+        return max(0, int(raw)) if raw is not None else 0
+    except ValueError:
+        return 0
+
+
 # ---------------------------------------------------------------------------
 # Sample seed (server/seed_entries.json, re-dated to the last 7 diary days)
 # ---------------------------------------------------------------------------
@@ -674,11 +682,24 @@ def parse_written_at(raw: str | None) -> str | None:
 def insert_entry(conn, device: str, entry_date: date, transcript: str,
                  language: str, analysis: dict,
                  duration_ms: int | None, client_id: str | None = None,
-                 created_at: str | None = None) -> dict:
-    existing = find_by_client_id(conn, device, client_id)
-    if existing:
-        return existing
+                 created_at: str | None = None,
+                 expected_gen: int | None = None) -> dict:
+    use_explicit_tx = expected_gen is not None
+    if use_explicit_tx:
+        conn.execute("BEGIN IMMEDIATE")
     try:
+        if expected_gen is not None and _device_generation(conn, device) != expected_gen:
+            if use_explicit_tx:
+                conn.execute("ROLLBACK")
+            raise HTTPException(
+                status_code=409,
+                detail="Diary was cleared while saving this entry.",
+            )
+        existing = find_by_client_id(conn, device, client_id)
+        if existing:
+            if use_explicit_tx:
+                conn.execute("COMMIT")
+            return existing
         cursor = conn.execute(
             "INSERT INTO entries(device_id,date,created_at,transcript,language,"
             "title,summary,mood_label,mood_score,people,themes,win,intention,"
@@ -691,13 +712,22 @@ def insert_entry(conn, device: str, entry_date: date, transcript: str,
              json.dumps(analysis["themes"], ensure_ascii=False),
              analysis["win"], analysis["intention"], duration_ms,
              client_id or None))
+        if use_explicit_tx:
+            conn.execute("COMMIT")
+        else:
+            conn.commit()
     except sqlite3.IntegrityError:
         conn.rollback()
         existing = find_by_client_id(conn, device, client_id)
         if existing:
             return existing
         raise
-    conn.commit()
+    except HTTPException:
+        raise
+    except Exception:
+        if use_explicit_tx:
+            conn.execute("ROLLBACK")
+        raise
     row = conn.execute("SELECT * FROM entries WHERE id=?",
                        (cursor.lastrowid,)).fetchone()
     return row_to_entry(row)
@@ -713,10 +743,11 @@ _ANALYSIS_SYSTEM = (
     "1-2 sentence summary, \"mood_label\": one of happy|calm|tired|stressed|"
     "sad|mixed, \"people\": [{\"name\": name or nickname exactly as spoken, "
     "\"quote\": exact substring of the entry mentioning them}], \"themes\": "
-    "[{\"name\": short theme, \"quote\": exact substring}], \"win\": one win "
-    "from the day or \"\", \"intention\": one intention for tomorrow or \"\"}. "
-    "Quotes MUST be copied character-for-character from the entry. "
-    "Do not invent people, themes, wins or intentions."
+    "[{\"name\": short theme, \"quote\": exact substring}], \"win\": exact win "
+    "phrase copied from the entry or \"\", \"intention\": exact tomorrow "
+    "intention copied from the entry or \"\"}. "
+    "All quotes, wins, and intentions MUST be copied character-for-character "
+    "from the entry. Never invent people, themes, wins or intentions."
 )
 
 
@@ -1020,6 +1051,7 @@ async def create_text_entry(payload: TextEntry, request: Request,
         payload.explicit_date or payload.diary_date or payload.date,
         payload.tz_date, payload.tz_date_explicit)
     with closing(_db()) as conn:
+        start_gen = _device_generation(conn, device)
         existing = find_by_client_id(conn, device, payload.client_id)
     if existing:
         return {"entry": existing, "deduped": True}
@@ -1034,11 +1066,12 @@ async def create_text_entry(payload: TextEntry, request: Request,
     analysis = await analyse(transcript, live)
     language = payload.language if payload.language and LANG_RE.match(payload.language) \
         else heuristic.detect_language(transcript)
-    with closing(_db()) as conn:
+    with closing(_db(isolation_level=None)) as conn:
         entry = insert_entry(conn, device, entry_date, transcript, language,
                              analysis, payload.duration_ms,
                              client_id=payload.client_id,
-                             created_at=parse_written_at(payload.written_at))
+                             created_at=parse_written_at(payload.written_at),
+                             expected_gen=start_gen)
     return {"entry": entry, **({"warning": warning} if warning else {})}
 
 
@@ -1089,6 +1122,7 @@ async def create_audio_entry(
             "Type your entry instead."))
     entry_date = resolve_entry_date(explicit_date, tz_date, tz_date_explicit)
     with closing(_db()) as conn:
+        start_gen = _device_generation(conn, device)
         existing = find_by_client_id(conn, device, client_id)
         keyterms = people_keyterms(conn, device)
     if existing:
@@ -1116,10 +1150,11 @@ async def create_audio_entry(
     language = detected if detected and LANG_RE.match(str(detected)) \
         else heuristic.detect_language(transcript)
     analysis = await analyse(transcript, live=True)
-    with closing(_db()) as conn:
+    with closing(_db(isolation_level=None)) as conn:
         entry = insert_entry(conn, device, entry_date, transcript, language,
                              analysis, duration_ms, client_id=client_id,
-                             created_at=parse_written_at(written_at))
+                             created_at=parse_written_at(written_at),
+                             expected_gen=start_gen)
     return {"entry": entry}
 
 
@@ -1201,11 +1236,18 @@ def delete_all_entries(x_device_id: str | None = Header(None)) -> dict:
     device = device_id_header(x_device_id)
     if device == SAMPLE_DEVICE:
         raise HTTPException(status_code=403, detail="Sample diary is read-only.")
-    with closing(_db()) as conn:
-        cursor = conn.execute("DELETE FROM entries WHERE device_id=?", (device,))
-        invalidate_letter_cache(conn, device)
-        conn.commit()
-    return {"ok": True, "deleted": cursor.rowcount}
+    with closing(_db(isolation_level=None)) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            new_gen = _device_generation(conn, device) + 1
+            _meta_set(conn, device, "delete_gen", str(new_gen))
+            cursor = conn.execute("DELETE FROM entries WHERE device_id=?", (device,))
+            invalidate_letter_cache(conn, device)
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+    return {"ok": True, "deleted": cursor.rowcount, "generation": new_gen}
 
 
 @app.get("/api/entries/{entry_id}/translation")

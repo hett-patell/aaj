@@ -267,6 +267,25 @@ def heuristic_analysis(transcript: str) -> dict:
     }
 
 
+def _ground_span(raw_val, transcript: str, fallback: str) -> str:
+    """Ensure win/intention exists in the original transcript; fall back to
+    heuristic transcript extraction or empty string if invented."""
+    if isinstance(raw_val, dict):
+        raw_val = raw_val.get("quote") or raw_val.get("text") or ""
+    cand = " ".join(str(raw_val or "").split()).strip()[:300]
+    if not cand:
+        return ""
+    norm_tx = " ".join(transcript.split())
+    norm_cf = norm_tx.casefold()
+    cand_cf = cand.casefold()
+    if cand_cf in norm_cf:
+        if len(norm_cf) == len(norm_tx):
+            idx = norm_cf.find(cand_cf)
+            return norm_tx[idx:idx + len(cand)][:300]
+        return cand
+    return fallback
+
+
 def validate_analysis(raw, transcript: str) -> dict:
     """Validate a model/seed analysis dict; fall back per-field to the
     heuristic so a partial/garbled model reply still yields a full entry."""
@@ -284,9 +303,11 @@ def validate_analysis(raw, transcript: str) -> dict:
                    or fallback["summary"],
         "mood_label": mood_label,
         "mood_score": mood_score,
-        # Model tags that fail quote validation are dropped, not replaced.
+        # Model tags/wins/intentions not grounded in the transcript are dropped
+        # or replaced by grounded heuristic spans.
         "people": people,
         "themes": themes,
-        "win": str(raw.get("win") or "").strip()[:300],
-        "intention": str(raw.get("intention") or "").strip()[:300],
+        "win": _ground_span(raw.get("win"), transcript, fallback["win"]),
+        "intention": _ground_span(raw.get("intention"), transcript,
+                                  fallback["intention"]),
     }

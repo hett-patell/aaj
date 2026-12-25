@@ -12,10 +12,11 @@ import sys
 from pathlib import Path
 
 from fastapi.testclient import TestClient
+import httpx
 import pytest
 
 from server import app as app_mod
-from server import sarvam_client
+from server import heuristic, sarvam_client
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -286,6 +287,224 @@ def test_quota_atomic_across_multiple_processes(tmp_path):
     assert total == 5
 
 
+def test_delete_all_generation_rejects_inflight_text_and_audio_inserts(
+        client, device_a, monkeypatch):
+    """In-flight creates started before Delete All must fail with 409, not resurrect."""
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key-not-real")
+    monkeypatch.setenv("PER_IP_DAILY_CAP", "100")
+
+    async def run_race():
+        transport = httpx.ASGITransport(app=app_mod.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
+            # 1. Text create paused in Sarvam chat while Delete All commits
+            started = asyncio.Event()
+            release = asyncio.Event()
+
+            async def slow_chat(system, user, max_tokens=900):
+                started.set()
+                await release.wait()
+                return None
+
+            monkeypatch.setattr(sarvam_client, "chat_json", slow_chat)
+            create_task = asyncio.create_task(ac.post(
+                "/api/entries/text",
+                json={"transcript": "In-flight thought during delete."},
+                headers=device_a,
+            ))
+            await started.wait()
+            del_resp = await ac.delete("/api/entries", headers=device_a)
+            assert del_resp.status_code == 200 and del_resp.json()["generation"] == 1
+            release.set()
+            r1 = await create_task
+            assert r1.status_code == 409
+
+            listed = await ac.get("/api/entries?include_sample=0", headers=device_a)
+            assert listed.json()["entries"] == []
+
+            # 2. Audio create paused in Sarvam STT while Delete All commits
+            started.clear()
+            release.clear()
+
+            async def slow_stt(*args, **kwargs):
+                started.set()
+                await release.wait()
+                return {"transcript": "Audio spoken right before delete.",
+                        "language": "en-IN", "segments": 1}
+
+            async def fast_chat(*args, **kwargs):
+                return None
+
+            monkeypatch.setattr(sarvam_client, "transcribe_saaras", slow_stt)
+            monkeypatch.setattr(sarvam_client, "chat_json", fast_chat)
+            audio_task = asyncio.create_task(ac.post(
+                "/api/entries/audio",
+                files={"audio": ("entry.webm", b"x" * 2048, "audio/webm")},
+                headers=device_a,
+            ))
+            await started.wait()
+            del_resp2 = await ac.delete("/api/entries", headers=device_a)
+            assert del_resp2.status_code == 200 and del_resp2.json()["generation"] == 2
+            release.set()
+            r2 = await audio_task
+            assert r2.status_code == 409
+
+            listed2 = await ac.get("/api/entries?include_sample=0", headers=device_a)
+            assert listed2.json()["entries"] == []
+
+            # 3. Fresh entry after Delete All succeeds cleanly
+            r3 = await ac.post(
+                "/api/entries/text",
+                json={"transcript": "Fresh entry after wipe."},
+                headers=device_a,
+            )
+            assert r3.status_code == 200
+
+    asyncio.run(run_race())
+
+
+def test_ffmpeg_blocks_playlists_and_enforces_protocol_format_whitelists(
+        tmp_path, monkeypatch):
+    """Playlists/SSRF payloads must be rejected pre-FFmpeg and whitelists/env enforced."""
+    monkeypatch.setenv("SARVAM_API_KEY", "super-secret-live-key")
+
+    async def fail_ffmpeg(*args, **kwargs):
+        raise AssertionError("ffmpeg must not run on playlist payloads")
+
+    async def fail_stt(*args, **kwargs):
+        raise AssertionError("Sarvam must not be called on playlist payloads")
+
+    monkeypatch.setattr(sarvam_client, "_ffmpeg", fail_ffmpeg)
+    monkeypatch.setattr(sarvam_client, "_saaras_once", fail_stt)
+
+    malicious_payloads = [
+        b"#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:0\nhttp://127.0.0.1:8080/internal\n",
+        b"#EXT-X-KEY:METHOD=AES-128,URI=\"http://169.254.169.254/latest/meta-data/\"\n",
+        b"<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\"><BaseURL>http://10.0.0.1/x</BaseURL></MPD>",
+        b"ffconcat version 1.0\nfile file:///etc/passwd\n",
+        b"[playlist]\nFile1=http://localhost:8000/secret\n",
+    ]
+    for payload in malicious_payloads:
+        assert asyncio.run(sarvam_client.transcribe_saaras(payload)) is None
+
+    # Verify whitelist placement before -i AND stripped subprocess env/cwd
+    seen_args = []
+    seen_subprocess_kwargs = {}
+
+    async def record_ffmpeg(args, stdin=None, timeout=20.0):
+        seen_args.append(list(args))
+        return 0, b"RIFF" + b"\x00" * 40 + b"\x00\x40" * (16000 * 5), b""
+
+    monkeypatch.setattr(sarvam_client, "_ffmpeg", record_ffmpeg)
+    asyncio.run(sarvam_client._to_wav16k(b"\x1a\x45\xdf\xa3" + b"\x00" * 64, loudnorm=False))
+    in_idx = seen_args[0].index("-i")
+    pw_idx = seen_args[0].index("-protocol_whitelist")
+    fw_idx = seen_args[0].index("-format_whitelist")
+    assert pw_idx < in_idx and seen_args[0][pw_idx + 1] == "pipe"
+    assert fw_idx < in_idx and seen_args[0][fw_idx + 1] == sarvam_client.AUDIO_FORMAT_WHITELIST
+
+    asyncio.run(sarvam_client._split_wav(b"RIFF" + b"\x00" * 40 + b"\x00\x40" * (16000 * 30)))
+    split_in_idx = seen_args[1].index("-i")
+    assert seen_args[1][seen_args[1].index("-protocol_whitelist") + 1] == "file"
+    assert seen_args[1].index("-protocol_whitelist") < split_in_idx
+    assert seen_args[1][seen_args[1].index("-format_whitelist") + 1] == "wav"
+    assert seen_args[1].index("-format_whitelist") < split_in_idx
+
+    # Real _ffmpeg invocation must strip SARVAM_API_KEY and use isolated cwd
+    monkeypatch.undo()
+    monkeypatch.setenv("SARVAM_API_KEY", "super-secret-live-key")
+    monkeypatch.setattr(shutil, "which", lambda _exe: sys.executable)
+
+    class FakeProc:
+        returncode = 0
+
+        async def communicate(self, stdin=None):
+            return b"", b""
+
+    async def fake_exec(*args, **kwargs):
+        seen_subprocess_kwargs.update(kwargs)
+        return FakeProc()
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_exec)
+    asyncio.run(sarvam_client._ffmpeg(["-c", "pass"]))
+    assert "SARVAM_API_KEY" not in (seen_subprocess_kwargs.get("env") or {})
+    assert seen_subprocess_kwargs.get("cwd") and seen_subprocess_kwargs["cwd"] != str(ROOT)
+
+
+def test_audio_decode_failure_fails_closed_without_calling_sarvam(
+        client, device_a, monkeypatch):
+    """If both FFmpeg decode passes return None, fail closed and never call Sarvam."""
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key-not-real")
+    decode_calls = []
+
+    async def fail_wav(audio_bytes, loudnorm=True):
+        decode_calls.append(loudnorm)
+        return None
+
+    async def fail_stt(*args, **kwargs):
+        raise AssertionError("raw unvalidated audio must never reach Sarvam STT")
+
+    monkeypatch.setattr(sarvam_client, "_to_wav16k", fail_wav)
+    monkeypatch.setattr(sarvam_client, "_saaras_once", fail_stt)
+
+    assert asyncio.run(sarvam_client.transcribe_saaras(b"\x00\x01\x02" * 500)) is None
+    assert decode_calls == [False, True]
+
+    resp = client.post(
+        "/api/entries/audio",
+        files={"audio": ("bad.webm", b"\x00\x01\x02" * 500, "audio/webm")},
+        headers=device_a,
+    )
+    assert resp.status_code == 503
+    assert client.get("/api/entries?include_sample=0", headers=device_a).json()["entries"] == []
+
+    # Segmentation failure on >25s WAV must also fail closed rather than send >30s WAV
+    long_wav = b"RIFF" + b"\x00" * 40 + b"\x00\x40" * (16000 * 40)
+
+    async def ok_wav(audio_bytes, loudnorm=True):
+        return long_wav
+
+    async def empty_split(_w):
+        return []
+
+    monkeypatch.setattr(sarvam_client, "_to_wav16k", ok_wav)
+    monkeypatch.setattr(sarvam_client, "_split_wav", empty_split)
+    assert asyncio.run(sarvam_client.transcribe_saaras(b"x" * 2048)) is None
+
+
+def test_validate_analysis_grounds_wins_and_intentions():
+    """Invented model wins/intentions must be dropped or grounded in transcript."""
+    # No win/intention in transcript: invented model fields dropped to ""
+    out1 = heuristic.validate_analysis({
+        "title": "Tea time",
+        "summary": "Calm tea with Baa.",
+        "mood_label": "calm",
+        "people": [{"name": "Baa", "quote": "tea with Baa"}],
+        "themes": [{"name": "family", "quote": "tea with Baa"}],
+        "win": "Got promoted to CEO today!",
+        "intention": "Run a full marathon tomorrow morning.",
+    }, "Had tea with Baa in the garden.")
+    assert out1["win"] == ""
+    assert out1["intention"] == ""
+
+    # Paraphrased/invented win on transcript with a genuine heuristic win -> verbatim sentence fallback
+    out2 = heuristic.validate_analysis({
+        "mood_label": "happy",
+        "win": "Conquered the hardest assignment ever!",
+        "intention": "Learn French fluently.",
+    }, "Today I finished my overdue report. Quiet evening afterward.")
+    assert out2["win"] == "Today I finished my overdue report."
+    assert out2["intention"] == ""
+
+    # Verbatim win/intention preserved with original transcript casing; explicit "" honored
+    out3 = heuristic.validate_analysis({
+        "mood_label": "calm",
+        "win": "finished my overdue report",
+        "intention": "",
+    }, "Today I Finished My Overdue Report. Tomorrow is Sunday.")
+    assert out3["win"] == "Finished My Overdue Report"
+    assert out3["intention"] == ""
+
+
 def test_frontend_integrity_and_js_behavior():
     """Verify JS uuid(), deleteAll(), and syncLocalEntries() safeguards in source and runtime."""
     app_js = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
@@ -293,6 +512,7 @@ def test_frontend_integrity_and_js_behavior():
     assert "getRandomValues" in app_js
     assert "if (!state.backendDown) await api" not in app_js
     assert "idbClear()" in app_js
+    assert "await idbClear().catch" not in app_js
 
     js_bin = (
         shutil.which("node")

@@ -76,6 +76,7 @@ const fakeDoc = {
   addEventListener() {},
 };
 
+let failIdbClear = false;
 const fakeIndexedDB = {
   open() {
     const req = { result: null, onupgradeneeded: null, onsuccess: null, onerror: null };
@@ -85,6 +86,7 @@ const fakeIndexedDB = {
           const tx = {
             oncomplete: null,
             onerror: null,
+            error: new Error("idb unavailable"),
             objectStore() {
               return {
                 put(rec) { idbRecords.set(rec.id, rec); queueMicrotask(() => tx.oncomplete?.()); },
@@ -94,7 +96,11 @@ const fakeIndexedDB = {
                   return r;
                 },
                 delete(id) { idbRecords.delete(id); queueMicrotask(() => tx.oncomplete?.()); },
-                clear() { idbRecords.clear(); queueMicrotask(() => tx.oncomplete?.()); },
+                clear() {
+                  if (failIdbClear) { queueMicrotask(() => tx.onerror?.()); return; }
+                  idbRecords.clear();
+                  queueMicrotask(() => tx.oncomplete?.());
+                },
               };
             },
           };
@@ -255,5 +261,34 @@ assert.equal(remaining.length, 1, "failed entry must be kept, synced entry remov
 assert.equal(remaining[0].id, "local-bad");
 assert.equal(remaining[0].sync_state, "failed");
 assert.match(remaining[0].sync_error, /too long or invalid/);
+
+// 5. deleteAll() must treat IndexedDB clear() failure as failed deletion (never deleteAllDone)
+failIdbClear = true;
+idbRecords.set("rec-stuck", { id: "rec-stuck", kind: "entry", blob: new Uint8Array([1, 2]), durationMs: 2000 });
+lastToast = "";
+fetchHandler = async (path, opts) => {
+  if (path === "/api/entries" && opts?.method === "DELETE") {
+    return { ok: true, status: 200, json: async () => ({ ok: true, deleted: 0, generation: 2 }) };
+  }
+  throw new Error("unexpected fetch: " + path);
+};
+await ctx.deleteAll(delBtn); // arm
+await ctx.deleteAll(delBtn); // confirm while IDB fails
+assert.ok(!lastToast.includes("All your entries are deleted"), "IDB error must block false success toast");
+assert.match(lastToast, /Couldn't finish deleting all entries/);
+failIdbClear = false;
+
+// 6. syncLocalEntries() receiving 409 conflict (deleted while in-flight) discards stale draft cleanly
+ctx.saveLocalEntries([
+  { id: "local-stale", client_id: "c-stale", date: "2026-12-25", transcript: "stale entry", sync_state: "queued", is_local: true },
+]);
+fetchHandler = async (path) => {
+  if (path === "/api/entries/text") {
+    return { ok: false, status: 409, json: async () => ({ detail: "Diary was cleared while saving this entry." }) };
+  }
+  throw new Error("unexpected fetch: " + path);
+};
+await ctx.syncLocalEntries();
+assert.equal(localEntries().length, 0);
 
 console.log("JS_HARNESS_OK");

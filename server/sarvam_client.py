@@ -62,6 +62,26 @@ MAX_AUDIO_SECONDS = 150  # hard cap above frontend 120s limit (timer jitter head
 MAX_DECODED_WAV_BYTES = (MAX_AUDIO_SECONDS + 3) * 16000 * 2 + 4096
 TTS_CHUNK_CHARS = 900
 
+# Strictly allow browser-recorded/uploaded audio containers; disallow playlists
+# (hls, dash, concat, sdp) and network protocols to prevent SSRF via ffmpeg.
+AUDIO_FORMAT_WHITELIST = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,ogg,wav,mp3,aac,flac"
+_PLAYLIST_SIG_RE = re.compile(
+    rb"^\s*(?:#EXTM3U\b|#EXT-X-|<MPD\b|ffconcat\b|\[playlist\]|<ASX\b)",
+    re.IGNORECASE,
+)
+_NET_URI_RE = re.compile(rb"(?:https?|ftp|rtsp|rtmp|tcp|udp|tls|file|concat)://", re.IGNORECASE)
+
+
+def _looks_like_playlist(audio_bytes: bytes) -> bool:
+    """Reject text playlist/manifest headers (M3U8/DASH/ffconcat) pre-ffmpeg."""
+    head = audio_bytes[:2048]
+    if _PLAYLIST_SIG_RE.search(head):
+        return True
+    # Also reject text manifests carrying external URIs (e.g. PLS / simple URL lists)
+    if head.lstrip().startswith((b"#", b"[", b"<")) and _NET_URI_RE.search(head):
+        return True
+    return False
+
 _STT_TIMEOUT = httpx.Timeout(30.0)
 _TTS_TIMEOUT = httpx.Timeout(20.0)
 _CHAT_TIMEOUT = httpx.Timeout(30.0)
@@ -133,12 +153,15 @@ async def _ffmpeg(args: list[str], stdin: bytes | None = None,
         return 127, b"", b"ffmpeg missing"
     proc = None
     try:
-        proc = await asyncio.create_subprocess_exec(
-            exe, *args,
-            stdin=asyncio.subprocess.PIPE if stdin is not None else None,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-        out, err = await asyncio.wait_for(proc.communicate(stdin), timeout=timeout)
-        return proc.returncode or 0, out, err
+        with tempfile.TemporaryDirectory(prefix="aaj-ff-") as empty_cwd:
+            safe_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+            proc = await asyncio.create_subprocess_exec(
+                exe, *args,
+                cwd=empty_cwd, env=safe_env,
+                stdin=asyncio.subprocess.PIPE if stdin is not None else None,
+                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+            out, err = await asyncio.wait_for(proc.communicate(stdin), timeout=timeout)
+            return proc.returncode or 0, out, err
     except Exception as exc:
         log.warning("ffmpeg failed: %s", type(exc).__name__)
         return 1, b"", b""
@@ -157,9 +180,15 @@ async def _ffmpeg(args: list[str], stdin: bytes | None = None,
 
 async def _to_wav16k(audio_bytes: bytes, loudnorm: bool = True) -> bytes | None:
     """Normalise any browser recording (iOS mp4/AAC, webm/opus) to 16kHz
-    mono WAV, optionally with loudness normalisation."""
+    mono WAV, strictly restricting FFmpeg input protocols and demuxers."""
+    if _looks_like_playlist(audio_bytes):
+        log.warning("stt blocked playlist-like payload bytes=%s", len(audio_bytes))
+        return None
     args = [
-        "-v", "error", "-i", "pipe:0",
+        "-v", "error",
+        "-protocol_whitelist", "pipe",
+        "-format_whitelist", AUDIO_FORMAT_WHITELIST,
+        "-i", "pipe:0",
         "-t", str(MAX_AUDIO_SECONDS + 2),
         "-fs", str(MAX_DECODED_WAV_BYTES),
         "-ac", "1", "-ar", "16000",
@@ -256,7 +285,10 @@ async def _split_wav(wav: bytes) -> list[bytes]:
         src = Path(tmp) / "in.wav"
         src.write_bytes(wav)
         rc, _out, err = await _ffmpeg(
-            ["-v", "error", "-i", str(src), "-f", "segment",
+            ["-v", "error",
+             "-protocol_whitelist", "file",
+             "-format_whitelist", "wav",
+             "-f", "wav", "-i", str(src), "-f", "segment",
              "-segment_time", str(SEGMENT_SECONDS), "-c", "copy",
              str(Path(tmp) / "seg%03d.wav")], timeout=30)
         if rc != 0:
@@ -325,10 +357,12 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
     log.info("stt attempt file=%s type=%s bytes=%s",
              filename, content_type, len(audio_bytes))
 
+    if _looks_like_playlist(audio_bytes):
+        log.warning("stt blocked playlist-like upload bytes=%s", len(audio_bytes))
+        return None
     keyterms = sanitize_keyterms(keyterms)
-    # Decoded duration and silence guards run BEFORE loudnorm/segmentation/STT:
-    # loudnorm amplifies silence to full scale and STT hallucinates; compressed
-    # audio longer than MAX_AUDIO_SECONDS must be rejected before splitting.
+    # Decoded duration and silence guards run BEFORE loudnorm/segmentation/STT;
+    # fail closed if FFmpeg cannot decode so duration/silence policy is never bypassed.
     plain = await _to_wav16k(audio_bytes, loudnorm=False)
     if plain:
         dur = wav_duration_seconds(plain)
@@ -342,18 +376,29 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
             return {"transcript": "", "language": None, "segments": 0,
                     "silence": True}
     wav = await _to_wav16k(audio_bytes) or plain
-    if wav and wav_duration_seconds(wav) > MAX_AUDIO_SECONDS:
+    if not wav:
+        log.warning("stt decode failed; failing closed without calling Sarvam")
+        return None
+    dur_wav = wav_duration_seconds(wav)
+    if dur_wav > MAX_AUDIO_SECONDS:
+        log.warning("stt audio too long duration=%.1fs", dur_wav)
         return {"transcript": "", "language": None, "segments": 0,
                 "too_long": True}
-    pieces: list[tuple[bytes, str, str]] = []
-    if wav:
-        if wav_duration_seconds(wav) > SEGMENT_SECONDS:
-            segments = await _split_wav(wav)
-            pieces = [(s, "entry.wav", "audio/wav") for s in segments]
-        if not pieces:
-            pieces = [(wav, "entry.wav", "audio/wav")]
+    if not plain:
+        rms = await asyncio.to_thread(wav_rms_db, wav)
+        if rms < -50:
+            log.info("stt silence guard rms=%.1f", rms)
+            return {"transcript": "", "language": None, "segments": 0,
+                    "silence": True}
+    if dur_wav > SEGMENT_SECONDS:
+        segments = await _split_wav(wav)
+        if not segments:
+            log.warning("stt segmentation failed for %.1fs audio; failing closed",
+                        dur_wav)
+            return None
+        pieces = [(s, "entry.wav", "audio/wav") for s in segments]
     else:
-        pieces = [(audio_bytes, filename or "entry.webm", content_type)]
+        pieces = [(wav, "entry.wav", "audio/wav")]
 
     ladder = list(_STT_LADDER)
 

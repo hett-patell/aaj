@@ -153,7 +153,7 @@ const I18N = {
     dangerBody: "તમારી બધી નોંધો કાયમ માટે જશે. નમૂના નોંધોને અસર નહીં થાય.",
     deleteAll: "મારી બધી નોંધો ભૂંસો", deleteAllArm: "ખરેખર? ફરી દબાવો એટલે ભૂંસાશે",
     deleteAllDone: "તમારી બધી નોંધો ભૂંસાઈ ગઈ.",
-    deleteAllFailed: "સર્વર સાથે સંપર્ક ન થઈ શક્યો — તમારી નોંધો હજી ભૂંસાઈ નથી. ઇન્ટરનેટ ચાલુ કરીને ફરી પ્રયત્ન કરો.",
+    deleteAllFailed: "બધી નોંધો ભૂંસી શકાઈ નહીં (સર્વર કે સ્થાનિક સ્ટોરેજમાં ભૂલ આવી). ફરી પ્રયત્ન કરો.",
     letterTitle: "તમારા અઠવાડિયા તરફથી પત્ર",
     letterEmpty: "હજી પત્ર બન્યો નથી. આ અઠવાડિયે થોડી નોંધો પછી સૌથી સરસ લાગશે — પણ અત્યારે પણ ચાલશે.",
     letterGen: "પત્ર લખો", letterWriting: "પત્ર લખીએ છીએ…",
@@ -324,7 +324,7 @@ const I18N = {
     dangerBody: "All your entries will be gone for good. Sample entries are not affected.",
     deleteAll: "Delete all my entries", deleteAllArm: "Really? Tap again to delete",
     deleteAllDone: "All your entries are deleted.",
-    deleteAllFailed: "Couldn't reach the server to delete your entries. Reconnect and try again.",
+    deleteAllFailed: "Couldn't finish deleting all entries (server or browser storage failed). Refresh and try again.",
     letterTitle: "A letter from your week",
     letterEmpty: "No letter yet. Write one now — with sample entries it’s a preview; after your own entries, it’s yours.",
     letterGen: "Write my letter", letterWriting: "Writing your letter…",
@@ -2100,7 +2100,7 @@ async function retryPendingAudio() {
         await idbDelete(rec.id);
       } catch (e) {
         if (deleteEpoch !== epoch) return;
-        if (e.status === 422) await idbDelete(rec.id);
+        if (e.status === 422 || e.status === 409) await idbDelete(rec.id);
         else { showPendingRetry(); return; }
       }
     }
@@ -2321,8 +2321,12 @@ async function toggleRecording(kind) {
       setMicUI(btn, label, false, idleLabel);
       await idbDelete(pending.id).catch(() => {});
     } catch (e) {
-      if (e.status === 422 || deleteEpoch !== epoch) await idbDelete(pending.id).catch(() => {});
-      else showPendingRetry();
+      if (e.status === 422 || e.status === 409 || deleteEpoch !== epoch) {
+        await idbDelete(pending.id).catch(() => {});
+        if (e.status === 409 || deleteEpoch !== epoch) return;
+      } else {
+        showPendingRetry();
+      }
       throw e;
     }
     state.micError = ""; updateMicDiag();
@@ -2402,6 +2406,10 @@ async function syncLocalEntries(includeFailed = false) {
         anySynced = true;
       } catch (e) {
         if (deleteEpoch !== epoch) return;
+        if (e.status === 409) {
+          saveLocalEntries(localEntries().filter((x) => x.id !== local.id));
+          continue;
+        }
         if (e.status >= 400 && e.status < 500 && e.status !== 429) {
           saveLocalEntries(localEntries().map((x) => x.id === local.id
             ? Object.assign({}, x, { sync_state: "failed", sync_error: e.message || ("HTTP " + e.status) })
@@ -2426,11 +2434,13 @@ async function submitTypedEntry() {
   if (!transcript) { toast(t("typedEmpty")); input.focus(); return; }
   ensurePrivacy(async () => {
     const btn = $("#typedSendBtn");
+    const epoch = deleteEpoch;
     btn.disabled = true; btn.textContent = t("saving");
     try {
       const data = await apiJSON("/api/entries/text",
         jsonPost({ transcript, tz_date: diaryDate(), client_id: uuid(),
           written_at: new Date().toISOString() }), 60000);
+      if (deleteEpoch !== epoch) { input.value = ""; return; }
       if (data.warning) toast(t("rateLimited"));
       state.backendDown = false; refreshBanner();
       input.value = "";
@@ -2438,6 +2448,7 @@ async function submitTypedEntry() {
       await loadEntries(); renderAll();
       if (data.entry && data.entry.id) openEntry(data.entry.id);
     } catch (e) {
+      if (e.status === 409 || deleteEpoch !== epoch) { input.value = ""; return; }
       saveLocalEntry(transcript);
       input.value = "";
       state.backendDown = true; refreshBanner();
@@ -2656,8 +2667,8 @@ async function deleteAll(btn) {
   deleteEpoch++;
   try {
     await api("/api/entries", { method: "DELETE" }, 20000);
+    if (window.indexedDB) await idbClear();
     saveLocalEntries([]);
-    await idbClear().catch(() => {});
     state.backendDown = false; refreshBanner();
     const micMsg = $("#micMsg"); if (micMsg) micMsg.textContent = "";
     closeEntry();
