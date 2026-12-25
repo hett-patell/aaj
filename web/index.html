@@ -6,11 +6,18 @@
 <title>Aaj · speak your day, in your language</title>
 <meta name="description" content="Aaj — speak your day, in your language. A one-minute voice diary in any Indian language.">
 <meta name="theme-color" content="#FAF6EE">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Aaj">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Noto+Serif+Gujarati:wght@500;600;700&family=Shrikhand&family=Hind+Vadodara:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 <script>(function(){try{var p=JSON.parse(localStorage.getItem("aaj_theme")||'"auto"');var d=p==="dark"||(p!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.themePref=p;}catch(e){document.documentElement.dataset.theme="light";}})();</script>
-<link rel="stylesheet" href="styles.css?v=20261225-phase3">
+<link rel="stylesheet" href="styles.css?v=20261225-phase4">
 </head>
 <body>
 <a class="skip" href="#main" data-i18n="skip">ડાયરી પર જાઓ</a>
@@ -173,8 +180,29 @@
       <div class="export-btns">
         <a class="btn btn-primary btn-pill" href="/api/export?format=md" id="exportMdBtn" data-i18n="exportMd">Markdown ડાઉનલોડ</a>
         <a class="btn btn-ghost btn-pill" href="/api/export?format=json" id="exportJsonBtn" data-i18n="exportJson">JSON ડાઉનલોડ</a>
+        <button type="button" class="btn btn-ghost btn-pill" id="exportPdfBtn" data-i18n="exportPdf">PDF / Print</button>
       </div>
       <p class="inline-msg" id="exportMsg" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="card voice-card">
+      <h3 class="subsection-title serif-title" data-i18n="voiceTitle">Letter voice</h3>
+      <p class="screen-sub" data-i18n="voiceBody">Who reads your Sunday letter aloud?</p>
+      <div class="voice-list" id="voiceList" role="radiogroup" aria-label="Letter voice"></div>
+      <p class="inline-msg" id="voiceMsg" role="status" aria-live="polite"></p>
+      <audio id="voicePreviewAudio" preload="none"></audio>
+    </div>
+
+    <div class="card reminder-card">
+      <h3 class="subsection-title serif-title" data-i18n="reminderTitle">Nightly reminder</h3>
+      <p class="screen-sub" data-i18n="reminderBody">A gentle nudge to speak your day.</p>
+      <div class="typed-row">
+        <input id="reminderTime" type="time" value="21:30" aria-label="Reminder time">
+        <button type="button" class="chip-btn" id="reminderBtn" data-i18n="reminderEnable">Turn on</button>
+      </div>
+      <p class="inline-msg" id="reminderMsg" role="status" aria-live="polite"></p>
+      <button type="button" class="chip-btn" id="installBtn" data-i18n="installBtn" hidden>Install Aaj</button>
+      <p class="hint-text" id="installHint" data-i18n="installHint"></p>
     </div>
 
     <div class="card recovery-card">
@@ -216,6 +244,15 @@
     </div>
 
     <div class="letter-card card" id="letterCard">
+      <div class="letter-controls">
+        <label class="field-label" for="letterLangSelect" data-i18n="letterLangLabel">Letter language</label>
+        <select class="select" id="letterLangSelect">
+          <option value="auto" data-i18n="letterLangAuto">Auto (my entries)</option>
+          <option value="en-IN">English</option>
+          <option value="gu-IN">ગુજરાતી</option>
+          <option value="hi-IN">हिन्दी</option>
+        </select>
+      </div>
       <div class="letter-empty" id="letterEmpty">
         <svg class="empty-art" viewBox="0 0 120 80" aria-hidden="true"><rect x="22" y="18" width="76" height="48" rx="8" class="art-paper"/><path d="M24 24l36 26 36-26" fill="none" class="art-line"/><circle cx="94" cy="16" r="8" class="art-moon"/></svg>
         <p class="letter-empty-text" data-i18n="letterEmpty">હજી પત્ર બન્યો નથી. થોડી નોંધો પછી સૌથી સરસ લાગશે — પણ અત્યારે પણ ચાલશે.</p>
@@ -229,6 +266,7 @@
           <button type="button" class="btn btn-primary btn-pill" id="letterPlayBtn" data-i18n="letterPlay" hidden>▶ સાંભળો</button>
           <button type="button" class="chip-btn" id="letterRegenBtn" data-i18n="letterRegen">ફરી લખો</button>
           <button type="button" class="chip-btn" id="shareCardBtn" aria-expanded="false" data-i18n="shareBtn">કાર્ડ શેર કરો</button>
+          <button type="button" class="chip-btn" id="letterPdfBtn" data-i18n="exportPdf">PDF / Print</button>
         </div>
         <div class="share-panel" id="sharePanel" hidden>
           <h3 class="subsection-title serif-title" data-i18n="shareTitle">પત્રનું કાર્ડ બનાવો</h3>
@@ -275,6 +313,7 @@
   </section>
 </main>
 
+<div id="printArea" class="print-area" aria-hidden="true"></div>
 <footer class="footer">
   <p><span data-i18n="footerLine">Aaj · built with Sarvam AI</span> · <button type="button" class="footer-link" id="privacyLink" data-i18n="privacyLink">Privacy</button></p>
 </footer>
@@ -327,6 +366,6 @@
   </a>
 </nav>
 
-<script src="app.js?v=20261225-phase3"></script>
+<script src="app.js?v=20261225-phase4"></script>
 </body>
 </html>

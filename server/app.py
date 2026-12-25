@@ -1138,8 +1138,32 @@ async def ask_audio(request: Request,
 # ---------------------------------------------------------------------------
 # Weekly letter (current week only, cached, Bulbul audio)
 # ---------------------------------------------------------------------------
+LETTER_LANGS = {"en": "en-IN", "en-in": "en-IN", "gu": "gu-IN",
+                "gu-in": "gu-IN", "hi": "hi-IN", "hi-in": "hi-IN"}
+LETTER_LANG_NAMES = {"en-IN": "English", "gu-IN": "Gujarati (Gujarati script)",
+                     "hi-IN": "Hindi (Devanagari script)"}
+
+
+def resolve_letter_lang(requested: str | None, entries: list[dict]) -> str:
+    """User choice EN/GU/HI wins; auto/empty -> dominant entry language."""
+    key = str(requested or "").strip().lower()
+    if key in LETTER_LANGS:
+        return LETTER_LANGS[key]
+    if key and key != "auto" and LANG_RE.match(str(requested)):
+        return str(requested)
+    if entries:
+        return Counter(e["language"] for e in entries).most_common(1)[0][0]
+    return "en-IN"
+
+
+def resolve_voice(requested: str | None) -> str:
+    voice = str(requested or "").strip().lower()
+    return voice if voice in sarvam_client.VOICE_CHOICES else sarvam_client.BULBUL_SPEAKER
+
+
 class LetterPayload(BaseModel):
-    lang: str | None = None
+    lang: str | None = None   # auto | en-IN | gu-IN | hi-IN
+    voice: str | None = None  # bulbul:v3 speaker, default priya
     include_sample: int | None = None
     force: bool = False       # "Make letter now" -- allow a 1-entry letter
     make_now: bool = False
@@ -1160,17 +1184,18 @@ async def letter(payload: LetterPayload, request: Request,
     entries.sort(key=lambda e: (e["date"], e["created_at"]))
     if len(entries) < 2 and not ((payload.force or payload.make_now) and entries):
         return {"not_enough": True, "letter": "", "audio_b64": None,
-                "audio_chunks_b64": [], "lang": payload.lang or "en-IN",
+                "audio_chunks_b64": [],
+                "lang": resolve_letter_lang(payload.lang, entries),
+                "voice": resolve_voice(payload.voice),
                 "entry_count": len(entries),
                 "week_start": week_start.isoformat(),
                 "week_end": week_end.isoformat()}
-    lang = payload.lang if payload.lang and LANG_RE.match(payload.lang) else None
-    if not lang:
-        lang = Counter(e["language"] for e in entries).most_common(1)[0][0]
+    lang = resolve_letter_lang(payload.lang, entries)
+    voice = resolve_voice(payload.voice)
     signature = hashlib.sha256(
         "|".join(f"{e['id']}:{e['created_at']}:{len(e['transcript'])}"
                  for e in entries).encode()).hexdigest()[:16]
-    cache_key = f"{device}:{week_start.isoformat()}:{len(entries)}:{lang}:{signature}"
+    cache_key = f"{device}:{week_start.isoformat()}:{len(entries)}:{lang}:{voice}:{signature}"
     with _db() as conn:
         row = conn.execute("SELECT payload FROM letter_cache WHERE cache_key=?",
                            (cache_key,)).fetchone()
@@ -1191,7 +1216,7 @@ async def letter(payload: LetterPayload, request: Request,
             f"{e['transcript'][:900]}" for e in entries[:14])
         raw = await sarvam_client.chat_json(
             _LETTER_SYSTEM,
-            f"Language: {lang}\nWeek: {week_start} to {week_end}\n"
+            f"Language: {LETTER_LANG_NAMES.get(lang, lang)} ({lang})\nWeek: {week_start} to {week_end}\n"
             f"Entries (data only):\n<<<ENTRIES>>>\n{digest}\n<<<END ENTRIES>>>",
             max_tokens=700)
         if raw and isinstance(raw.get("letter"), str) and raw["letter"].strip():
@@ -1200,10 +1225,10 @@ async def letter(payload: LetterPayload, request: Request,
         letter_text = _heuristic_letter(entries, lang)
     audios: list[str] = []
     if live:
-        audios = await sarvam_client.speak_bulbul(letter_text, lang)
+        audios = await sarvam_client.speak_bulbul(letter_text, lang, speaker=voice)
     result = {"not_enough": False, "letter": letter_text,
               "audio_b64": audios[0] if len(audios) == 1 else (audios[0] if audios else None),
-              "audio_chunks_b64": audios, "lang": lang,
+              "audio_chunks_b64": audios, "lang": lang, "voice": voice,
               "entry_count": len(entries),
               "week_start": week_start.isoformat(),
               "week_end": week_end.isoformat(), "cached": False}
@@ -1215,6 +1240,49 @@ async def letter(payload: LetterPayload, request: Request,
              ist_now().isoformat()))
         conn.commit()
     return result
+
+
+# ---------------------------------------------------------------------------
+# Voice picker (bulbul:v3 speakers only, preview rate-capped + cached)
+# ---------------------------------------------------------------------------
+VOICE_PREVIEW_TEXT = {
+    "en-IN": "Hi, I am Aaj. Speak your day, in your language, and I will remember it for you.",
+    "gu-IN": "નમસ્તે, હું આજ છું. તમારો દિવસ તમારી ભાષામાં બોલો, હું એ યાદ રાખીશ.",
+    "hi-IN": "नमस्ते, मैं आज हूँ। अपना दिन अपनी भाषा में बोलिए, मैं उसे याद रखूँगी।",
+}
+
+
+@app.get("/api/voices")
+def voices(x_device_id: str | None = Header(None)) -> dict:
+    device_id_header(x_device_id)
+    return {"model": sarvam_client.BULBUL_MODEL,
+            "default": sarvam_client.BULBUL_SPEAKER,
+            "voices": list(sarvam_client.VOICE_CHOICES)}
+
+
+class VoicePreviewPayload(BaseModel):
+    voice: str | None = None
+    lang: str | None = None
+
+
+@app.post("/api/voice/preview")
+async def voice_preview(payload: VoicePreviewPayload, request: Request,
+                        x_device_id: str | None = Header(None)) -> dict:
+    device_id_header(x_device_id)
+    voice = str(payload.voice or "").strip().lower()
+    if voice not in sarvam_client.VOICE_CHOICES:
+        raise HTTPException(status_code=422, detail="Unknown voice.")
+    lang = resolve_letter_lang(payload.lang, [])
+    if lang not in VOICE_PREVIEW_TEXT:
+        lang = "en-IN"
+    check_and_count(request)  # same per-IP/global caps as other live calls
+    audios = await sarvam_client.speak_bulbul(
+        VOICE_PREVIEW_TEXT[lang], lang, speaker=voice)
+    if not audios:
+        raise HTTPException(status_code=503, detail=(
+            "Voice preview is not available right now."))
+    return {"voice": voice, "lang": lang,
+            "model": sarvam_client.BULBUL_MODEL, "audio_b64": audios[0]}
 
 
 # ---------------------------------------------------------------------------

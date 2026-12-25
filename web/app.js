@@ -215,6 +215,16 @@ const I18N = {
     weeklyInsightBody: "આ અઠવાડિયે તમે {n} વાર, {d} દિવસ બોલ્યા.",
     weeklyInsightPerson: "{name} {k} નોંધોમાં આવ્યા.", weeklyInsightLightest: "સૌથી હળવો દિવસ {date} હતો.",
     weeklyInsightSample: "નમૂના નોંધો પરથી ઝલક.",
+    letterLangLabel: "પત્રની ભાષા", letterLangAuto: "ઓટો (મારી નોંધો)",
+    voiceTitle: "પત્રનો અવાજ", voiceBody: "રવિવારનો પત્ર કોણ વાંચે?",
+    voicePreview: "સાંભળો", voiceChosen: "આ અવાજ પસંદ થયો.", voiceFailed: "અવાજ સંભળાયો નહીં. ફરી અજમાવો.",
+    reminderTitle: "રાતનો રિમાઇન્ડર", reminderBody: "દિવસ બોલવા માટે હળવો ઇશારો. Aaj ખુલ્લું હોય ત્યારે કામ કરે છે.",
+    reminderEnable: "ચાલુ કરો", reminderDisable: "બંધ કરો",
+    reminderOn: "{time} વાગ્યે રિમાઇન્ડર ચાલુ છે.", reminderOff: "રિમાઇન્ડર બંધ છે.",
+    reminderDenied: "નોટિફિકેશનની પરવાનગી મળી નહીં.", reminderUnsupported: "આ બ્રાઉઝરમાં નોટિફિકેશન નથી.",
+    reminderNotifTitle: "આજનો દિવસ બોલો", reminderNotifBody: "એક મિનિટ, તમારી ભાષામાં — આજ સાંભળે છે.",
+    installBtn: "Aaj ઇન્સ્ટોલ કરો", installHint: "ફોન પર: બ્રાઉઝર મેનૂમાંથી “Add to Home Screen” પસંદ કરો.",
+    exportPdf: "PDF / છાપો", printDiaryTitle: "આજ — તમારી ડાયરી", printLetterTitle: "આજ — અઠવાડિયાનો પત્ર",
   },
   en: {
     docTitle: "Aaj — speak your day, in your language",
@@ -373,6 +383,16 @@ const I18N = {
     weeklyInsightBody: "This week you spoke {n} times across {d} days.",
     weeklyInsightPerson: "{name} appeared in {k} entries.", weeklyInsightLightest: "Your lightest day was {date}.",
     weeklyInsightSample: "Preview from sample entries.",
+    letterLangLabel: "Letter language", letterLangAuto: "Auto (my entries)",
+    voiceTitle: "Letter voice", voiceBody: "Who reads your Sunday letter aloud?",
+    voicePreview: "Preview", voiceChosen: "Voice saved.", voiceFailed: "Couldn't play that voice. Try again.",
+    reminderTitle: "Nightly reminder", reminderBody: "A gentle nudge to speak your day. Works while Aaj is open or installed.",
+    reminderEnable: "Turn on", reminderDisable: "Turn off",
+    reminderOn: "Reminder on for {time}.", reminderOff: "Reminder is off.",
+    reminderDenied: "Notification permission was not granted.", reminderUnsupported: "Notifications aren't available in this browser.",
+    reminderNotifTitle: "Speak your day", reminderNotifBody: "One minute, in your language — Aaj is listening.",
+    installBtn: "Install Aaj", installHint: "On your phone: choose “Add to Home Screen” from the browser menu.",
+    exportPdf: "PDF / Print", printDiaryTitle: "Aaj — your diary", printLetterTitle: "Aaj — weekly letter",
   },
 };
 let lang = loadJSON("aaj_lang", null) || loadJSON("bol_lang", null) || "en";
@@ -1193,7 +1213,13 @@ function localLetter() {
   const wins = own.map((e) => e.win).filter(Boolean);
   const people = Array.from(new Set(own.flatMap((e) =>
     normTags(e.people).map((p) => p.name)))).slice(0, 3);
-  if (lang === "gu") {
+  const sel = $("#letterLangSelect");
+  if (sel && sel.value === "hi-IN") {
+    return "प्रिय मित्र,\n\nइस हफ़्ते आपने " + own.length + " बार बोला।" +
+      (people.length ? " आपकी बातों में " + people.join(", ") + " बार-बार आए।" : "") +
+      "\n\nबोलते रहिए — मैं सुन रही हूँ।\n— आपकी डायरी, आज";
+  }
+  if (lang === "gu" || (sel && sel.value === "gu-IN")) {
     return "વહાલા મિત્ર,\n\nઆ અઠવાડિયે તમે " + own.length + " વખત બોલ્યા." +
       (people.length ? " તમારી વાતોમાં " + people.join(", ") + " વારંવાર આવ્યા." : "") +
       (wins.length ? " તમારી નાની જીતો યાદ છે: " + wins.join("; ") + "." : "") +
@@ -1211,7 +1237,8 @@ async function generateLetter(force) {
   genBtn.disabled = true; if (makeNow) makeNow.disabled = true;
   try {
     const ownCount = state.entries.filter((x) => !x.is_sample).length;
-    const body = { lang: lang === "gu" ? "gu-IN" : "en-IN",
+    const langSel = $("#letterLangSelect");
+    const body = { lang: langSel ? langSel.value : "auto", voice: chosenVoice(),
       include_sample: force && !ownCount ? 1 : 0 };
     /* Make-letter-now: force/make_now for backends that support bypassing
        the <2 gate; include_sample=1 also lets samples fill the week. */
@@ -2036,6 +2063,141 @@ async function submitTypedEntry() {
   });
 }
 
+
+/* ---------------- Phase 4: voice, reminder/PWA, PDF ---------------- */
+const VOICES = ["priya", "ishita", "ritu", "kavya", "ratan", "shubh"];
+function chosenVoice() {
+  const v = loadJSON("aaj_voice", "priya");
+  return VOICES.includes(v) ? v : "priya";
+}
+function renderVoiceList() {
+  const box = $("#voiceList"); if (!box) return;
+  const cur = chosenVoice();
+  box.innerHTML = VOICES.map((v) =>
+    '<div class="voice-row' + (v === cur ? " voice-row-active" : "") + '">' +
+    '<button type="button" class="voice-pick" role="radio" aria-checked="' +
+    (v === cur) + '" data-voice-pick="' + v + '">' +
+    (v === cur ? "● " : "○ ") + v[0].toUpperCase() + v.slice(1) + "</button>" +
+    '<button type="button" class="chip-btn" data-voice-preview="' + v + '">' +
+    esc(t("voicePreview")) + "</button></div>").join("");
+  $$("[data-voice-pick]", box).forEach((el) => el.addEventListener("click", () => {
+    saveJSON("aaj_voice", el.dataset.voicePick);
+    renderVoiceList(); $("#voiceMsg").textContent = t("voiceChosen");
+  }));
+  $$("[data-voice-preview]", box).forEach((el) => el.addEventListener("click", () =>
+    ensurePrivacy(() => previewVoice(el.dataset.voicePreview))));
+}
+async function previewVoice(voice) {
+  const msg = $("#voiceMsg");
+  try {
+    const sel = $("#letterLangSelect");
+    const langCode = sel && sel.value !== "auto" ? sel.value
+      : (lang === "gu" ? "gu-IN" : "en-IN");
+    const data = await apiJSON("/api/voice/preview",
+      jsonPost({ voice, lang: langCode }), 30000);
+    const audio = $("#voicePreviewAudio");
+    audio.src = chunkSrc(data.audio_b64);
+    await audio.play();
+    msg.textContent = "";
+  } catch (e) { msg.textContent = t("voiceFailed"); }
+}
+/* Reminder: opt-in Notification only, no push server. Fires while Aaj
+   is open/installed; once per diary day, skipped if already spoken. */
+let deferredInstall = null;
+function reminderState() {
+  return loadJSON("aaj_reminder", { enabled: false, time: "21:30" });
+}
+function renderReminder() {
+  const st = reminderState();
+  const time = $("#reminderTime"), btn = $("#reminderBtn"), msg = $("#reminderMsg");
+  if (!time || !btn) return;
+  time.value = st.time || "21:30";
+  btn.textContent = t(st.enabled ? "reminderDisable" : "reminderEnable");
+  if (!("Notification" in window)) msg.textContent = t("reminderUnsupported");
+  else if (st.enabled) msg.textContent = t("reminderOn", { time: st.time });
+}
+async function toggleReminder() {
+  const st = reminderState(), msg = $("#reminderMsg");
+  if (st.enabled) {
+    saveJSON("aaj_reminder", { enabled: false, time: $("#reminderTime").value || st.time });
+    renderReminder(); msg.textContent = t("reminderOff"); return;
+  }
+  if (!("Notification" in window)) { msg.textContent = t("reminderUnsupported"); return; }
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") { msg.textContent = t("reminderDenied"); return; }
+  saveJSON("aaj_reminder", { enabled: true, time: $("#reminderTime").value || "21:30" });
+  renderReminder();
+}
+function checkReminder() {
+  const st = reminderState();
+  if (!st.enabled || !("Notification" in window) ||
+      Notification.permission !== "granted") return;
+  const now = istNow();
+  const hhmm = String(now.getHours()).padStart(2, "0") + ":" +
+    String(now.getMinutes()).padStart(2, "0");
+  if (hhmm < (st.time || "21:30")) return;
+  if (loadJSON("aaj_reminder_last", "") === diaryDate()) return;
+  const spoke = state.entries.some((e) => !e.is_sample && e.date === diaryDate());
+  saveJSON("aaj_reminder_last", diaryDate());
+  if (spoke) return;
+  const opts = { body: t("reminderNotifBody"), icon: "icon-192.png", tag: "aaj-nightly" };
+  if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+    navigator.serviceWorker.ready.then((reg) =>
+      reg.showNotification(t("reminderNotifTitle"), opts)).catch(() =>
+      new Notification(t("reminderNotifTitle"), opts));
+  } else new Notification(t("reminderNotifTitle"), opts);
+}
+function printHTML(title, bodyHTML) {
+  const area = $("#printArea");
+  area.innerHTML = "<h1>" + esc(title) + "</h1>" + bodyHTML;
+  window.print();
+}
+function printDiary() {
+  const own = state.entries.filter((e) => !e.is_sample)
+    .slice().sort((a, b) => (a.date + a.created_at).localeCompare(b.date + b.created_at));
+  const list = own.length ? own : state.entries;
+  printHTML(t("printDiaryTitle"), list.map((e) =>
+    '<article class="print-entry"><h2>' + esc(fmtDate(e.date,
+      { weekday: "long", day: "numeric", month: "long", year: "numeric" })) +
+    " — " + esc(e.title || "") + "</h2><p>" + esc(e.transcript || "") +
+    "</p></article>").join(""));
+}
+function printLetter() {
+  if (!state.letterText) return;
+  printHTML(t("printLetterTitle"),
+    '<article class="print-entry"><p>' +
+    esc(state.letterText).replace(/\n/g, "<br>") + "</p></article>");
+}
+function initPhase4() {
+  renderVoiceList(); renderReminder();
+  const savedLang = loadJSON("aaj_letter_lang", "auto");
+  const sel = $("#letterLangSelect");
+  if (sel && ["auto", "en-IN", "gu-IN", "hi-IN"].includes(savedLang)) sel.value = savedLang;
+  if (sel) sel.addEventListener("change", () => saveJSON("aaj_letter_lang", sel.value));
+  const rb = $("#reminderBtn"); if (rb) rb.addEventListener("click", toggleReminder);
+  const rt = $("#reminderTime");
+  if (rt) rt.addEventListener("change", () => {
+    const st = reminderState(); st.time = rt.value; saveJSON("aaj_reminder", st); renderReminder();
+  });
+  const pdf = $("#exportPdfBtn"); if (pdf) pdf.addEventListener("click", printDiary);
+  const lpdf = $("#letterPdfBtn"); if (lpdf) lpdf.addEventListener("click", printLetter);
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault(); deferredInstall = e;
+    const b = $("#installBtn"); if (b) b.hidden = false;
+  });
+  const ib = $("#installBtn");
+  if (ib) ib.addEventListener("click", async () => {
+    if (!deferredInstall) return;
+    deferredInstall.prompt();
+    await deferredInstall.userChoice.catch(() => null);
+    deferredInstall = null; ib.hidden = true;
+  });
+  setInterval(checkReminder, 30000);
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+}
+
 /* ---------------- Export / clear / delete-all ---------------- */
 async function exportDiary(format, ev) {
   if (ev) ev.preventDefault();
@@ -2159,6 +2321,7 @@ function applyLanguage(next, opts) {
   if (state.detailId) openEntry(state.detailId);
 }
 function renderAll() {
+  if (typeof renderVoiceList === "function") { renderVoiceList(); renderReminder(); }
   renderToday();
   renderCalendar();
   renderAskExamples();
@@ -2344,4 +2507,4 @@ function init() {
     else if (!$("#privacyModal").hidden && privacyAccepted()) closePrivacy(false);
   });
 }
-document.addEventListener("DOMContentLoaded", init);
+document.addEventListener("DOMContentLoaded", () => { init(); initPhase4(); });

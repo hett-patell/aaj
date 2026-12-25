@@ -49,7 +49,12 @@ PRODUCTS = [SAARAS_MODEL, BULBUL_MODEL, CHAT_MODEL, MAYURA_MODEL]
 
 BULBUL_SPEAKER = "priya"
 BULBUL_V3_SPEAKERS = ("ratan", "priya", "ritu", "kavya", "ishita",
-                      "neha", "pooja", "simran", "shreya", "roopa")
+                      "neha", "pooja", "simran", "shreya", "roopa",
+                      "shubh", "rahul")
+# Curated picker choices -- all bulbul:v3 speakers (never pair with v4).
+# Female: priya (default, Het's pick), ishita, ritu, kavya.
+# Male: ratan, shubh (both documented v3 speakers).
+VOICE_CHOICES = ("priya", "ishita", "ritu", "kavya", "ratan", "shubh")
 
 SEGMENT_SECONDS = 25  # REST limit is 30s; keep headroom
 TTS_CHUNK_CHARS = 900
