@@ -30,6 +30,10 @@ def test_private_diary_api_responses_are_not_cacheable(client, device_a):
     response = client.get("/api/entries?include_sample=0", headers=device_a)
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
+    generation = client.get("/api/entries/generation", headers=device_a)
+    assert generation.status_code == 200
+    assert generation.json() == {"generation": 0}
+    assert generation.headers["cache-control"] == "no-store"
 
 
 def test_device_header_required(client):
