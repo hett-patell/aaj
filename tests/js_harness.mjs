@@ -63,6 +63,8 @@ const idbRecords = new Map();
 let fetchHandler = async () => { throw new Error("unexpected fetch"); };
 let randomValuesCalls = 0;
 let mathRandomCalls = 0;
+let confirmResult = false;
+let confirmCalls = 0;
 
 const fakeDoc = {
   body: makeFakeElement("body"),
@@ -121,6 +123,7 @@ const fakeIndexedDB = {
 
 const ctx = {
   console,
+  confirm: () => { confirmCalls++; return confirmResult; },
   setTimeout,
   clearTimeout,
   Date,
@@ -243,8 +246,8 @@ assert.equal(audioUploads, 0, "retryPendingAudio must not resurrect deleted reco
 // 4. syncLocalEntries(): preserves 422/4xx failed entries instead of deleting them, while newer entries sync
 state.backendDown = false;
 ctx.saveLocalEntries([
-  { id: "local-bad", client_id: "c-bad", date: "2026-12-25", transcript: "bad entry", sync_state: "queued", is_local: true },
-  { id: "local-ok", client_id: "c-ok", date: "2026-12-25", transcript: "good entry", sync_state: "queued", is_local: true },
+  { id: "local-bad", client_id: "c-bad", date: "2026-12-25", transcript: "bad entry", sync_state: "queued", delete_generation: 0, is_local: true },
+  { id: "local-ok", client_id: "c-ok", date: "2026-12-25", transcript: "good entry", sync_state: "queued", delete_generation: 0, is_local: true },
 ]);
 fetchHandler = async (path, opts) => {
   if (path === "/api/entries/text") {
@@ -362,7 +365,7 @@ assert.equal(audioUploadedAfterReload, 0);
 
 // 6. syncLocalEntries() receiving 409 conflict (deleted while in-flight) discards stale draft cleanly
 ctx.saveLocalEntries([
-  { id: "local-stale", client_id: "c-stale", date: "2026-12-25", transcript: "stale entry", sync_state: "queued", is_local: true },
+  { id: "local-stale", client_id: "c-stale", date: "2026-12-25", transcript: "stale entry", sync_state: "queued", delete_generation: 0, is_local: true },
 ]);
 fetchHandler = async (path) => {
   if (path === "/api/entries/text") {
@@ -372,5 +375,63 @@ fetchHandler = async (path) => {
 };
 await ctx.syncLocalEntries();
 assert.equal(localEntries().length, 0);
+
+// 7. Unknown-generation offline text entries require explicit consent before rebasing.
+ctx.saveLocalEntries([
+  { id: "local-unknown", client_id: "c-unknown", date: "2026-12-25",
+    transcript: "saved before first connection", sync_state: "queued",
+    delete_generation: null, is_local: true },
+]);
+state.backendDown = false;
+state.deleteGeneration = null;
+let unknownTextUploads = 0;
+fetchHandler = async (path, opts) => {
+  if (path === "/api/entries/generation")
+    return { ok: true, status: 200, json: async () => ({ generation: 7 }) };
+  if (String(path).startsWith("/api/entries?"))
+    return { ok: true, status: 200, json: async () => ({ entries: [], generation: 7 }) };
+  if (path === "/api/entries/text") {
+    unknownTextUploads++;
+    assert.equal(JSON.parse(opts.body).delete_generation, 7);
+    return { ok: true, status: 200, json: async () => ({ entry: { id: 701 } }) };
+  }
+  throw new Error("unexpected fetch: " + path);
+};
+confirmResult = false;
+await ctx.syncLocalEntries();
+assert.equal(unknownTextUploads, 0, "unknown-generation entries must not sync without consent");
+assert.equal(localEntries()[0].delete_generation, null, "declining must preserve the unknown generation");
+confirmResult = true;
+await ctx.syncLocalEntries();
+assert.equal(unknownTextUploads, 1, "explicitly approved unknown-generation entry should sync");
+assert.equal(localEntries().length, 0, "successfully synced entry should be removed");
+
+// 8. Pending audio without a generation must remain in IndexedDB until explicit approval.
+idbRecords.set("rec-unknown", {
+  id: "rec-unknown", kind: "entry", blob: new Uint8Array([1, 2, 3]),
+  durationMs: 3000, delete_generation: null, written_at: "2026-12-25T10:00:00Z",
+});
+state.deleteGeneration = null;
+let unknownAudioUploads = 0;
+fetchHandler = async (path, opts) => {
+  if (path === "/api/entries/generation")
+    return { ok: true, status: 200, json: async () => ({ generation: 8 }) };
+  if (String(path).startsWith("/api/entries?"))
+    return { ok: true, status: 200, json: async () => ({ entries: [], generation: 8 }) };
+  if (path === "/api/entries/audio") {
+    unknownAudioUploads++;
+    assert.ok(opts.body.items.some(([k, v]) => k === "delete_generation" && v === "8"));
+    return { ok: true, status: 200, json: async () => ({ entry: { id: 801 } }) };
+  }
+  throw new Error("unexpected fetch: " + path);
+};
+confirmResult = false;
+await ctx.retryPendingAudio();
+assert.equal(unknownAudioUploads, 0, "unknown-generation audio must not upload without consent");
+assert.ok(idbRecords.has("rec-unknown"), "declining must retain pending audio");
+confirmResult = true;
+await ctx.retryPendingAudio();
+assert.equal(unknownAudioUploads, 1, "approved pending audio should upload");
+assert.ok(!idbRecords.has("rec-unknown"), "uploaded audio should be removed from IndexedDB");
 
 console.log("JS_HARNESS_OK");

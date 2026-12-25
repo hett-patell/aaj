@@ -210,6 +210,7 @@ const I18N = {
     recoveryCopy: "કોપી કરો", recoveryImportPh: "રિકવરી કોડ નાખો", recoveryRestore: "પાછું લાવો",
     recoveryCopied: "કોડ કોપી થઈ ગયો.", recoveryBad: "આ કોડ બરાબર લાગતો નથી.",
     retryPending: "રેકોર્ડિંગ ફરી મોકલો", pendingKept: "રેકોર્ડિંગ આ ડિવાઇસ પર સાચવ્યું છે — ફરી મોકલી શકો છો.",
+    offlineGenerationConfirm: "કેટલીક નોંધો ડાયરીની સ્થિતિ ચકાસી શકાય તે પહેલાં સાચવાઈ હતી. તે 'બધું ભૂંસો' પહેલાંની હોઈ શકે છે. શું આ નોંધોને હાલની ડાયરીમાં પાછી લાવીને મોકલવી છે?",
     interrupted: "રેકોર્ડિંગ અટક્યું — જેટલું બોલ્યા એ સાચવીએ છીએ…",
     savedOnPhone: "ફોન પર સચવાયું", syncing: "મોકલીએ છીએ…", synced: "સચવાઈ ગયું",
     syncFailedTag: "મોકલવામાં ભૂલ",
@@ -381,6 +382,7 @@ const I18N = {
     recoveryCopy: "Copy", recoveryImportPh: "Paste a recovery code", recoveryRestore: "Restore",
     recoveryCopied: "Code copied.", recoveryBad: "That code doesn't look right.",
     retryPending: "Retry sending recording", pendingKept: "Your recording is kept on this device — you can retry sending it.",
+    offlineGenerationConfirm: "Some entries were saved before this device could verify the diary. They may be from before a Delete All action. Restore and sync these entries to the current diary?",
     interrupted: "Recording interrupted — saving what you said…",
     savedOnPhone: "Saved on phone", syncing: "Syncing…", synced: "Synced",
     syncFailedTag: "Sync failed",
@@ -2092,6 +2094,7 @@ function releaseWakeLock() {
   wakeLock = null;
 }
 function showPendingRetry() {
+  setSaveStep(null);
   const msgEl = $("#micMsg"); if (!msgEl) return;
   msgEl.innerHTML = "";
   const span = document.createElement("span");
@@ -2113,6 +2116,18 @@ async function retryPendingAudio() {
     try { pending = await idbAll(); } catch (e) {}
     pending = pending.filter((r) => r && r.kind !== "ask");
     if (!pending.length) { const m = $("#micMsg"); if (m) m.textContent = ""; return; }
+    if (pending.some((r) => !Number.isSafeInteger(r.delete_generation))) {
+      let generation;
+      try { generation = await fetchCurrentDeleteGeneration(); }
+      catch (e) { showPendingRetry(); return; }
+      if (!window.confirm(t("offlineGenerationConfirm"))) { showPendingRetry(); return; }
+      for (const rec of pending) {
+        if (!Number.isSafeInteger(rec.delete_generation)) {
+          rec.delete_generation = generation;
+          await idbPut(rec);
+        }
+      }
+    }
     for (const rec of pending) {
       if (deleteEpoch !== epoch) return;
       try {
@@ -2331,16 +2346,29 @@ async function toggleRecording(kind) {
     }
     setMicUI(btn, label, true, t("micProcessing")); btn.disabled = true;
     setSaveStep("understanding");
-    if (!Number.isSafeInteger(state.deleteGeneration)) {
-      await loadEntries();
-      if (!Number.isSafeInteger(state.deleteGeneration)) throw new Error("Diary generation unavailable. Please retry.");
-    }
     const pending = { id: uuid(), kind: "entry", blob, durationMs,
-      delete_generation: state.deleteGeneration,
+      delete_generation: Number.isSafeInteger(state.deleteGeneration) ? state.deleteGeneration : null,
       written_at: new Date().toISOString(), diary_date: diaryDate() };
     const epoch = deleteEpoch;
-    try { await idbPut(pending); } catch (e) { /* submit anyway */ }
-    if (deleteEpoch !== epoch) { await idbDelete(pending.id).catch(() => {}); return; }
+    let stored = false;
+    try { await idbPut(pending); stored = true; } catch (e) { /* submit only if a generation is already known */ }
+    if (deleteEpoch !== epoch) { if (stored) await idbDelete(pending.id).catch(() => {}); return; }
+    if (!Number.isSafeInteger(pending.delete_generation)) {
+      try {
+        const generation = await fetchCurrentDeleteGeneration();
+        if (!window.confirm(t("offlineGenerationConfirm"))) {
+          if (stored) { showPendingRetry(); toast(t("pendingKept")); return; }
+          throw new Error("Please retry this recording after confirming its diary generation.");
+        }
+        pending.delete_generation = generation;
+        if (stored) await idbPut(pending);
+      } catch (e) {
+        if (stored) { showPendingRetry(); toast(t("pendingKept")); return; }
+        throw new Error("Could not save this recording offline. Please retry when connected.");
+      }
+    }
+    if (!stored && !Number.isSafeInteger(pending.delete_generation))
+      throw new Error("Could not save this recording offline. Please retry when connected.");
     try {
       await submitAudioEntry(blob, durationMs, pending, false);
       setSaveStep("saved");
@@ -2393,6 +2421,21 @@ async function submitAudioEntry(blob, durationMs, pending, isRetry) {
   await loadEntries(); renderAll();
   if (data.entry && data.entry.id) openEntry(data.entry.id);
 }
+async function fetchCurrentDeleteGeneration() {
+  try {
+    const data = await apiJSON("/api/entries/generation", {}, 12000);
+    if (!Number.isSafeInteger(data.generation) || data.generation < 0)
+      throw new Error("Diary generation unavailable.");
+    state.deleteGeneration = data.generation;
+    state.backendDown = false;
+    refreshBanner();
+    return data.generation;
+  } catch (e) {
+    state.backendDown = true;
+    refreshBanner();
+    throw e;
+  }
+}
 function saveLocalEntry(transcript) {
   const clientId = uuid();
   const entry = {
@@ -2417,9 +2460,21 @@ async function syncLocalEntries(includeFailed = false) {
   try {
     if (!(await completePendingLocalWipe())) return;
     if (deleteEpoch !== epoch || (!includeFailed && state.backendDown)) return;
-    const queued = localEntries().filter((e) =>
+    let queued = localEntries().filter((e) =>
       e.is_local && (includeFailed || e.sync_state !== "failed"));
     if (!queued.length) return;
+    if (queued.some((e) => !Number.isSafeInteger(e.delete_generation))) {
+      let generation;
+      try { generation = await fetchCurrentDeleteGeneration(); }
+      catch (e) { return; }
+      if (!window.confirm(t("offlineGenerationConfirm"))) return;
+      const unresolved = new Set(queued.filter((e) => !Number.isSafeInteger(e.delete_generation)).map((e) => e.id));
+      saveLocalEntries(localEntries().map((e) => unresolved.has(e.id)
+        ? Object.assign({}, e, { delete_generation: generation, sync_state: "queued", sync_error: "" })
+        : e));
+      queued = localEntries().filter((e) =>
+        e.is_local && (includeFailed || e.sync_state !== "failed"));
+    }
     let anySynced = false, anyFailed = false;
     toast(t("syncing"));
     for (const local of queued) {

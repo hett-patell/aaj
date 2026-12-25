@@ -95,6 +95,8 @@ if _cors_raw:
 async def add_security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    if request.url.path.startswith("/api/") or request.url.path == "/health":
+        response.headers.setdefault("Cache-Control", "no-store")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault(
@@ -398,7 +400,10 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
 
 def _db(isolation_level: str | None = "") -> sqlite3.Connection:
     path = _db_path().resolve()
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    os.close(fd)
+    os.chmod(path, 0o600)
     conn = sqlite3.connect(path, timeout=10.0, isolation_level=isolation_level)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout=5000")
@@ -431,10 +436,15 @@ def _meta_set(conn, device_id: str, key: str, value: str) -> None:
 
 def _device_generation(conn, device: str) -> int:
     raw = _meta_get(conn, device, "delete_gen")
-    try:
-        return max(0, int(raw)) if raw is not None else 0
-    except ValueError:
+    if raw is None:
         return 0
+    try:
+        generation = int(raw)
+    except (TypeError, ValueError) as exc:
+        raise sqlite3.DatabaseError("Invalid delete generation metadata") from exc
+    if generation < 0:
+        raise sqlite3.DatabaseError("Invalid delete generation metadata")
+    return generation
 
 
 # ---------------------------------------------------------------------------
@@ -659,8 +669,9 @@ def find_by_client_id(conn, device: str, client_id: str | None) -> dict | None:
 
 def invalidate_letter_cache(conn, device: str) -> None:
     """Edited/deleted/merged entries must not leave stale letters."""
-    conn.execute("DELETE FROM letter_cache WHERE cache_key LIKE ?",
-                 (f"{device}:%",))
+    prefix = device + ":"
+    conn.execute("DELETE FROM letter_cache WHERE substr(cache_key, 1, ?) = ?",
+                 (len(prefix), prefix))
 
 
 def people_keyterms(conn, device: str) -> list[str]:
@@ -1025,6 +1036,13 @@ def sample_clear(x_device_id: str | None = Header(None)) -> dict:
 # ---------------------------------------------------------------------------
 # Entries CRUD
 # ---------------------------------------------------------------------------
+@app.get("/api/entries/generation")
+def entry_generation(x_device_id: str | None = Header(None)) -> dict:
+    device = device_id_header(x_device_id)
+    with closing(_db()) as conn:
+        return {"generation": _device_generation(conn, device)}
+
+
 @app.get("/api/entries")
 def list_entries(q: str = "", include_sample: int | None = None,
                  x_device_id: str | None = Header(None)) -> dict:
