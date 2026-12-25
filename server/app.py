@@ -155,7 +155,8 @@ class _IngressMiddleware:
             with closing(_db()) as conn:
                 scope["aaj_ingress_gen"] = _device_generation(conn, device)
         except Exception:
-            pass
+            log.exception("Could not capture delete generation at request ingress")
+            scope["aaj_ingress_gen_error"] = True
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope.get("method") == "POST":
@@ -1031,6 +1032,7 @@ def list_entries(q: str = "", include_sample: int | None = None,
     with closing(_db()) as conn:
         entries = fetch_entries(conn, device,
                                 want_sample(conn, device, include_sample))
+        generation = _device_generation(conn, device)
     streak = compute_streak(entries)
     if q.strip():
         needle = q.strip().casefold()
@@ -1043,7 +1045,7 @@ def list_entries(q: str = "", include_sample: int | None = None,
                    or any(needle in t.get("name", "").casefold()
                           for t in e["themes"])]
     return {"entries": entries, "streak": streak, "total": len(entries),
-            "diary_date": diary_today().isoformat()}
+            "diary_date": diary_today().isoformat(), "generation": generation}
 
 
 class TextEntry(BaseModel):
@@ -1056,6 +1058,7 @@ class TextEntry(BaseModel):
     language: str | None = None
     duration_ms: int | None = None
     client_id: str | None = Field(None, max_length=128)
+    delete_generation: int | None = Field(None, ge=0)
     written_at: str | None = None
 
 
@@ -1065,6 +1068,10 @@ async def create_text_entry(payload: TextEntry, request: Request,
     device = device_id_header(x_device_id)
     if device == SAMPLE_DEVICE:
         raise HTTPException(status_code=403, detail="Sample diary is read-only.")
+    if request.scope.get("aaj_ingress_gen_error"):
+        raise HTTPException(status_code=503, detail="Unable to verify diary generation. Please retry.")
+    if payload.delete_generation is None:
+        raise HTTPException(status_code=428, detail="Refresh the diary before saving this entry.")
     transcript = payload.transcript.strip()
     if not transcript:
         raise HTTPException(status_code=422, detail="transcript is required.")
@@ -1073,8 +1080,8 @@ async def create_text_entry(payload: TextEntry, request: Request,
         payload.tz_date, payload.tz_date_explicit)
     with closing(_db()) as conn:
         start_gen = request.scope.get("aaj_ingress_gen")
-        if start_gen is None:
-            start_gen = _device_generation(conn, device)
+        if payload.delete_generation != start_gen:
+            raise HTTPException(status_code=409, detail="Diary was cleared in another tab. Refresh before saving.")
         existing = find_by_client_id(conn, device, payload.client_id)
     if existing:
         return {"entry": existing, "deduped": True}
@@ -1125,11 +1132,19 @@ async def create_audio_entry(
         tz_date_explicit: bool = Form(False),
         explicit_date: str | None = Form(None),
         client_id: str | None = Form(None),
+        delete_generation: int | None = Form(None),
         written_at: str | None = Form(None),
         x_device_id: str | None = Header(None)) -> dict:
     device = device_id_header(x_device_id)
     if device == SAMPLE_DEVICE:
         raise HTTPException(status_code=403, detail="Sample diary is read-only.")
+    if request.scope.get("aaj_ingress_gen_error"):
+        raise HTTPException(status_code=503, detail="Unable to verify diary generation. Please retry.")
+    if delete_generation is None:
+        raise HTTPException(status_code=428, detail="Refresh the diary before saving this entry.")
+    start_gen = request.scope.get("aaj_ingress_gen")
+    if delete_generation != start_gen:
+        raise HTTPException(status_code=409, detail="Diary was cleared in another tab. Refresh before saving.")
     audio_bytes = await _read_audio_upload(audio)
     if not audio_bytes:
         raise HTTPException(status_code=422, detail=(
@@ -1145,9 +1160,6 @@ async def create_audio_entry(
             "Type your entry instead."))
     entry_date = resolve_entry_date(explicit_date, tz_date, tz_date_explicit)
     with closing(_db()) as conn:
-        start_gen = request.scope.get("aaj_ingress_gen")
-        if start_gen is None:
-            start_gen = _device_generation(conn, device)
         existing = find_by_client_id(conn, device, client_id)
         keyterms = people_keyterms(conn, device)
     if existing:
