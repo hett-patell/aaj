@@ -14,7 +14,9 @@ IST = timezone(timedelta(hours=5, minutes=30))
 
 # ---------------------------------------------------------------- health
 def test_health(client):
-    body = client.get("/health").json()
+    response = client.get("/health")
+    body = response.json()
+    assert response.headers["cache-control"] == "no-store"
     assert body["ok"] is True
     assert body["key_configured"] is False
     assert body["entries_loaded"] == 2  # embedded fallback seed
@@ -22,6 +24,12 @@ def test_health(client):
     assert body["caps"]["per_ip_daily"] == 60
     assert body["caps"]["global_daily"] == 1000
     assert body["caps"]["kill_switch"] is False
+
+
+def test_private_diary_api_responses_are_not_cacheable(client, device_a):
+    response = client.get("/api/entries?include_sample=0", headers=device_a)
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
 
 
 def test_device_header_required(client):
