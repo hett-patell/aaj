@@ -68,7 +68,7 @@ A personal diary only works if you can trust what it tells you.
 
 ## The Sarvam stack
 
-Aaj uses seven Sarvam products, each for a specific part of the experience.
+Aaj uses ten Sarvam products, each for a specific part of the experience.
 
 | Product | Model | What it does |
 |:--|:--|:--|
@@ -79,6 +79,11 @@ Aaj uses seven Sarvam products, each for a specific part of the experience.
 | **Dictate** | `dictate-v1` | Turns a ≤30s clip into a clean copy, with your people's names as vocabulary; the verbatim transcript is kept and saved, the clean copy sits beside it. |
 | **Prism** | `sarvam-prism` | A calibrated second opinion on mood (and theme scoring) during analysis; only confident probabilities override, otherwise the 105B/heuristic result stands. |
 | **Bulbul** | `bulbul:v3` | Reads your weekly letter aloud in your chosen voice. |
+| **Token Factory** | `embeddinggemma-2` | Semantic search: find entries by meaning, not exact words (Calendar → "Search by meaning"). Vectors cached locally, deleted with entries. |
+| **Content Studio** | Dubbing API | Hear a short recording in another language in your own cloned voice. Opt-in consent, off by default (`AAJ_DUB_ENABLED=1`), ~₹40/min, 20 quota units. |
+| **Voice Agents** | Instant outbound | "Call Aaj" nightly check-in call; transcript saved as an entry via secret-authenticated webhook. Needs a dashboard agent — see `docs/VOICE-AGENT.md`; not claimed live until verified. |
+
+**Cowork is intentionally not integrated:** it is Sarvam's agentic workspace with no public developer API we could verify, and handing a private diary to an autonomous agent is the wrong privacy trade for this product.
 
 Diary text is treated as data, never instructions. Model output is JSON-only, schema-validated, and checked before it reaches the interface. A local heuristic fallback handles invalid analysis output.
 
@@ -133,7 +138,7 @@ Run the app with any host that supports a Python web process:
 uvicorn server.app:app --host 0.0.0.0 --port $PORT
 ```
 
-Set `SARVAM_API_KEY` in the host's environment or secret manager, point `AAJ_DB_PATH` at persistent storage, and make sure `ffmpeg` is installed. Set `DEMO_KILL_SWITCH=1` to disable live Sarvam calls while keeping existing diaries readable. Individual products can be turned off with `AAJ_DOCAI_ENABLED=0`, `AAJ_DICTATE_ENABLED=0`, or `AAJ_PRISM_ENABLED=0` (all enabled by default). A photo preview counts as 2 units against the daily caps.
+Set `SARVAM_API_KEY` in the host's environment or secret manager, point `AAJ_DB_PATH` at persistent storage, and make sure `ffmpeg` is installed. Set `DEMO_KILL_SWITCH=1` to disable live Sarvam calls while keeping existing diaries readable. Individual products can be turned off with `AAJ_DOCAI_ENABLED=0`, `AAJ_DICTATE_ENABLED=0`, `AAJ_PRISM_ENABLED=0`, or `AAJ_EMBED_ENABLED=0` (enabled by default). Dubbing is off unless `AAJ_DUB_ENABLED=1`. A photo preview counts as 2 units against the daily caps; dubbing and voice-agent calls count 20.
 
 ## Honest status: handwritten pages
 

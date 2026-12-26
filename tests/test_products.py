@@ -489,7 +489,8 @@ def test_health_lists_new_products_and_features(client, device_a):
     for product in ("sarvam-vision-v1", "dictate-v1", "sarvam-prism"):
         assert product in body["products"]
     assert body["features"] == {"document_ai": True, "dictate": True,
-                                "prism": True}
+                                "prism": True, "embeddings": True,
+                                "dubbing": False, "voice_agents": False}
 
 
 def test_photo_token_with_dotted_device_id(client, live, monkeypatch):

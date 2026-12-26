@@ -8,6 +8,9 @@ Products (exact model IDs):
   - Document AI:  ``sarvam-vision-v1``           POST /doc-ai/v1/job/parse
   - Dictate:      ``dictate-v1``                 POST /v2/dictate
   - Prism:        ``sarvam-prism``               POST /v2/systemone
+  - Token Factory embeddings: ``embeddinggemma-2`` POST /v2/embeddings
+  - Content Studio dubbing: POST /dubbing/jobs (+upload/start/poll)
+  - Voice Agents: instant outbound POST apps.sarvam.ai/api/outbounds/...
 
 Verified against docs.sarvam.ai (2026-12-25): Saaras v4 ``mode=codemix``
 with ``language_code=unknown`` auto-detects; the response carries
@@ -56,8 +59,12 @@ MAYURA_MODEL = "mayura:v1"
 DOCAI_MODEL = "sarvam-vision-v1"
 DICTATE_MODEL = "dictate-v1"
 PRISM_MODEL = "sarvam-prism"
+EMBED_MODEL = "embeddinggemma-2"
+DUBBING_PRODUCT = "content-studio-dubbing"
+VOICE_AGENT_PRODUCT = "voice-agents"
 PRODUCTS = [SAARAS_MODEL, BULBUL_MODEL, CHAT_MODEL, MAYURA_MODEL,
-            DOCAI_MODEL, DICTATE_MODEL, PRISM_MODEL]
+            DOCAI_MODEL, DICTATE_MODEL, PRISM_MODEL, EMBED_MODEL,
+            DUBBING_PRODUCT, VOICE_AGENT_PRODUCT]
 
 BULBUL_SPEAKER = "priya"
 BULBUL_V3_SPEAKERS = ("ratan", "priya", "ritu", "kavya", "ishita",
@@ -1036,3 +1043,174 @@ async def prism_decide(transcript: str) -> dict | None:
              theme["choice"] if theme else "-",
              theme["probability"] if theme else 0.0)
     return {"mood": mood, "theme": theme}
+
+
+# --------------------------------------------------------------------------
+# Token Factory embeddings -- semantic search (embeddinggemma-2, serverless)
+# --------------------------------------------------------------------------
+_EMBED_TIMEOUT = httpx.Timeout(30.0)
+_DUB_TIMEOUT = httpx.Timeout(60.0)
+
+async def embed_texts(texts: list[str]) -> list[list[float]] | None:
+    """One 768-dim vector per input, order preserved; None on any failure."""
+    key = get_api_key()
+    clean = [str(t)[:4000] for t in texts if str(t).strip()]
+    if not key or not clean or len(clean) != len(texts):
+        return None
+    try:
+        async with _http_client() as client:
+            resp = await client.post(
+                f"{BASE_URL}/v2/embeddings", headers=_headers(key),
+                json={"model": EMBED_MODEL, "input": clean},
+                timeout=_EMBED_TIMEOUT)
+        if resp.status_code != 200:
+            log.warning("embeddings status %s", resp.status_code)
+            return None
+        data = resp.json().get("data") or []
+        vectors = []
+        for item in sorted(data, key=lambda d: d.get("index", 0)):
+            vec = item.get("embedding")
+            if not isinstance(vec, list) or not vec or \
+                    not all(isinstance(x, (int, float)) for x in vec):
+                return None
+            vectors.append([float(x) for x in vec])
+        return vectors if len(vectors) == len(clean) else None
+    except Exception:
+        log.warning("embeddings failed", exc_info=False)
+        return None
+
+
+# --------------------------------------------------------------------------
+# Content Studio dubbing -- hear your entry in another language, your voice
+# Async: create -> PUT signed upload_url (never send API key there) ->
+# start -> poll live-status / export-status. editor_flow stays False
+# (True doubles cost to Rs80/min and suppresses auto-export).
+# --------------------------------------------------------------------------
+def _dub_data(payload) -> dict:
+    if isinstance(payload, dict):
+        data = payload.get("data")
+        return data if isinstance(data, dict) else payload
+    return {}
+
+async def audio_duration_seconds(audio: bytes) -> float | None:
+    wav = await _to_wav16k(audio, loudnorm=False)
+    return wav_duration_seconds(wav) if wav else None
+
+async def dub_create(src_lang: str, target_lang: str) -> dict | None:
+    key = get_api_key()
+    if not key:
+        return None
+    try:
+        async with _http_client() as client:
+            resp = await client.post(
+                f"{BASE_URL}/dubbing/jobs", headers=_headers(key),
+                json={"src_lang": src_lang, "target_langs": [target_lang],
+                      "export_options": ["audio", "srt"],
+                      "voice_cloning": True, "num_speakers": 1,
+                      "register": "modern-colloquial",
+                      "editor_flow": False, "job_name": "aaj-entry"},
+                timeout=_DUB_TIMEOUT)
+        if resp.status_code not in (200, 201):
+            log.warning("dub create status %s", resp.status_code)
+            return None
+        data = _dub_data(resp.json())
+        if data.get("job_id") and data.get("upload_url"):
+            return {"job_id": str(data["job_id"]),
+                    "upload_url": str(data["upload_url"])}
+        return None
+    except Exception:
+        log.warning("dub create failed", exc_info=False)
+        return None
+
+async def dub_upload(upload_url: str, audio: bytes, content_type: str) -> bool:
+    # Signed URL is unauthenticated: no API key header, ever. HTTPS only.
+    if not upload_url.startswith("https://"):
+        return False
+    try:
+        async with _http_client() as client:
+            resp = await client.put(
+                upload_url, content=audio,
+                headers={"Content-Type": content_type or "audio/wav",
+                         "x-ms-blob-type": "BlockBlob"},
+                timeout=_DUB_TIMEOUT)
+        return resp.status_code in (200, 201)
+    except Exception:
+        log.warning("dub upload failed", exc_info=False)
+        return False
+
+async def dub_start(job_id: str) -> bool:
+    key = get_api_key()
+    if not key:
+        return False
+    try:
+        async with _http_client() as client:
+            resp = await client.post(
+                f"{BASE_URL}/dubbing/jobs/{_url_quote(job_id, safe='')}/start",
+                headers=_headers(key), json={}, timeout=_DUB_TIMEOUT)
+        return resp.status_code in (200, 201, 202)
+    except Exception:
+        return False
+
+async def dub_status(job_id: str) -> dict | None:
+    key = get_api_key()
+    if not key:
+        return None
+    jid = _url_quote(job_id, safe="")
+    try:
+        async with _http_client() as client:
+            live = await client.get(
+                f"{BASE_URL}/dubbing/jobs/{jid}/live-status",
+                headers=_headers(key, json_body=False), timeout=_DUB_TIMEOUT)
+            exports = await client.get(
+                f"{BASE_URL}/dubbing/jobs/{jid}/export-status",
+                headers=_headers(key, json_body=False), timeout=_DUB_TIMEOUT)
+        if live.status_code != 200:
+            return None
+        out = {"status": str(_dub_data(live.json()).get("status") or "unknown"),
+               "progress": _dub_data(live.json()).get("progress"),
+               "downloads": []}
+        if exports.status_code == 200:
+            raw = exports.json()
+            items = raw.get("data") if isinstance(raw, dict) else raw
+            if isinstance(items, dict):
+                items = items.get("exports") or []
+            for e in items or []:
+                if isinstance(e, dict) and e.get("status") == "completed" \
+                        and str(e.get("download_url") or "").startswith("https://"):
+                    out["downloads"].append({
+                        "target_language": e.get("target_language"),
+                        "export_type": e.get("export_type"),
+                        "download_url": e["download_url"]})
+        return out
+    except Exception:
+        log.warning("dub status failed", exc_info=False)
+        return None
+
+
+# --------------------------------------------------------------------------
+# Voice Agents -- instant outbound "Call Aaj" check-in (gated, dashboard agent)
+# Nested app_config/user_config shape is operator-supplied via env template
+# (docs/VOICE-AGENT.md); we never guess it. X-API-Key header per docs.
+# --------------------------------------------------------------------------
+async def voice_agent_call(org_id: str, workspace_id: str,
+                           payload: dict) -> dict | None:
+    key = get_api_key()
+    if not key:
+        return None
+    url = (f"https://apps.sarvam.ai/api/outbounds/v1/orgs/"
+           f"{_url_quote(org_id, safe='')}/workspaces/"
+           f"{_url_quote(workspace_id, safe='')}/instant-outbound")
+    try:
+        async with _http_client() as client:
+            resp = await client.post(
+                url, headers={"X-API-Key": key,
+                              "Content-Type": "application/json"},
+                json=payload, timeout=_DUB_TIMEOUT)
+        if resp.status_code not in (200, 201, 202):
+            log.warning("voice agent call status %s", resp.status_code)
+            return None
+        data = resp.json()
+        return data if isinstance(data, dict) else {"ok": True}
+    except Exception:
+        log.warning("voice agent call failed", exc_info=False)
+        return None
