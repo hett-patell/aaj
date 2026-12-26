@@ -103,12 +103,17 @@ const LANG_INFO = {
 };
 const UI_LANGS = ["en", "gu", "mr", "bn", "ta", "te", "kn", "ml", "pa", "od"];
 const ALL_LANG_CODES = ["en", "gu", "hi", "mr", "bn", "ta", "te", "kn", "ml", "pa", "od"];
-function detectScriptLang(text) {
+function detectScriptLang(text, devanagariLang) {
+  // Devanagari is shared by Hindi and Marathi: the script alone cannot
+  // decide, and the UI language must not decide silently either. Typed
+  // entries pass the user's explicit हिन्दी/मराठी choice; other callers
+  // get the Hindi default only as a last resort.
+  const deva = devanagariLang === "mr-IN" ? "mr-IN" : "hi-IN";
   const ranges = [[0x0A80, 0x0AFF, "gu-IN"], [0x0980, 0x09FF, "bn-IN"],
     [0x0A00, 0x0A7F, "pa-IN"], [0x0B00, 0x0B7F, "od-IN"],
     [0x0B80, 0x0BFF, "ta-IN"], [0x0C00, 0x0C7F, "te-IN"],
     [0x0C80, 0x0CFF, "kn-IN"], [0x0D00, 0x0D7F, "ml-IN"],
-    [0x0900, 0x097F, lang === "mr" ? "mr-IN" : "hi-IN"]];
+    [0x0900, 0x097F, deva]];
   const counts = {};
   for (const ch of String(text || "")) {
     const cp = ch.codePointAt(0);
@@ -121,6 +126,27 @@ function detectScriptLang(text) {
     if (counts[code] > bestN) { best = code; bestN = counts[code]; }
   }
   return best;
+}
+
+function isDevanagariDominant(text) {
+  let deva = 0, other = 0;
+  for (const ch of String(text || "")) {
+    const cp = ch.codePointAt(0);
+    if (cp >= 0x0900 && cp <= 0x097F) deva++;
+    else if (cp >= 0x0900 && cp <= 0x0D7F) other++;
+  }
+  return deva > 0 && deva >= other;
+}
+function typedEntryLanguage(text) {
+  const sel = document.querySelector("#devanagariLangSelect");
+  return detectScriptLang(text,
+    isDevanagariDominant(text) && sel ? sel.value : undefined);
+}
+function syncDevanagariRow() {
+  const row = document.querySelector("#devanagariRow");
+  const input = document.querySelector("#typedInput");
+  if (!row || !input) return;
+  row.hidden = !isDevanagariDominant(input.value);
 }
 
 /* ---------------- i18n: UI dictionaries (fallback: en) ----------------
@@ -3663,7 +3689,7 @@ function saveLocalEntry(transcript, extra) {
     id: "local-" + clientId, client_id: clientId, date: diaryDate(),
     created_at: new Date().toISOString(), written_at: new Date().toISOString(),
     sync_state: "queued", transcript, delete_generation: state.deleteGeneration,
-    language: detectScriptLang(transcript),
+    language: (extra && extra.language) || detectScriptLang(transcript),
     title: transcript.slice(0, 60), summary: "", mood_label: "mixed", mood_score: 0,
     people: [], themes: [], win: "", intention: "", duration_ms: 0,
     is_sample: false, is_local: true,
@@ -3781,12 +3807,22 @@ async function toggleDictate() {
     state.backendDown = false; refreshBanner();
     // Verbatim words go in the entry box (that is what gets saved);
     // the clean copy is editable beside them and never replaces them.
-    $("#typedInput").value = data.transcript || "";
+    const verbatimAvailable = Boolean(data.transcript);
+    // Without a verbatim transcript the edited text is only a draft to
+    // check, never presented as exact words with a clean copy beside it.
+    $("#typedInput").value = verbatimAvailable
+      ? data.transcript : (data.text || "");
     $("#typedInput").dispatchEvent(new Event("input"));
-    $("#cleanCopyInput").value = data.text || "";
+    $("#cleanCopyInput").value = verbatimAvailable ? (data.text || "") : "";
     $("#dictatePanel").hidden = false;
-    $("#dictateNote").textContent = data.degraded
-      ? t("dictateDegraded") : t("dictateNote");
+    $("#dictateNote").textContent = !verbatimAvailable
+      ? (data.degraded || t("dictateDegraded"))
+      : (data.degraded ? t("dictateDegraded") : t("dictateNote"));
+    if (data.language_code === "hi-IN" || data.language_code === "mr-IN") {
+      const sel = $("#devanagariLangSelect");
+      if (sel) sel.value = data.language_code;
+      syncDevanagariRow();
+    }
     const corr = data.corrections || [];
     $("#dictateCorrections").innerHTML = corr.length
       ? "<li><strong>" + esc(t("dictateCorrections")) + "</strong></li>" +
@@ -3898,6 +3934,7 @@ async function submitTypedEntry() {
   const input = $("#typedInput");
   const transcript = input.value.trim();
   if (!transcript) { toast(t("typedEmpty")); input.focus(); return; }
+  const entryLanguage = typedEntryLanguage(transcript);
   const cleanCopy = state.dictate ? $("#cleanCopyInput").value.trim() : "";
   const dictateExtra = state.dictate ? {
     source: "dictate", clean_copy: cleanCopy,
@@ -3913,7 +3950,7 @@ async function submitTypedEntry() {
         if (!Number.isSafeInteger(state.deleteGeneration)) throw new Error("Diary generation unavailable. Please retry.");
       }
       const data = await apiJSON("/api/entries/text",
-        jsonPost({ transcript, language: detectScriptLang(transcript),
+        jsonPost({ transcript, language: entryLanguage,
           tz_date: diaryDate(), client_id: uuid(),
           delete_generation: state.deleteGeneration,
           written_at: new Date().toISOString(),
@@ -3929,7 +3966,7 @@ async function submitTypedEntry() {
       if (e.status === 409 || deleteEpoch !== epoch) {
         input.value = ""; clearDictate(); return;
       }
-      saveLocalEntry(transcript, dictateExtra);
+      saveLocalEntry(transcript, Object.assign({}, dictateExtra || {}, { language: entryLanguage }));
       input.value = ""; clearDictate();
       state.backendDown = true; refreshBanner();
       toast(t("savedOnPhone"));
@@ -4483,8 +4520,16 @@ function init() {
   $("#entryModal").addEventListener("click", (ev) => {
     if (ev.target === ev.currentTarget) closeEntry();
   });
-  const syncTyped = () => { $("#typedSendBtn").disabled = !$("#typedInput").value.trim(); };
+  const syncTyped = () => {
+    $("#typedSendBtn").disabled = !$("#typedInput").value.trim();
+    syncDevanagariRow();
+  };
   $("#typedInput").addEventListener("input", syncTyped); syncTyped();
+  const devaSel = $("#devanagariLangSelect");
+  if (devaSel) {
+    if (lang === "mr") devaSel.value = "mr-IN";
+    devaSel.addEventListener("change", () => { devaSel.dataset.touched = "1"; });
+  }
   const syncAsk = () => { $("#askSendBtn").disabled = !$("#askInput").value.trim(); };
   $("#askInput").addEventListener("input", syncAsk); syncAsk();
   const pl = $("#privacyLink");

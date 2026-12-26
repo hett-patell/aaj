@@ -79,9 +79,10 @@ PRISM_MOOD_THRESHOLD = 0.60
 PRISM_THEME_THRESHOLD = 0.60
 PHOTO_PREVIEW_TTL_SECONDS = 15 * 60
 MAX_TRANSCRIPT_CHARS = 4000
-LANG_RE = re.compile(r"^[a-z]{2,3}-IN$")
 # Exactly the Bulbul (TTS) / Mayura (translate) 11-language set, so letter
 # voice and entry translation genuinely work in every language offered.
+# User/provider language codes are validated against this set, never by
+# shape alone (xx-IN must not become entry metadata).
 SUPPORTED_LANGS = {
     "en-IN": ("English", "Latin"), "gu-IN": ("Gujarati", "Gujarati"),
     "hi-IN": ("Hindi", "Devanagari"), "mr-IN": ("Marathi", "Devanagari"),
@@ -90,6 +91,25 @@ SUPPORTED_LANGS = {
     "ml-IN": ("Malayalam", "Malayalam"), "pa-IN": ("Punjabi", "Gurmukhi"),
     "od-IN": ("Odia", "Odia"),
 }
+
+
+def _supported_language(value, fallback: str | None = None) -> str | None:
+    code = str(value or "").strip()
+    return code if code in SUPPORTED_LANGS else fallback
+
+
+def _require_supported_language(value, fallback: str | None = None) -> str:
+    """Explicit user-supplied language must be supported; omitted uses
+    ``fallback`` (which may be None to signal heuristic detection)."""
+    if value is None or not str(value).strip():
+        return fallback
+    code = _supported_language(value)
+    if code is None:
+        raise HTTPException(
+            status_code=422,
+            detail="language must be one of: "
+                   + ", ".join(sorted(SUPPORTED_LANGS)) + ".")
+    return code
 DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
 RESERVED_DEVICES = {"__caps__"}
 
@@ -492,6 +512,11 @@ def _meta_set(conn, device_id: str, key: str, value: str) -> None:
         (device_id, key, value))
 
 
+def _meta_delete(conn, device_id: str, key: str) -> None:
+    conn.execute("DELETE FROM meta WHERE device_id=? AND key=?",
+                 (device_id, key))
+
+
 def _device_generation(conn, device: str) -> int:
     raw = _meta_get(conn, device, "delete_gen")
     if raw is None:
@@ -625,7 +650,7 @@ def ensure_sample(conn: sqlite3.Connection) -> int:
         if m:
             created = created.replace(hour=int(m.group(1)), minute=int(m.group(2)))
         analysis = heuristic.validate_analysis(seed, transcript)
-        language = str(seed.get("language") or "") or heuristic.detect_language(transcript)
+        language = _supported_language(seed.get("language")) or heuristic.detect_language(transcript)
         conn.execute(
             "INSERT INTO entries(id,device_id,date,created_at,transcript,"
             "language,title,summary,mood_label,mood_score,people,themes,win,"
@@ -812,7 +837,8 @@ def insert_entry(conn, device: str, entry_date: date, transcript: str,
                  created_at: str | None = None,
                  expected_gen: int | None = None,
                  source: str = "", clean_copy: str = "",
-                 clean_corrections: list | None = None) -> dict:
+                 clean_corrections: list | None = None,
+                 meta_updates: dict | None = None) -> dict:
     use_explicit_tx = expected_gen is not None
     if use_explicit_tx:
         conn.execute("BEGIN IMMEDIATE")
@@ -826,8 +852,12 @@ def insert_entry(conn, device: str, entry_date: date, transcript: str,
             )
         existing = find_by_client_id(conn, device, client_id)
         if existing:
+            for k, v in (meta_updates or {}).items():
+                _meta_set(conn, device, k, v)
             if use_explicit_tx:
                 conn.execute("COMMIT")
+            elif meta_updates:
+                conn.commit()
             return existing
         cursor = conn.execute(
             "INSERT INTO entries(device_id,date,created_at,transcript,language,"
@@ -845,6 +875,8 @@ def insert_entry(conn, device: str, entry_date: date, transcript: str,
              client_id or None, source, clean_copy or "",
              json.dumps(clean_corrections or [], ensure_ascii=False),
              str(analysis.get("mood_source") or "")))
+        for k, v in (meta_updates or {}).items():
+            _meta_set(conn, device, k, v)
         if use_explicit_tx:
             conn.execute("COMMIT")
         else:
@@ -1290,6 +1322,8 @@ async def create_text_entry(payload: TextEntry, request: Request,
     transcript = payload.transcript.strip()
     if not transcript:
         raise HTTPException(status_code=422, detail="transcript is required.")
+    language = _require_supported_language(payload.language) \
+        or heuristic.detect_language(transcript)
     if payload.source not in (None, "", "text", "dictate"):
         raise HTTPException(status_code=422,
                             detail="source must be text or dictate.")
@@ -1312,8 +1346,6 @@ async def create_text_entry(payload: TextEntry, request: Request,
         live = False  # typed entries always save; analysis degrades
         warning = exc.detail
     analysis = await analyse(transcript, live)
-    language = payload.language if payload.language and LANG_RE.match(payload.language) \
-        else heuristic.detect_language(transcript)
     with closing(_db(isolation_level=None)) as conn:
         entry = insert_entry(
             conn, device, entry_date, transcript, language,
@@ -1426,8 +1458,8 @@ async def create_audio_entry(
             "your entry."))
     transcript = stt["transcript"].strip()[:MAX_TRANSCRIPT_CHARS]
     detected = stt.get("language")
-    language = detected if detected and LANG_RE.match(str(detected)) \
-        else heuristic.detect_language(transcript)
+    language = _supported_language(detected) \
+        or heuristic.detect_language(transcript)
     analysis = await analyse(transcript, live=True)
     with closing(_db(isolation_level=None)) as conn:
         entry = insert_entry(conn, device, entry_date, transcript, language,
@@ -1489,18 +1521,57 @@ def _verify_preview_token(token: str, device: str,
     return nonce
 
 
-def _consume_preview_nonce(device: str, nonce: str) -> bool:
-    """Atomically mark a preview token used; False if already used."""
+PHOTO_CONFIRM_RESERVATION_SECONDS = 180
+
+
+def _reserve_preview_nonce(device: str, nonce: str) -> str | None:
+    """Reserve a preview token for one confirm attempt.
+
+    Returns a reservation value, or None if already saved / in flight.
+    The reservation is only turned into ``done:...`` atomically with the
+    entry insert; on any failure before that the caller releases it, so
+    the same preview can be retried. A reservation abandoned by a crash
+    can be reclaimed after PHOTO_CONFIRM_RESERVATION_SECONDS (the entry
+    insert + done marker are one transaction, so a reclaimed token can
+    never duplicate a saved entry). Legacy bare-timestamp values from
+    the old consume-first code count as done.
+    """
+    now = int(_time.time())
+    reservation = f"processing:{now}:{secrets.token_hex(8)}"
     with closing(_db(isolation_level=None)) as conn:
         conn.execute("BEGIN IMMEDIATE")
         try:
             key = f"photo_nonce:{nonce}"
-            if _meta_get(conn, device, key) is not None:
-                conn.execute("ROLLBACK")
-                return False
-            _meta_set(conn, device, key, str(int(_time.time())))
+            existing = _meta_get(conn, device, key)
+            if existing is not None:
+                reclaim = False
+                if existing.startswith("processing:"):
+                    try:
+                        started = int(existing.split(":", 2)[1])
+                        reclaim = now - started >= PHOTO_CONFIRM_RESERVATION_SECONDS
+                    except (ValueError, IndexError):
+                        reclaim = True
+                if not reclaim:
+                    conn.execute("ROLLBACK")
+                    return None
+            _meta_set(conn, device, key, reservation)
             conn.execute("COMMIT")
-            return True
+            return reservation
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+
+
+def _release_preview_nonce(device: str, nonce: str,
+                           reservation: str) -> None:
+    """Release our own reservation after a failed confirm (retryable)."""
+    with closing(_db(isolation_level=None)) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            key = f"photo_nonce:{nonce}"
+            if _meta_get(conn, device, key) == reservation:
+                _meta_delete(conn, device, key)
+            conn.execute("COMMIT")
         except Exception:
             conn.execute("ROLLBACK")
             raise
@@ -1545,9 +1616,7 @@ async def create_photo_preview(
         raise HTTPException(status_code=503, detail="Live features are paused by the demo kill switch. Type your entry instead.")
     if not sarvam_client.key_configured():
         raise HTTPException(status_code=503, detail="No Sarvam key is configured for photo reading. Type your entry instead.")
-    lang = (language or "gu-IN").strip()
-    if not LANG_RE.match(lang):
-        raise HTTPException(status_code=422, detail="language must look like gu-IN.")
+    lang = _require_supported_language(language, "gu-IN")
     if client_id:
         with closing(_db()) as conn:
             existing = find_by_client_id(conn, device, client_id)
@@ -1582,7 +1651,7 @@ async def create_photo_preview(
     return {
         "preview": {
             "transcript": transcript,
-            "language": result.get("language") or lang,
+            "language": _supported_language(result.get("language"), lang),
             "source": "photo",
             "partial": bool(result.get("partial")) or truncated,
             "image_stored": False,
@@ -1621,26 +1690,39 @@ async def confirm_photo_entry(payload: PhotoConfirm, request: Request,
     nonce = _verify_preview_token(payload.preview_token, device, start_gen)
     if nonce is None:
         raise HTTPException(status_code=422, detail="This photo preview has expired. Photograph the page again.")
+    language = _require_supported_language(payload.language) \
+        or heuristic.detect_language(transcript)
     if payload.client_id:
         with closing(_db()) as conn:
             existing = find_by_client_id(conn, device, payload.client_id)
         if existing:
             return {"entry": existing, "deduped": True}
-    if not _consume_preview_nonce(device, nonce):
+    reservation = _reserve_preview_nonce(device, nonce)
+    if reservation is None:
         raise HTTPException(status_code=409, detail="This photo preview was already saved.")
-    entry_date = resolve_entry_date(
-        payload.explicit_date or payload.diary_date or payload.date,
-        None, False)
-    # Analysis is covered by the 2 quota units charged at preview; the
-    # single-use token is what stops this becoming a free endpoint.
-    analysis = await analyse(transcript, live=live_enabled())
-    language = payload.language if payload.language and LANG_RE.match(payload.language) \
-        else heuristic.detect_language(transcript)
-    with closing(_db(isolation_level=None)) as conn:
-        entry = insert_entry(conn, device, entry_date, transcript, language,
-                             analysis, None, client_id=payload.client_id,
-                             created_at=parse_written_at(payload.written_at),
-                             expected_gen=start_gen, source="photo")
+    try:
+        entry_date = resolve_entry_date(
+            payload.explicit_date or payload.diary_date or payload.date,
+            None, False)
+        # Analysis is covered by the 2 quota units charged at preview; the
+        # single-use token is what stops this becoming a free endpoint.
+        analysis = await analyse(transcript, live=live_enabled())
+        with closing(_db(isolation_level=None)) as conn:
+            entry = insert_entry(
+                conn, device, entry_date, transcript, language,
+                analysis, None, client_id=payload.client_id,
+                created_at=parse_written_at(payload.written_at),
+                expected_gen=start_gen, source="photo",
+                meta_updates={f"photo_nonce:{nonce}":
+                              f"done:{int(_time.time())}"})
+    except BaseException:
+        # Nothing was persisted (insert + done marker are atomic), so
+        # release the reservation: the user can retry the same preview.
+        try:
+            _release_preview_nonce(device, nonce, reservation)
+        except Exception:
+            log.exception("photo preview reservation release failed")
+        raise
     return {"entry": entry}
 
 
@@ -1690,7 +1772,8 @@ async def dictate_text(
         "transcript": result["transcript"],
         "corrections": result["corrections"],
         "degraded": result["degraded"],
-        "language_code": result.get("language_code"),
+        "language_code": _supported_language(result.get("language_code")),
+        "verbatim_available": bool(result.get("transcript")),
         "source": "dictate",
     }
 

@@ -1131,3 +1131,8 @@ html[data-theme="dark"] .seg-btn.active { background: var(--mustard); color: #14
   border: 1px solid var(--border); border-radius: 999px; padding: .25rem .65rem; }
 .dictate-row { margin-top: .65rem; }
 #dictateBtn[aria-pressed="true"] { background: var(--rust); color: #FFFDF8; border-color: transparent; }
+
+.devanagari-row { display: flex; align-items: center; gap: .65rem; margin-top: .65rem; }
+.devanagari-row[hidden] { display: none; }
+.devanagari-row label { margin: 0; }
+.devanagari-row .select { min-height: 44px; }

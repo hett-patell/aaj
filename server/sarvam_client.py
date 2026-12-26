@@ -919,15 +919,27 @@ async def dictate_clean(audio_bytes: bytes, filename: str = "entry.webm",
     degraded = str(degraded)[:200] if degraded else None
     if not transcript and not text:
         return {"error": "silence"}
-    # Degraded means text IS the raw transcript; never present it as edited.
-    if degraded:
-        text = transcript or text
+    corrections = _sanitize_corrections(payload.get("corrections"))
+    if not transcript:
+        # Edited text without the verbatim transcript is incomplete:
+        # never label it as the user's exact words.
+        degraded = degraded or (
+            "Exact words unavailable this time — check this draft "
+            "carefully before saving.")
+        corrections = []
+    elif not text:
+        text = transcript
+        degraded = degraded or "clean copy unavailable"
+        corrections = []
+    elif degraded:
+        # Degraded means text IS the raw transcript; never present it
+        # as edited.
+        text = transcript
     language = payload.get("language_code")
     log.info("dictate chars=%s corrections=%s degraded=%s",
-             len(text), len(_sanitize_corrections(payload.get("corrections"))),
-             bool(degraded))
-    return {"text": text or transcript, "transcript": transcript or text,
-            "corrections": _sanitize_corrections(payload.get("corrections")),
+             len(text), len(corrections), bool(degraded))
+    return {"text": text, "transcript": transcript,
+            "corrections": corrections,
             "degraded": degraded,
             "language_code": language if isinstance(language, str)
             and _LANG_CODE_RE.match(language) else None}
