@@ -2629,7 +2629,8 @@ async def voice_agent_webhook(request: Request) -> dict:
         raise HTTPException(status_code=503, detail=(
             "Could not safely capture diary generation. Retry the webhook."))
     turns = payload.get("interaction_transcript") or []
-    original_turns, translated_turns = [], []
+    transcript_parts = []
+    is_translation = False
     for turn in turns:
         if not isinstance(turn, dict) or str(turn.get("role") or "user").lower() not in ("user", "caller", "human"):
             continue
@@ -2637,11 +2638,11 @@ async def voice_agent_webhook(request: Request) -> dict:
                        turn.get("original_text") or "").strip()
         translated = str(turn.get("en_text") or "").strip()
         if original:
-            original_turns.append(original)
+            transcript_parts.append(original)
         elif translated:
-            translated_turns.append(translated)
-    is_translation = not original_turns and bool(translated_turns)
-    user_text = " ".join(original_turns or translated_turns).strip()[:MAX_TRANSCRIPT_CHARS]
+            transcript_parts.append(translated)
+            is_translation = True
+    user_text = " ".join(transcript_parts).strip()[:MAX_TRANSCRIPT_CHARS]
     if not user_text:
         # Fall back to extracted agent variables if the agent collected a summary.
         variables = payload.get("final_agent_variables") or {}
