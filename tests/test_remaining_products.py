@@ -14,11 +14,14 @@ def test_semantic_ranking_and_cache(client, device_a, monkeypatch):
     make_entry(client, device_a, "Cricket match was thrilling")
     make_entry(client, device_a, "Cooked dal and rice for dinner")
     monkeypatch.setenv("SARVAM_API_KEY", "test-key")
-    vecs = [[1.0, 0.0], [0.0, 1.0], [0.9, 0.1]]  # query, newest(dinner), cricket
+    doc_vecs = [[0.0, 1.0], [0.9, 0.1]]  # newest(dinner), cricket
     with patch.object(app_mod.sarvam_client, "embed_texts",
-                      new=AsyncMock(return_value=vecs)) as mock:
+                      new=AsyncMock(side_effect=[[[1.0, 0.0]], doc_vecs])) as mock:
         r = client.post("/api/search/semantic", json={"query": "sport game"},
                         headers=device_a)
+    assert mock.call_args_list[0].args[0] == [
+        "task: search result | query: sport game"]
+    assert mock.call_args_list[1].args[0][0].startswith("title: ")
     assert r.json()["mode"] == "semantic"
     assert "Cricket" in r.json()["results"][0]["entry"]["transcript"]
     # second search: entry vectors cached, only query embedded
@@ -26,7 +29,7 @@ def test_semantic_ranking_and_cache(client, device_a, monkeypatch):
                       new=AsyncMock(return_value=[[1.0, 0.0]])) as mock2:
         r2 = client.post("/api/search/semantic", json={"query": "sport"},
                          headers=device_a)
-    assert mock2.call_args[0][0] == ["sport"]
+    assert mock2.call_args[0][0] == ["task: search result | query: sport"]
     assert r2.json()["results"]
 
 def test_dub_disabled_by_default(client, device_a):
@@ -79,3 +82,105 @@ def test_health_lists_ten_products(client):
     h = client.get("/health").json()
     assert len(h["products"]) == 10
     assert "embeddinggemma-2" in h["products"]
+
+
+def test_voice_call_rejects_sample(client):
+    r = client.post("/api/voice-agent/call",
+                    headers={"X-Device-Id": "sample"},
+                    json={"phone": "+919999999999", "consent": True})
+    assert r.status_code == 403
+
+
+def test_voice_call_requires_operator_verified_number(client, device_a, monkeypatch):
+    monkeypatch.setenv("AAJ_VOICE_AGENT_CALL_ENABLED", "1")
+    monkeypatch.setenv("AAJ_VOICE_AGENT_ORG_ID", "org")
+    monkeypatch.setenv("AAJ_VOICE_AGENT_WORKSPACE_ID", "workspace")
+    monkeypatch.setenv("AAJ_VOICE_AGENT_CALL_TEMPLATE_JSON",
+                       '{"app_config": {}, "user_config": {"user_phone_number": "{phone}"}}')
+    monkeypatch.setenv("AAJ_VOICE_AGENT_SECRET", "test-secret")
+    r = client.post("/api/voice-agent/call", headers=device_a,
+                    json={"phone": "+919999999999", "consent": True})
+    assert r.status_code == 403
+
+
+def test_voice_webhook_preserves_original_text(client, monkeypatch):
+    monkeypatch.setenv("AAJ_VOICE_AGENT_SECRET", "s3cret-test")
+    payload = {"status": "connected", "attempt_id": "att-original",
+               "webhook_config": {"metadata": {"device_id": "device-aaaa-1111"}},
+               "interaction_transcript": [
+                   {"role": "user", "text": "આજે પરિવારને મળ્યો",
+                    "en_text": "Met family today"}]}
+    r = client.post("/api/voice-agent/webhook", json=payload,
+                    headers={"x-aaj-webhook-secret": "s3cret-test"})
+    assert r.status_code == 200
+    entries = client.get("/api/entries?include_sample=0",
+                         headers={"X-Device-Id": "device-aaaa-1111"}).json()["entries"]
+    entry = next(e for e in entries if e["source"] == "voice_agent")
+    assert entry["transcript"] == "આજે પરિવારને મળ્યો"
+
+
+def test_voice_webhook_labels_english_translation(client, monkeypatch):
+    monkeypatch.setenv("AAJ_VOICE_AGENT_SECRET", "s3cret-test")
+    payload = {"status": "connected", "attempt_id": "att-translation",
+               "webhook_config": {"metadata": {"device_id": "device-aaaa-1111"}},
+               "interaction_transcript": [
+                   {"role": "user", "en_text": "Met family today"}]}
+    r = client.post("/api/voice-agent/webhook", json=payload,
+                    headers={"x-aaj-webhook-secret": "s3cret-test"})
+    assert r.status_code == 200
+    entries = client.get("/api/entries?include_sample=0",
+                         headers={"X-Device-Id": "device-aaaa-1111"}).json()["entries"]
+    entry = next(e for e in entries if e["source"] == "voice_agent_translation")
+    assert entry["language"] == "en-IN"
+
+
+def test_voice_webhook_delete_all_race_is_rejected(client, monkeypatch):
+    from contextlib import closing
+    monkeypatch.setenv("AAJ_VOICE_AGENT_SECRET", "s3cret-test")
+    async def clear_during_analysis(*args, **kwargs):
+        with closing(app_mod._db(isolation_level=None)) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            generation = app_mod._device_generation(conn, "device-aaaa-1111")
+            app_mod._meta_set(conn, "device-aaaa-1111", "delete_gen",
+                              str(generation + 1))
+            conn.execute("DELETE FROM entries WHERE device_id=?",
+                         ("device-aaaa-1111",))
+            conn.execute("COMMIT")
+        return app_mod.heuristic.heuristic_analysis(args[0])
+    with patch.object(app_mod, "analyse", new=clear_during_analysis):
+        payload = {"status": "connected", "attempt_id": "att-race",
+                   "webhook_config": {"metadata": {"device_id": "device-aaaa-1111"}},
+                   "interaction_transcript": [{"role": "user", "en_text": "A diary note"}]}
+        r = client.post("/api/voice-agent/webhook", json=payload,
+                        headers={"x-aaj-webhook-secret": "s3cret-test"})
+    assert r.status_code == 409
+    entries = client.get("/api/entries?include_sample=0",
+                         headers={"X-Device-Id": "device-aaaa-1111"}).json()["entries"]
+    assert entries == []
+
+
+def test_voice_webhook_rejects_oversized_payload(client, monkeypatch):
+    monkeypatch.setenv("AAJ_VOICE_AGENT_SECRET", "s3cret-test")
+    r = client.post("/api/voice-agent/webhook",
+                    content=b"x" * (256 * 1024 + 1),
+                    headers={"x-aaj-webhook-secret": "s3cret-test",
+                             "content-type": "application/json"})
+    assert r.status_code == 413
+
+
+def test_semantic_search_indexes_entire_diary_in_batches(client, device_a, monkeypatch):
+    for i in range(70):
+        make_entry(client, device_a, f"Diary memory number {i}")
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
+    with patch.object(app_mod.sarvam_client, "embed_texts",
+                      new=AsyncMock(side_effect=[
+                          [[1.0, 0.0]],
+                          [[1.0, 0.0] for _ in range(64)],
+                          [[1.0, 0.0] for _ in range(6)]
+                      ])) as mock:
+        r = client.post("/api/search/semantic", json={"query": "memory"},
+                        headers=device_a)
+    assert r.status_code == 200
+    assert mock.call_count == 3
+    assert len(mock.call_args_list[1].args[0]) == 64
+    assert len(mock.call_args_list[2].args[0]) == 6
