@@ -1910,8 +1910,15 @@ async function loadEntries() {
   const include = sampleCleared() ? 0 : 1;
   const q = state.searchQ ? "&q=" + encodeURIComponent(state.searchQ) : "";
   try {
-    const data = await apiJSON("/api/entries?include_sample=" + include + q,
-      { signal: entriesAbort.signal }, 12000);
+    const semantic = state.searchQ && document.querySelector("#semanticSearchToggle")?.checked;
+    const data = semantic
+      ? await apiJSON("/api/search/semantic", { method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: state.searchQ, include_sample: include }),
+          signal: entriesAbort.signal }, 30000)
+          .then((r) => ({ entries: (r.results || []).map((x) => x.entry), generation: state.deleteGeneration }))
+      : await apiJSON("/api/entries?include_sample=" + include + q,
+          { signal: entriesAbort.signal }, 12000);
     if (seq !== entriesReqSeq) return;
     state.backendDown = false;
     state.deleteGeneration = Number.isSafeInteger(data.generation) ? data.generation : null;

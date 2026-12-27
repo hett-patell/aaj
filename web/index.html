@@ -16,15 +16,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Noto+Serif+Gujarati:wght@500;600;700&family=Noto+Serif+Devanagari:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Shrikhand&family=Hind+Vadodara:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&family=Noto+Sans+Gurmukhi:wght@400;600;700&family=Noto+Sans+Oriya:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
-<script src="boot.js?v=20261226-v10"></script>
-<link rel="stylesheet" href="styles.css?v=20261226-v10">
+<script src="boot.js?v=20261227-v11"></script>
+<link rel="stylesheet" href="styles.css?v=20261227-v11">
 </head>
 <body>
 <a class="skip" href="#main" data-i18n="skip">Skip to your diary</a>
 
 <header class="topbar">
   <a class="brand" href="#/today" data-i18n-aria="brandAria" aria-label="Aaj home">
-    <span class="brand-pill"><img class="brand-logo" src="logo-nav.png?v=20261226-v10" alt="Aaj" width="98" height="48"></span>
+    <span class="brand-pill"><img class="brand-logo" src="logo-nav.png?v=20261227-v11" alt="Aaj" width="98" height="48"></span>
   </a>
   <nav class="topnav" data-i18n-aria="navAria" aria-label="Main">
     <a href="#/today" data-route="today" data-i18n="navToday">Today</a>
@@ -208,6 +208,7 @@
         <button class="btn btn-primary btn-pill" type="submit" data-i18n="searchBtn">Search</button>
         <button class="chip-btn" type="button" id="searchClearBtn" data-i18n="searchClear" hidden>Clear</button>
       </div>
+      <label class="hint-text"><input type="checkbox" id="semanticSearchToggle"> Search by meaning (Sarvam Token Factory embeddings)</label>
     </form>
 
     <div class="cal-card card">
@@ -279,7 +280,7 @@
       <div id="letterBody" hidden>
         <div class="letter-masthead">
           <p class="eyebrow" id="letterMeta"></p>
-          <img class="letter-seal-img" src="logo.png?v=20261226-v10" alt="" width="44" height="44" aria-hidden="true">
+          <img class="letter-seal-img" src="logo.png?v=20261227-v11" alt="" width="44" height="44" aria-hidden="true">
         </div>
         <div class="letter-text" id="letterText"></div>
         <div class="letter-player" id="letterPlayer" hidden>
@@ -478,6 +479,6 @@
   </a>
 </nav>
 
-<script src="app.js?v=20261226-v10"></script>
+<script src="app.js?v=20261227-v11"></script>
 </body>
 </html>
