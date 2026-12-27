@@ -4554,3 +4554,33 @@ function init() {
   });
 }
 document.addEventListener("DOMContentLoaded", () => { init(); initPhase4(); });
+
+// Content Studio dubbing (opt-in, explicit consent)
+(function(){
+ const btn=document.querySelector("#dubBtn"); if(!btn) return;
+ btn.addEventListener("click", async()=>{
+  const msg=document.querySelector("#dubMsg"), dl=document.querySelector("#dubDownload");
+  const file=document.querySelector("#dubInput").files[0];
+  if(!file){msg.textContent="Choose a short recording first.";return;}
+  if(!document.querySelector("#dubConsent").checked){msg.textContent="Consent required: dubbing clones your voice.";return;}
+  btn.disabled=true; msg.textContent="Dubbing… this can take a few minutes.";
+  try{
+   const fd=new FormData(); fd.append("audio",file);
+   fd.append("source_lang",document.querySelector("#dubSourceLang").value);
+   fd.append("target_lang",document.querySelector("#dubTargetLang").value);
+   fd.append("consent","1");
+   const r=await api("/api/dub",{method:"POST",body:fd},120000);
+   const job=await r.json(); if(!r.ok) throw new Error(job.detail||"Dubbing failed");
+   for(let i=0;i<60;i++){
+     await new Promise(res=>setTimeout(res,10000));
+     const sr=await api("/api/dub/"+encodeURIComponent(job.job_id));
+     const st=await sr.json(); if(!sr.ok) throw new Error(st.detail||"Status failed");
+     msg.textContent="Dubbing status: "+st.status+(st.progress!=null?" ("+st.progress+"%)":"");
+     const audio=(st.downloads||[]).find(d=>d.export_type==="audio")||(st.downloads||[])[0];
+     if(audio){dl.innerHTML="";const a=document.createElement("a");a.href=audio.download_url;a.textContent="Download dubbed audio";a.rel="noopener";dl.appendChild(a);msg.textContent="Dub ready.";break;}
+     if(["failed","error","cancelled"].includes(String(st.status).toLowerCase())) throw new Error("Dubbing "+st.status);
+   }
+  }catch(e){msg.textContent=e.message||"Dubbing failed.";}
+  btn.disabled=false;
+ });
+})();
