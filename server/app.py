@@ -2521,7 +2521,8 @@ class VoiceAgentCallPayload(BaseModel):
 
 @app.post("/api/voice-agent/call")
 async def voice_agent_call(payload: VoiceAgentCallPayload, request: Request,
-                           x_device_id: str | None = Header(None)) -> dict:
+                           x_device_id: str | None = Header(None),
+                           x_aaj_call_token: str | None = Header(None, alias="X-Aaj-Call-Token")) -> dict:
     """Trigger a 'Call Aaj' instant outbound check-in. Requires a dashboard
     agent (org/workspace/app env + call template, docs/VOICE-AGENT.md)."""
     device = device_id_header(x_device_id)
@@ -2531,10 +2532,13 @@ async def voice_agent_call(payload: VoiceAgentCallPayload, request: Request,
     ws = os.environ.get("AAJ_VOICE_AGENT_WORKSPACE_ID", "").strip()
     template_raw = os.environ.get("AAJ_VOICE_AGENT_CALL_TEMPLATE_JSON", "").strip()
     webhook_secret = os.environ.get("AAJ_VOICE_AGENT_SECRET", "").strip()
+    call_token = os.environ.get("AAJ_VOICE_AGENT_CALL_TOKEN", "").strip()
     if (os.environ.get("AAJ_VOICE_AGENT_CALL_ENABLED", "0").strip() != "1"
-            or kill_switch_on() or not (org and ws and template_raw and webhook_secret)):
+            or kill_switch_on() or not (org and ws and template_raw and webhook_secret and call_token)):
         raise HTTPException(status_code=503, detail=(
             "Voice-agent calling is disabled or not configured on this deployment."))
+    if not x_aaj_call_token or not hmac.compare_digest(x_aaj_call_token, call_token):
+        raise HTTPException(status_code=401, detail="Unauthorized.")
     if not payload.consent:
         raise HTTPException(status_code=422,
                             detail="Consent required to receive a call.")
