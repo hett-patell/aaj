@@ -2569,7 +2569,8 @@ async def voice_agent_call(payload: VoiceAgentCallPayload, request: Request,
     webhook_secret = os.environ.get("AAJ_VOICE_AGENT_SECRET", "").strip()
     call_token = os.environ.get("AAJ_VOICE_AGENT_CALL_TOKEN", "").strip()
     if (os.environ.get("AAJ_VOICE_AGENT_CALL_ENABLED", "0").strip() != "1"
-            or kill_switch_on() or not (org and ws and template_raw and webhook_secret and call_token)):
+            or kill_switch_on() or not sarvam_client.key_configured()
+            or not (org and ws and template_raw and webhook_secret and call_token)):
         raise HTTPException(status_code=503, detail=(
             "Voice-agent calling is disabled or not configured on this deployment."))
     if not x_aaj_call_token or not hmac.compare_digest(x_aaj_call_token, call_token):
