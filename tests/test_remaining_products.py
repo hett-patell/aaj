@@ -348,3 +348,26 @@ def test_semantic_quota_counts_query_and_only_uncached_batches(client, device_a,
                       new=AsyncMock(return_value=[[1.0, 0.0]])):
         second = client.post("/api/search/semantic", json={"query": "water"}, headers=device_a)
     assert second.status_code == 200
+
+
+
+def test_voice_call_provider_rejection_releases_reservation(client, device_a, monkeypatch):
+    monkeypatch.setenv("AAJ_VOICE_AGENT_CALL_ENABLED", "1")
+    monkeypatch.setenv("AAJ_VOICE_AGENT_ORG_ID", "org")
+    monkeypatch.setenv("AAJ_VOICE_AGENT_WORKSPACE_ID", "workspace")
+    monkeypatch.setenv("AAJ_VOICE_AGENT_SECRET", "test-secret")
+    monkeypatch.setenv("AAJ_VOICE_AGENT_CALL_TOKEN", "private-test-token")
+    monkeypatch.setenv("AAJ_VOICE_AGENT_ALLOWED_PHONES", "+919999999999")
+    monkeypatch.setenv("AAJ_VOICE_AGENT_CALL_TEMPLATE_JSON",
+                       '{"app_config": {}, "user_config": {"user_phone_number": "{phone}"}}')
+    with patch.object(app_mod.sarvam_client, "voice_agent_call",
+                      new=AsyncMock(return_value={"_aaj_rejected": True, "status_code": 400})):
+        response = client.post(
+            "/api/voice-agent/call",
+            headers={**device_a, "X-Aaj-Call-Token": "private-test-token"},
+            json={"phone": "+919999999999", "consent": True})
+    assert response.status_code == 503
+    from contextlib import closing
+    with closing(app_mod._db()) as conn:
+        row = conn.execute("SELECT status FROM voice_agent_calls").fetchone()
+    assert row["status"] == "failed"
