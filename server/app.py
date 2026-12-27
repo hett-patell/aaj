@@ -2397,7 +2397,7 @@ async def semantic_search(payload: SemanticSearchPayload, request: Request,
     if not (live_enabled() and feature_enabled("EMBED")) or not entries:
         return {"mode": "keyword", "results": [
             {"entry": e, "score": None} for e in keyword[:payload.limit]]}
-    check_and_count(request)
+    check_and_count(request, units=max(1, _math.ceil(len(entries) / 64)))
     hashes = {e["id"]: hashlib.sha256(
         ("embeddinggemma-2:search-v1\\0" + _entry_text(e)).encode()
     ).hexdigest() for e in entries}
@@ -2530,8 +2530,9 @@ async def voice_agent_call(payload: VoiceAgentCallPayload, request: Request,
     org = os.environ.get("AAJ_VOICE_AGENT_ORG_ID", "").strip()
     ws = os.environ.get("AAJ_VOICE_AGENT_WORKSPACE_ID", "").strip()
     template_raw = os.environ.get("AAJ_VOICE_AGENT_CALL_TEMPLATE_JSON", "").strip()
+    webhook_secret = os.environ.get("AAJ_VOICE_AGENT_SECRET", "").strip()
     if (os.environ.get("AAJ_VOICE_AGENT_CALL_ENABLED", "0").strip() != "1"
-            or kill_switch_on() or not (org and ws and template_raw)):
+            or kill_switch_on() or not (org and ws and template_raw and webhook_secret)):
         raise HTTPException(status_code=503, detail=(
             "Voice-agent calling is disabled or not configured on this deployment."))
     if not payload.consent:
@@ -2563,7 +2564,7 @@ async def voice_agent_call(payload: VoiceAgentCallPayload, request: Request,
     now_s = now.isoformat()
     cutoff = (now - timedelta(hours=24)).isoformat()
     phone_hash = hmac.new(
-        os.environ.get("AAJ_VOICE_AGENT_SECRET", "").encode(),
+        webhook_secret.encode(),
         phone.encode(), hashlib.sha256).hexdigest()
     with closing(_db(isolation_level=None)) as conn:
         conn.execute("BEGIN IMMEDIATE")
