@@ -1,7 +1,7 @@
 # Call Aaj — Sarvam Voice Agents setup
 
-A nightly check-in call: the agent asks about your day in your language,
-and the transcript becomes a diary entry via webhook. Code is in
+Backend API groundwork for an optional check-in call: the agent asks about
+your day and the transcript becomes a diary entry via webhook. Code is in
 `server/app.py` (`/api/voice-agent/call`, `/api/voice-agent/webhook`);
 a live call needs a dashboard agent — this is not claimed live until
 verified with a real call.
@@ -29,8 +29,10 @@ verified with a real call.
      supports custom headers; otherwise put the secret check behind your
      reverse proxy. Do not deploy the webhook without the secret check.
 4. Test: POST /api/voice-agent/call {phone E.164, consent:true} with your
-   device header; answer, speak, check the entry appears (source
-   `voice_agent`). Redelivered webhooks dedupe by attempt_id.
+   device header; answer, speak, check the entry appears. The source is
+   `voice_agent` when original text is supplied, or
+   `voice_agent_translation` when only Sarvam's English translation is present.
+   Redelivered webhooks dedupe by attempt_id.
 
 The API only dials numbers in the operator-verified allowlist. The server
 enforces one call per phone per 24 hours, a 15-minute per-device cooldown,
