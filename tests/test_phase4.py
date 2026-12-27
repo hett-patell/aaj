@@ -49,9 +49,9 @@ def test_pwa_manifest_and_sw():
     for icon in ("icon-192.png", "icon-512.png", "icon-maskable-512.png"):
         data = (ROOT / "web" / icon).read_bytes()
         assert data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) > 500
-    assert "aaj-20261227-v12" in SW
-    for asset in ("boot.js?v=20261227-v12", "styles.css?v=20261227-v12",
-                  "app.js?v=20261227-v12"):
+    assert "aaj-20261227-v13" in SW
+    for asset in ("boot.js?v=20261227-v13", "styles.css?v=20261227-v13",
+                  "app.js?v=20261227-v13"):
         assert asset in INDEX and asset in SW
     assert 'startsWith("/api/")' in SW  # API never cached
     assert "caches.delete" in SW  # old shells invalidated
@@ -93,6 +93,7 @@ def test_letter_hi_and_voice_cache_separation(client, device_a, monkeypatch):
 
     monkeypatch.setattr(sarvam_client, "speak_bulbul", fake_speak)
     monkeypatch.setattr(app_mod.sarvam_client, "speak_bulbul", fake_speak)
+    monkeypatch.setattr(app_mod.sarvam_client, "key_configured", lambda: True)
     # No key in tests -> heuristic letter, but lang/voice must round-trip
     # and cache must separate by language+voice.
     r1 = client.post("/api/letter", json={"lang": "hi-IN", "voice": "ratan"},
@@ -123,6 +124,7 @@ def test_voices_endpoint_and_preview_validation(client, device_a, monkeypatch):
         return ["Zm9v"]
 
     monkeypatch.setattr(app_mod.sarvam_client, "speak_bulbul", fake_speak)
+    monkeypatch.setattr(app_mod.sarvam_client, "key_configured", lambda: True)
     ok = client.post("/api/voice/preview",
                      json={"voice": "kavya", "lang": "gu-IN"},
                      headers=device_a)

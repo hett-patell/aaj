@@ -218,7 +218,7 @@ def test_sample_merge_and_clear(client, device_a):
                       headers=device_a).json()["total"] == 2
     # Clearing is per-device.
     assert client.get("/api/entries",
-                      headers={"X-Device-Id": "other-device"}).json()["total"] == 2
+                      headers={"X-Device-Id": "other-device-1111-2222-3333-44455"}).json()["total"] == 2
 
 
 def test_seed_file_loading_redates_and_validates_quotes(

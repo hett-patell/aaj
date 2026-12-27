@@ -31,12 +31,12 @@ def client(tmp_path, monkeypatch):
 
 @pytest.fixture()
 def device_a():
-    return {"X-Device-Id": "device-aaaa-1111"}
+    return {"X-Device-Id": "device-aaaa-1111-2222-3333-44445555"}
 
 
 @pytest.fixture()
 def device_b():
-    return {"X-Device-Id": "device-bbbb-2222"}
+    return {"X-Device-Id": "device-bbbb-2222-3333-4444-55556666"}
 
 
 def make_entry(client, headers, transcript, **extra):

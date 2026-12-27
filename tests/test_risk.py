@@ -35,7 +35,7 @@ def test_pre_phase1_entries_open_search_export(tmp_path, monkeypatch):
     conn.execute(
         "INSERT INTO entries(device_id,date,created_at,transcript)"
         " VALUES(?,?,?,?)",
-        ("device-old-1", "2026-12-20", "2026-12-20T21:00:00+05:30",
+        ("device-old-1111-2222-3333-4444555", "2026-12-20", "2026-12-20T21:00:00+05:30",
          "Mummy sathe vaat thai, bahu saras divas hato."))
     conn.commit(); conn.close()
     monkeypatch.setenv("AAJ_DB_PATH", str(db))
@@ -43,7 +43,7 @@ def test_pre_phase1_entries_open_search_export(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from server import app as app_mod
     with TestClient(app_mod.app) as c:
-        h = {"X-Device-Id": "device-old-1"}
+        h = {"X-Device-Id": "device-old-1111-2222-3333-4444555"}
         entries = c.get("/api/entries?include_sample=0", headers=h).json()
         mine = [e for e in entries["entries"] if "Mummy" in e["transcript"]]
         assert mine and mine[0]["mood_label"] == "mixed"

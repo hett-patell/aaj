@@ -62,7 +62,7 @@ def test_dub_requires_consent_and_owner_status(client, device_a, device_b, monke
 
 def test_voice_webhook_fail_closed_and_idempotent(client, monkeypatch):
     payload = {"status": "connected", "attempt_id": "att1",
-               "webhook_config": {"metadata": {"device_id": "device-aaaa-1111"}},
+               "webhook_config": {"metadata": {"device_id": "device-aaaa-1111-2222-3333-44445555"}},
                "interaction_transcript": [
                    {"role": "bot", "en_text": "How was your day?"},
                    {"role": "user", "en_text": "Went to Anand and met family"}]}
@@ -73,7 +73,7 @@ def test_voice_webhook_fail_closed_and_idempotent(client, monkeypatch):
     assert r.json()["saved"] is True
     r2 = client.post("/api/voice-agent/webhook", json=payload, headers=h)
     assert r2.json()["entry_id"] == r.json()["entry_id"]  # dedupe
-    entries = client.get("/api/entries", headers={"X-Device-Id": "device-aaaa-1111"}).json()["entries"]
+    entries = client.get("/api/entries", headers={"X-Device-Id": "device-aaaa-1111-2222-3333-44445555"}).json()["entries"]
     assert any(e["source"] == "voice_agent_translation" for e in entries)
 
 def test_voice_call_unconfigured(client, device_a):
@@ -112,7 +112,7 @@ def test_voice_call_requires_operator_verified_number(client, device_a, monkeypa
 def test_voice_webhook_preserves_original_text(client, monkeypatch):
     monkeypatch.setenv("AAJ_VOICE_AGENT_SECRET", "s3cret-test")
     payload = {"status": "connected", "attempt_id": "att-original",
-               "webhook_config": {"metadata": {"device_id": "device-aaaa-1111"}},
+               "webhook_config": {"metadata": {"device_id": "device-aaaa-1111-2222-3333-44445555"}},
                "interaction_transcript": [
                    {"role": "user", "text": "આજે પરિવારને મળ્યો",
                     "en_text": "Met family today"}]}
@@ -120,7 +120,7 @@ def test_voice_webhook_preserves_original_text(client, monkeypatch):
                     headers={"x-aaj-webhook-secret": "s3cret-test"})
     assert r.status_code == 200
     entries = client.get("/api/entries?include_sample=0",
-                         headers={"X-Device-Id": "device-aaaa-1111"}).json()["entries"]
+                         headers={"X-Device-Id": "device-aaaa-1111-2222-3333-44445555"}).json()["entries"]
     entry = next(e for e in entries if e["source"] == "voice_agent")
     assert entry["transcript"] == "આજે પરિવારને મળ્યો"
 
@@ -128,14 +128,14 @@ def test_voice_webhook_preserves_original_text(client, monkeypatch):
 def test_voice_webhook_labels_english_translation(client, monkeypatch):
     monkeypatch.setenv("AAJ_VOICE_AGENT_SECRET", "s3cret-test")
     payload = {"status": "connected", "attempt_id": "att-translation",
-               "webhook_config": {"metadata": {"device_id": "device-aaaa-1111"}},
+               "webhook_config": {"metadata": {"device_id": "device-aaaa-1111-2222-3333-44445555"}},
                "interaction_transcript": [
                    {"role": "user", "en_text": "Met family today"}]}
     r = client.post("/api/voice-agent/webhook", json=payload,
                     headers={"x-aaj-webhook-secret": "s3cret-test"})
     assert r.status_code == 200
     entries = client.get("/api/entries?include_sample=0",
-                         headers={"X-Device-Id": "device-aaaa-1111"}).json()["entries"]
+                         headers={"X-Device-Id": "device-aaaa-1111-2222-3333-44445555"}).json()["entries"]
     entry = next(e for e in entries if e["source"] == "voice_agent_translation")
     assert entry["language"] == "en-IN"
 
@@ -146,22 +146,22 @@ def test_voice_webhook_delete_all_race_is_rejected(client, monkeypatch):
     async def clear_during_analysis(*args, **kwargs):
         with closing(app_mod._db(isolation_level=None)) as conn:
             conn.execute("BEGIN IMMEDIATE")
-            generation = app_mod._device_generation(conn, "device-aaaa-1111")
-            app_mod._meta_set(conn, "device-aaaa-1111", "delete_gen",
+            generation = app_mod._device_generation(conn, "device-aaaa-1111-2222-3333-44445555")
+            app_mod._meta_set(conn, "device-aaaa-1111-2222-3333-44445555", "delete_gen",
                               str(generation + 1))
             conn.execute("DELETE FROM entries WHERE device_id=?",
-                         ("device-aaaa-1111",))
+                         ("device-aaaa-1111-2222-3333-44445555",))
             conn.execute("COMMIT")
         return app_mod.heuristic.heuristic_analysis(args[0])
     with patch.object(app_mod, "analyse", new=clear_during_analysis):
         payload = {"status": "connected", "attempt_id": "att-race",
-                   "webhook_config": {"metadata": {"device_id": "device-aaaa-1111"}},
+                   "webhook_config": {"metadata": {"device_id": "device-aaaa-1111-2222-3333-44445555"}},
                    "interaction_transcript": [{"role": "user", "en_text": "A diary note"}]}
         r = client.post("/api/voice-agent/webhook", json=payload,
                         headers={"x-aaj-webhook-secret": "s3cret-test"})
     assert r.status_code == 409
     entries = client.get("/api/entries?include_sample=0",
-                         headers={"X-Device-Id": "device-aaaa-1111"}).json()["entries"]
+                         headers={"X-Device-Id": "device-aaaa-1111-2222-3333-44445555"}).json()["entries"]
     assert entries == []
 
 
@@ -239,7 +239,7 @@ def test_voice_agent_uses_documented_outbound_endpoint(monkeypatch):
 def test_voice_webhook_keeps_original_and_fallback_turns(client, monkeypatch):
     monkeypatch.setenv("AAJ_VOICE_AGENT_SECRET", "s3cret-test")
     payload = {"status": "connected", "attempt_id": "att-mixed",
-               "webhook_config": {"metadata": {"device_id": "device-aaaa-1111"}},
+               "webhook_config": {"metadata": {"device_id": "device-aaaa-1111-2222-3333-44445555"}},
                "interaction_transcript": [
                    {"role": "user", "text": "આજે પરિવારને મળ્યો"},
                    {"role": "user", "en_text": "We had dinner together"}]}
@@ -247,7 +247,7 @@ def test_voice_webhook_keeps_original_and_fallback_turns(client, monkeypatch):
                     headers={"x-aaj-webhook-secret": "s3cret-test"})
     assert r.status_code == 200
     entries = client.get("/api/entries?include_sample=0",
-                         headers={"X-Device-Id": "device-aaaa-1111"}).json()["entries"]
+                         headers={"X-Device-Id": "device-aaaa-1111-2222-3333-44445555"}).json()["entries"]
     entry = next(e for e in entries if e["source"] == "voice_agent_mixed")
     assert "આજે પરિવારને મળ્યો" in entry["transcript"]
     assert "We had dinner together" in entry["transcript"]
@@ -258,13 +258,13 @@ def test_voice_webhook_keeps_original_and_fallback_turns(client, monkeypatch):
 def test_voice_webhook_requires_attempt_identifier(client, monkeypatch):
     monkeypatch.setenv("AAJ_VOICE_AGENT_SECRET", "s3cret-test")
     payload = {"status": "connected",
-               "webhook_config": {"metadata": {"device_id": "device-aaaa-1111"}},
+               "webhook_config": {"metadata": {"device_id": "device-aaaa-1111-2222-3333-44445555"}},
                "interaction_transcript": [{"role": "user", "text": "A real diary note"}]}
     response = client.post("/api/voice-agent/webhook", json=payload,
                            headers={"x-aaj-webhook-secret": "s3cret-test"})
     assert response.status_code == 422
     entries = client.get("/api/entries?include_sample=0",
-                         headers={"X-Device-Id": "device-aaaa-1111"}).json()["entries"]
+                         headers={"X-Device-Id": "device-aaaa-1111-2222-3333-44445555"}).json()["entries"]
     assert entries == []
 
 

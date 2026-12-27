@@ -4341,8 +4341,14 @@ function init() {
   const importBtn = $("#recoveryImportBtn");
   if (importBtn) importBtn.addEventListener("click", () => {
     const code = $("#recoveryImport").value.trim();
-    if (!/^[A-Za-z0-9._:-]{8,128}$/.test(code) || code === "sample" || code === "__caps__") {
+    if (!/^[A-Za-z0-9._:-]{32,128}$/.test(code) || code === "sample" || code === "__caps__") {
       $("#recoveryMsg").textContent = t("recoveryBad"); return;
+    }
+    if (code !== deviceId) {
+      // Never carry the previous diary's offline queue into the imported
+      // diary: wipe local entries + pending audio before switching.
+      setPendingLocalWipe(true);
+      saveLocalEntries([]);
     }
     saveJSON("aaj_device_id", code); saveJSON("bol_device_id", code);
     location.reload();
