@@ -314,15 +314,6 @@ def test_semantic_search_does_not_hold_sqlite_connection_during_embedding(client
     monkeypatch.setenv("SARVAM_API_KEY", "test-key")
     original = app_mod._db
     active = {"network": False, "opened_during_network": False}
-    class GuardedConnection:
-        def __init__(self, conn):
-            self.conn = conn
-        def __getattr__(self, name):
-            return getattr(self.conn, name)
-        def __enter__(self):
-            return self
-        def __exit__(self, *args):
-            self.conn.close()
     def guarded_db(*args, **kwargs):
         if active["network"]:
             active["opened_during_network"] = True
