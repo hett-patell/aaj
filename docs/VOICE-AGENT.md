@@ -33,7 +33,8 @@ verified with a real call.
 4. Test: POST /api/voice-agent/call {phone E.164, consent:true} with your
    device header; answer, speak, check the entry appears. The source is
    `voice_agent` when original text is supplied, or
-   `voice_agent_translation` when only Sarvam's English translation is present.
+   `voice_agent_translation` when only Sarvam's English translation is present, or
+   `voice_agent_mixed` when the transcript combines original and translated turns.
    Redelivered webhooks dedupe by attempt_id (or interaction_id). Connected
    webhooks without a valid identifier are rejected rather than saved twice.
 
