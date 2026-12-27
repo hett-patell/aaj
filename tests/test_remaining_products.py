@@ -101,7 +101,9 @@ def test_voice_call_requires_operator_verified_number(client, device_a, monkeypa
     monkeypatch.setenv("AAJ_VOICE_AGENT_CALL_TEMPLATE_JSON",
                        '{"app_config": {}, "user_config": {"user_phone_number": "{phone}"}}')
     monkeypatch.setenv("AAJ_VOICE_AGENT_SECRET", "test-secret")
-    r = client.post("/api/voice-agent/call", headers=device_a,
+    monkeypatch.setenv("AAJ_VOICE_AGENT_CALL_TOKEN", "private-test-token")
+    r = client.post("/api/voice-agent/call",
+                    headers={**device_a, "X-Aaj-Call-Token": "private-test-token"},
                     json={"phone": "+919999999999", "consent": True})
     assert r.status_code == 403
 
@@ -194,14 +196,16 @@ def test_voice_call_allowlist_and_phone_daily_cap(client, device_a, monkeypatch)
     monkeypatch.setenv("AAJ_VOICE_AGENT_ORG_ID", "org")
     monkeypatch.setenv("AAJ_VOICE_AGENT_WORKSPACE_ID", "workspace")
     monkeypatch.setenv("AAJ_VOICE_AGENT_SECRET", "test-secret")
+    monkeypatch.setenv("AAJ_VOICE_AGENT_CALL_TOKEN", "private-test-token")
     monkeypatch.setenv("AAJ_VOICE_AGENT_ALLOWED_PHONES", "+919999999999")
     monkeypatch.setenv("AAJ_VOICE_AGENT_CALL_TEMPLATE_JSON",
                        '{"app_config": {}, "user_config": {"user_phone_number": "{phone}"}}')
     with patch.object(app_mod.sarvam_client, "voice_agent_call",
                       new=AsyncMock(return_value={"attempt_id": "attempt-1"})) as call:
-        first = client.post("/api/voice-agent/call", headers=device_a,
+        call_headers = {**device_a, "X-Aaj-Call-Token": "private-test-token"}
+        first = client.post("/api/voice-agent/call", headers=call_headers,
                             json={"phone": "+919999999999", "consent": True})
-        second = client.post("/api/voice-agent/call", headers=device_a,
+        second = client.post("/api/voice-agent/call", headers=call_headers,
                              json={"phone": "+919999999999", "consent": True})
     assert first.status_code == 200
     assert second.status_code == 429
