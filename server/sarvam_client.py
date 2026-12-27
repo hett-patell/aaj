@@ -1208,6 +1208,10 @@ async def voice_agent_call(org_id: str, workspace_id: str,
                 json=payload, timeout=_DUB_TIMEOUT)
         if resp.status_code not in (200, 201, 202):
             log.warning("voice agent call status %s", resp.status_code)
+            # A client-side rejection confirms no call was accepted. Server
+            # errors remain ambiguous and must keep the reservation pending.
+            if 400 <= resp.status_code < 500:
+                return {"_aaj_rejected": True, "status_code": resp.status_code}
             return None
         data = resp.json()
         return data if isinstance(data, dict) else {"ok": True}

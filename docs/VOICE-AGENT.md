@@ -33,13 +33,19 @@ verified with a real call.
 4. Test: POST /api/voice-agent/call {phone E.164, consent:true} with your
    device header; answer, speak, check the entry appears. The source is
    `voice_agent` when original text is supplied, or
-   `voice_agent_translation` when only Sarvam's English translation is present.
-   Redelivered webhooks dedupe by attempt_id.
+   `voice_agent_translation` when only Sarvam's English translation is present, or
+   `voice_agent_mixed` when the transcript combines original and translated turns.
+   Redelivered webhooks dedupe by attempt_id (or interaction_id). Connected
+   webhooks without a valid identifier are rejected rather than saved twice.
 
 The API requires the private call token and only dials numbers in the
 operator-verified allowlist. The server enforces one call per phone per 24
 hours, a 15-minute per-device cooldown,
-and at most three calls per device per 24 hours. Webhook payloads are capped
+and at most three calls per device per 24 hours. Confirmed provider rejections
+release the reservation. Network/provider outcomes that cannot be confirmed
+remain reserved to prevent an accidental duplicate call; reconcile these with
+the provider before retrying. Call-reservation records older than 30 days are
+pruned when a new call is attempted. Webhook payloads are capped
 at 256 KiB. The webhook captures the device's delete-generation before
 transcript processing, so an in-flight webhook cannot restore an entry after
 Delete All.
