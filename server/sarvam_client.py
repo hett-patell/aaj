@@ -1199,7 +1199,7 @@ async def voice_agent_call(org_id: str, workspace_id: str,
         return None
     url = (f"https://apps.sarvam.ai/api/outbounds/v1/orgs/"
            f"{_url_quote(org_id, safe='')}/workspaces/"
-           f"{_url_quote(workspace_id, safe='')}/instant-outbound")
+           f"{_url_quote(workspace_id, safe='')}/outbounds")
     try:
         async with _http_client() as client:
             resp = await client.post(
