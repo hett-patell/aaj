@@ -1306,7 +1306,7 @@ def health() -> dict:
             "prism": feature_enabled("PRISM"),
             "embeddings": feature_enabled("EMBED"),
             "dubbing": os.environ.get("AAJ_DUB_ENABLED", "0").strip() == "1",
-            "voice_agents": bool(os.environ.get("AAJ_VOICE_AGENT_SECRET", "").strip()),
+            "voice_agents": (os.environ.get("AAJ_VOICE_AGENT_CALL_ENABLED","0").strip()=="1" and all(os.environ.get(k,"").strip() for k in ("AAJ_VOICE_AGENT_ORG_ID","AAJ_VOICE_AGENT_WORKSPACE_ID","AAJ_VOICE_AGENT_CALL_TEMPLATE_JSON","AAJ_VOICE_AGENT_SECRET","AAJ_VOICE_AGENT_CALL_TOKEN","AAJ_VOICE_AGENT_ALLOWED_PHONES"))),
         },
     }
 

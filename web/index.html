@@ -16,15 +16,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Noto+Serif+Gujarati:wght@500;600;700&family=Noto+Serif+Devanagari:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Shrikhand&family=Hind+Vadodara:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&family=Noto+Sans+Gurmukhi:wght@400;600;700&family=Noto+Sans+Oriya:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
-<script src="boot.js?v=20261227-v11"></script>
-<link rel="stylesheet" href="styles.css?v=20261227-v11">
+<script src="boot.js?v=20261227-v12"></script>
+<link rel="stylesheet" href="styles.css?v=20261227-v12">
 </head>
 <body>
 <a class="skip" href="#main" data-i18n="skip">Skip to your diary</a>
 
 <header class="topbar">
   <a class="brand" href="#/today" data-i18n-aria="brandAria" aria-label="Aaj home">
-    <span class="brand-pill"><img class="brand-logo" src="logo-nav.png?v=20261227-v11" alt="Aaj" width="98" height="48"></span>
+    <span class="brand-pill"><img class="brand-logo" src="logo-nav.png?v=20261227-v12" alt="Aaj" width="98" height="48"></span>
   </a>
   <nav class="topnav" data-i18n-aria="navAria" aria-label="Main">
     <a href="#/today" data-route="today" data-i18n="navToday">Today</a>
@@ -169,6 +169,21 @@
         <p class="inline-msg" id="photoMsg" role="status" aria-live="polite"></p>
       </div>
     </div>
+      <div class="photo-entry" id="dubPanel">
+        <p class="detail-label">Hear it in another language — your voice (Sarvam Content Studio)</p>
+        <div class="photo-row">
+          <label class="chip-btn photo-label" for="dubInput">Choose a short recording (1–60s)</label>
+          <input type="file" id="dubInput" accept="audio/*" hidden>
+          <select class="select photo-lang" id="dubSourceLang" aria-label="Recording language"><option value="en-IN">English</option><option value="gu-IN">ગુજરાતી</option><option value="hi-IN">हिन्दी</option></select>
+          <span aria-hidden="true">→</span>
+          <select class="select photo-lang" id="dubTargetLang" aria-label="Dub language"><option value="gu-IN">ગુજરાતી</option><option value="hi-IN">हिन्दी</option><option value="en-IN">English</option></select>
+        </div>
+        <label class="hint-text"><input type="checkbox" id="dubConsent"> I consent to Sarvam cloning my voice from this recording to dub it. This is my own voice / I have the speaker's permission. Cost about ₹40 per minute.</label>
+        <p class="hint-text">Aaj does not store the recording. It is sent to Sarvam Content Studio for voice-cloned dubbing. Per Sarvam's privacy policy, user content is kept by default 30 days after last access (configurable) and voice samples/models until consent is withdrawn + 30 days. Only dub a voice you have rights to clone.</p>
+        <div class="detail-actions"><button type="button" class="btn btn-primary btn-pill" id="dubBtn">Dub my recording</button></div>
+        <p class="inline-msg" id="dubMsg" role="status" aria-live="polite"></p>
+        <p id="dubDownload"></p>
+      </div>
 
     <div id="sampleBar" class="sample-bar card" hidden>
       <p><strong data-i18n="sampleBarTitle">These are sample entries</strong></p>
@@ -280,7 +295,7 @@
       <div id="letterBody" hidden>
         <div class="letter-masthead">
           <p class="eyebrow" id="letterMeta"></p>
-          <img class="letter-seal-img" src="logo.png?v=20261227-v11" alt="" width="44" height="44" aria-hidden="true">
+          <img class="letter-seal-img" src="logo.png?v=20261227-v12" alt="" width="44" height="44" aria-hidden="true">
         </div>
         <div class="letter-text" id="letterText"></div>
         <div class="letter-player" id="letterPlayer" hidden>
@@ -479,6 +494,6 @@
   </a>
 </nav>
 
-<script src="app.js?v=20261227-v11"></script>
+<script src="app.js?v=20261227-v12"></script>
 </body>
 </html>

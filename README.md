@@ -80,7 +80,7 @@ Aaj uses ten Sarvam products, each for a specific part of the experience.
 | **Prism** | `sarvam-prism` | A calibrated second opinion on mood (and theme scoring) during analysis; only confident probabilities override, otherwise the 105B/heuristic result stands. |
 | **Bulbul** | `bulbul:v3` | Reads your weekly letter aloud in your chosen voice. |
 | **Token Factory** | `embeddinggemma-2` | Semantic search: find entries by meaning, not exact words (Calendar → "Search by meaning"). Vectors cached locally, deleted with entries. |
-| **Content Studio** | Dubbing API | Backend API groundwork for short, consent-gated voice-cloned dubbing. Off by default (`AAJ_DUB_ENABLED=1`), ~₹40/min, 20 quota units. No in-app dubbing UI yet. |
+| **Content Studio** | Dubbing API | In-app dub panel: choose a 1–60s recording, explicit voice-clone consent + retention disclosure, ~₹40/min, 20 quota units. Aaj does not store the recording; Sarvam privacy policy: content 30 days after last access by default (configurable), voice samples/models until consent withdrawal + 30 days. |
 | **Voice Agents** | Outbound calling | Backend API groundwork for operator-allowlisted check-in calls with secret-authenticated transcript webhooks. Disabled by default; no in-app call UI yet. See `docs/VOICE-AGENT.md`. |
 
 **Cowork is intentionally not integrated:** it is Sarvam's agentic workspace with no public developer API we could verify, and handing a private diary to an autonomous agent is the wrong privacy trade for this product.
