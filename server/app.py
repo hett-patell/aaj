@@ -2435,9 +2435,10 @@ async def semantic_search(payload: SemanticSearchPayload, request: Request,
                 except (ValueError, TypeError):
                     pass
     missing = [e for e in entries if e["id"] not in cached]
-    # One query embedding plus one request per uncached document batch. Charge
-    # for actual outbound calls, not diary size when vectors are already cached.
-    check_and_count(request, units=1 + _math.ceil(len(missing) / 64))
+    # Count each outbound request immediately before it is made. Cached
+    # documents do not consume embedding quota, and a failed batch does not
+    # charge for later batches that were never attempted.
+    check_and_count(request, units=1)
     query_vectors = await sarvam_client.embed_texts([
         f"task: search result | query: {query}"
     ])
@@ -2449,6 +2450,7 @@ async def semantic_search(payload: SemanticSearchPayload, request: Request,
     # Never hold a SQLite connection or write transaction across network I/O.
     for offset in range(0, len(missing), 64):
         batch = missing[offset:offset + 64]
+        check_and_count(request, units=1)
         docs = [
             f"title: {e['title'] or 'none'} | text: {_entry_text(e)}"
             for e in batch
@@ -2609,6 +2611,11 @@ async def voice_agent_call(payload: VoiceAgentCallPayload, request: Request,
     with closing(_db(isolation_level=None)) as conn:
         conn.execute("BEGIN IMMEDIATE")
         try:
+            # Phone hashes and device IDs are retained only for the rolling
+            # abuse-prevention window. Prune older records opportunistically.
+            retention_cutoff = (now - timedelta(days=30)).isoformat()
+            conn.execute("DELETE FROM voice_agent_calls WHERE created_at<?",
+                         (retention_cutoff,))
             device_calls = conn.execute(
                 "SELECT COUNT(*) FROM voice_agent_calls WHERE device_id=? AND created_at>=? AND status!='failed'",
                 (device, cutoff)).fetchone()[0]
