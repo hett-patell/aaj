@@ -228,3 +228,20 @@ def test_voice_agent_uses_documented_outbound_endpoint(monkeypatch):
     assert calls[0][0] == (
         "https://apps.sarvam.ai/api/outbounds/v1/orgs/org-id/"
         "workspaces/workspace-id/outbounds")
+
+
+def test_voice_webhook_keeps_original_and_fallback_turns(client, monkeypatch):
+    monkeypatch.setenv("AAJ_VOICE_AGENT_SECRET", "s3cret-test")
+    payload = {"status": "connected", "attempt_id": "att-mixed",
+               "webhook_config": {"metadata": {"device_id": "device-aaaa-1111"}},
+               "interaction_transcript": [
+                   {"role": "user", "text": "આજે પરિવારને મળ્યો"},
+                   {"role": "user", "en_text": "We had dinner together"}]}
+    r = client.post("/api/voice-agent/webhook", json=payload,
+                    headers={"x-aaj-webhook-secret": "s3cret-test"})
+    assert r.status_code == 200
+    entries = client.get("/api/entries?include_sample=0",
+                         headers={"X-Device-Id": "device-aaaa-1111"}).json()["entries"]
+    entry = next(e for e in entries if e["source"] == "voice_agent_translation")
+    assert "આજે પરિવારને મળ્યો" in entry["transcript"]
+    assert "We had dinner together" in entry["transcript"]
