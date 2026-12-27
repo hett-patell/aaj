@@ -95,6 +95,7 @@ def test_voice_call_rejects_sample(client):
 
 
 def test_voice_call_requires_operator_verified_number(client, device_a, monkeypatch):
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
     monkeypatch.setenv("AAJ_VOICE_AGENT_CALL_ENABLED", "1")
     monkeypatch.setenv("AAJ_VOICE_AGENT_ORG_ID", "org")
     monkeypatch.setenv("AAJ_VOICE_AGENT_WORKSPACE_ID", "workspace")
@@ -192,6 +193,7 @@ def test_semantic_search_indexes_entire_diary_in_batches(client, device_a, monke
 
 
 def test_voice_call_allowlist_and_phone_daily_cap(client, device_a, monkeypatch):
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
     monkeypatch.setenv("AAJ_VOICE_AGENT_CALL_ENABLED", "1")
     monkeypatch.setenv("AAJ_VOICE_AGENT_ORG_ID", "org")
     monkeypatch.setenv("AAJ_VOICE_AGENT_WORKSPACE_ID", "workspace")
@@ -352,6 +354,7 @@ def test_semantic_quota_counts_query_and_only_uncached_batches(client, device_a,
 
 
 def test_voice_call_provider_rejection_releases_reservation(client, device_a, monkeypatch):
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
     monkeypatch.setenv("AAJ_VOICE_AGENT_CALL_ENABLED", "1")
     monkeypatch.setenv("AAJ_VOICE_AGENT_ORG_ID", "org")
     monkeypatch.setenv("AAJ_VOICE_AGENT_WORKSPACE_ID", "workspace")
