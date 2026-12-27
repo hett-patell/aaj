@@ -84,6 +84,7 @@ MAX_AUDIO_BYTES = 4 * 1024 * 1024
 MAX_AUDIO_MULTIPART_BYTES = MAX_AUDIO_BYTES + 256 * 1024
 MAX_PHOTO_BYTES = 8 * 1024 * 1024
 MAX_PHOTO_MULTIPART_BYTES = MAX_PHOTO_BYTES + 256 * 1024
+MAX_VOICE_WEBHOOK_BYTES = 256 * 1024
 PRISM_MOOD_THRESHOLD = 0.60
 PRISM_THEME_THRESHOLD = 0.60
 PHOTO_PREVIEW_TTL_SECONDS = 15 * 60
@@ -234,6 +235,47 @@ class _IngressMiddleware:
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http" and scope.get("method") == "POST":
             path = scope.get("path")
+            if path == "/api/voice-agent/webhook":
+                # The device ID is in webhook JSON metadata, not a header.
+                # Buffer only this bounded body and capture its generation
+                # before the endpoint begins transcript processing.
+                chunks = []
+                total = 0
+                while True:
+                    message = await receive()
+                    if message["type"] != "http.request":
+                        continue
+                    chunk = message.get("body") or b""
+                    total += len(chunk)
+                    if total > MAX_VOICE_WEBHOOK_BYTES:
+                        await _send_413(send, "Voice-agent webhook payload is too large.")
+                        return
+                    chunks.append(chunk)
+                    if not message.get("more_body", False):
+                        break
+                body = b"".join(chunks)
+                try:
+                    payload = json.loads(body.decode("utf-8"))
+                    metadata = ((payload.get("webhook_config") or {}).get("metadata") or {})
+                    device = str(metadata.get("device_id") or "")
+                    if (not isinstance(payload, dict) or not DEVICE_ID_RE.fullmatch(device)
+                            or device in RESERVED_DEVICES or device == SAMPLE_DEVICE):
+                        raise ValueError("invalid webhook device")
+                    with closing(_db()) as conn:
+                        scope["aaj_ingress_gen"] = _device_generation(conn, device)
+                    scope["aaj_ingress_device"] = device
+                except Exception:
+                    log.exception("Could not capture voice webhook delete generation")
+                    scope["aaj_ingress_gen_error"] = True
+                replayed = False
+                async def replay_receive():
+                    nonlocal replayed
+                    if not replayed:
+                        replayed = True
+                        return {"type": "http.request", "body": body, "more_body": False}
+                    return {"type": "http.request", "body": b"", "more_body": False}
+                await self.app(scope, replay_receive, send)
+                return
             if path in self._INGRESS_GEN_PATHS:
                 self._capture_ingress_generation(scope)
             if path in self._UPLOAD_LIMITS:
@@ -458,6 +500,14 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
             job_id TEXT PRIMARY KEY, device_id TEXT NOT NULL,
             target_lang TEXT NOT NULL, created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS voice_agent_calls (
+            call_id TEXT PRIMARY KEY, device_id TEXT NOT NULL,
+            phone_hash TEXT NOT NULL, created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_voice_agent_calls_device_time
+            ON voice_agent_calls(device_id, created_at);
+        CREATE INDEX IF NOT EXISTS idx_voice_agent_calls_phone_time
+            ON voice_agent_calls(phone_hash, created_at);
         CREATE TABLE IF NOT EXISTS quota_counters (
             day TEXT NOT NULL, bucket TEXT NOT NULL, count INTEGER NOT NULL,
             PRIMARY KEY (day, bucket)
@@ -2341,14 +2391,16 @@ async def semantic_search(payload: SemanticSearchPayload, request: Request,
     query = payload.query.strip()
     with closing(_db()) as conn:
         entries = fetch_entries(conn, device, payload.include_sample == 1)
-    entries = entries[:50]  # bound embedding cost per search
+    # Search the complete diary; uncached documents are embedded in bounded
+    # batches below rather than silently omitting older entries.
     keyword = [e for e in entries if query.casefold() in _entry_text(e).casefold()]
     if not (live_enabled() and feature_enabled("EMBED")) or not entries:
         return {"mode": "keyword", "results": [
             {"entry": e, "score": None} for e in keyword[:payload.limit]]}
     check_and_count(request)
-    hashes = {e["id"]: hashlib.sha256(_entry_text(e).encode()).hexdigest()
-              for e in entries}
+    hashes = {e["id"]: hashlib.sha256(
+        ("embeddinggemma-2:search-v1\\0" + _entry_text(e)).encode()
+    ).hexdigest() for e in entries}
     cached: dict[int, list[float]] = {}
     with closing(_db()) as conn:
         for row in conn.execute(
@@ -2359,20 +2411,31 @@ async def semantic_search(payload: SemanticSearchPayload, request: Request,
                     cached[row["entry_id"]] = json.loads(row["vector"])
                 except (ValueError, TypeError):
                     pass
-    missing = [e for e in entries if e["id"] not in cached]
-    texts = [query] + [_entry_text(e) for e in missing]
-    vectors = await sarvam_client.embed_texts(texts)
-    if not vectors:
+    query_vectors = await sarvam_client.embed_texts([
+        f"task: search result | query: {query}"
+    ])
+    if not query_vectors:
         return {"mode": "keyword", "results": [
             {"entry": e, "score": None} for e in keyword[:payload.limit]]}
-    qvec, fresh = vectors[0], vectors[1:]
+    qvec = query_vectors[0]
+    missing = [e for e in entries if e["id"] not in cached]
     with closing(_db()) as conn:
-        for e, vec in zip(missing, fresh):
-            cached[e["id"]] = vec
-            conn.execute(
-                "INSERT OR REPLACE INTO entry_embeddings"
-                "(entry_id,device_id,content_hash,vector) VALUES(?,?,?,?)",
-                (e["id"], device, hashes[e["id"]], json.dumps(vec)))
+        for offset in range(0, len(missing), 64):
+            batch = missing[offset:offset + 64]
+            docs = [
+                f"title: {e['title'] or 'none'} | text: {_entry_text(e)}"
+                for e in batch
+            ]
+            vectors = await sarvam_client.embed_texts(docs)
+            if not vectors or len(vectors) != len(batch):
+                return {"mode": "keyword", "results": [
+                    {"entry": e, "score": None} for e in keyword[:payload.limit]]}
+            for entry, vector in zip(batch, vectors):
+                cached[entry["id"]] = vector
+                conn.execute(
+                    "INSERT OR REPLACE INTO entry_embeddings"
+                    "(entry_id,device_id,content_hash,vector) VALUES(?,?,?,?)",
+                    (entry["id"], device, hashes[entry["id"]], json.dumps(vector)))
         conn.commit()
     scored = sorted(((_cosine(qvec, cached[e["id"]]), e) for e in entries
                      if e["id"] in cached), key=lambda t: -t[0])
@@ -2462,12 +2525,15 @@ async def voice_agent_call(payload: VoiceAgentCallPayload, request: Request,
     """Trigger a 'Call Aaj' instant outbound check-in. Requires a dashboard
     agent (org/workspace/app env + call template, docs/VOICE-AGENT.md)."""
     device = device_id_header(x_device_id)
+    if device == SAMPLE_DEVICE:
+        raise HTTPException(status_code=403, detail="Sample diary is read-only.")
     org = os.environ.get("AAJ_VOICE_AGENT_ORG_ID", "").strip()
     ws = os.environ.get("AAJ_VOICE_AGENT_WORKSPACE_ID", "").strip()
     template_raw = os.environ.get("AAJ_VOICE_AGENT_CALL_TEMPLATE_JSON", "").strip()
-    if kill_switch_on() or not (org and ws and template_raw):
+    if (os.environ.get("AAJ_VOICE_AGENT_CALL_ENABLED", "0").strip() != "1"
+            or kill_switch_on() or not (org and ws and template_raw)):
         raise HTTPException(status_code=503, detail=(
-            "Voice-agent calling is not configured on this deployment."))
+            "Voice-agent calling is disabled or not configured on this deployment."))
     if not payload.consent:
         raise HTTPException(status_code=422,
                             detail="Consent required to receive a call.")
@@ -2475,6 +2541,14 @@ async def voice_agent_call(payload: VoiceAgentCallPayload, request: Request,
     if not re.fullmatch(r"\+[1-9]\d{7,14}", phone):
         raise HTTPException(status_code=422,
                             detail="Phone must be E.164, e.g. +91XXXXXXXXXX.")
+    allowed_phones = {
+        re.sub(r"[\s-]", "", value.strip())
+        for value in os.environ.get("AAJ_VOICE_AGENT_ALLOWED_PHONES", "").split(",")
+        if value.strip()
+    }
+    if not allowed_phones or phone not in allowed_phones:
+        raise HTTPException(status_code=403, detail=(
+            "This phone number is not verified for Voice Agent calls."))
     try:
         template = json.loads(template_raw.replace("{phone}", phone)
                               .replace("{device_id}", device))
@@ -2483,6 +2557,42 @@ async def voice_agent_call(payload: VoiceAgentCallPayload, request: Request,
     if not isinstance(template, dict):
         raise HTTPException(status_code=503, detail="Voice-agent template is invalid.")
     check_and_count(request, units=20)
+    # Reserve before contacting Sarvam. A phone-level cap prevents bypass by
+    # rotating device IDs; per-device caps also constrain repeated requests.
+    now = datetime.now(timezone.utc)
+    now_s = now.isoformat()
+    cutoff = (now - timedelta(hours=24)).isoformat()
+    phone_hash = hmac.new(
+        os.environ.get("AAJ_VOICE_AGENT_SECRET", "").encode(),
+        phone.encode(), hashlib.sha256).hexdigest()
+    with closing(_db(isolation_level=None)) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            device_calls = conn.execute(
+                "SELECT COUNT(*) FROM voice_agent_calls WHERE device_id=? AND created_at>=?",
+                (device, cutoff)).fetchone()[0]
+            phone_calls = conn.execute(
+                "SELECT COUNT(*) FROM voice_agent_calls WHERE phone_hash=? AND created_at>=?",
+                (phone_hash, cutoff)).fetchone()[0]
+            last_device = conn.execute(
+                "SELECT created_at FROM voice_agent_calls WHERE device_id=? "
+                "ORDER BY created_at DESC LIMIT 1", (device,)).fetchone()
+            if (device_calls >= 3 or phone_calls >= 1 or
+                    (last_device and last_device["created_at"] >=
+                     (now - timedelta(minutes=15)).isoformat())):
+                conn.execute("ROLLBACK")
+                raise HTTPException(status_code=429, detail=(
+                    "Voice Agent call limit reached. Try again later."))
+            conn.execute(
+                "INSERT INTO voice_agent_calls(call_id,device_id,phone_hash,created_at) "
+                "VALUES(?,?,?,?)",
+                (secrets.token_urlsafe(18), device, phone_hash, now_s))
+            conn.execute("COMMIT")
+        except HTTPException:
+            raise
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
     result = await sarvam_client.voice_agent_call(org, ws, template)
     if result is None:
         raise HTTPException(status_code=503, detail="Call could not be placed.")
@@ -2493,6 +2603,9 @@ async def voice_agent_webhook(request: Request) -> dict:
     """Sarvam instant-outbound webhook: saves the user's call turns as an
     entry. Fail-closed shared secret; device comes from webhook metadata
     set at call creation; attempt_id makes redelivery idempotent."""
+    if request.scope.get("aaj_ingress_gen_error"):
+        raise HTTPException(status_code=503, detail=(
+            "Could not safely capture diary generation. Retry the webhook."))
     secret = os.environ.get("AAJ_VOICE_AGENT_SECRET", "").strip()
     provided = request.headers.get("x-aaj-webhook-secret", "")
     if not secret or not hmac.compare_digest(provided, secret):
@@ -2508,12 +2621,26 @@ async def voice_agent_webhook(request: Request) -> dict:
     if not DEVICE_ID_RE.fullmatch(device) or device in RESERVED_DEVICES \
             or device == SAMPLE_DEVICE:
         raise HTTPException(status_code=422, detail="Unknown device in metadata.")
+    if request.scope.get("aaj_ingress_device") != device:
+        raise HTTPException(status_code=422, detail="Webhook device metadata changed.")
+    expected_gen = request.scope.get("aaj_ingress_gen")
+    if not isinstance(expected_gen, int):
+        raise HTTPException(status_code=503, detail=(
+            "Could not safely capture diary generation. Retry the webhook."))
     turns = payload.get("interaction_transcript") or []
-    user_text = " ".join(
-        str(t.get("en_text") or t.get("text") or "").strip()
-        for t in turns if isinstance(t, dict)
-        and str(t.get("role") or "user").lower() in ("user", "caller", "human")
-    ).strip()[:MAX_TRANSCRIPT_CHARS]
+    original_turns, translated_turns = [], []
+    for turn in turns:
+        if not isinstance(turn, dict) or str(turn.get("role") or "user").lower() not in ("user", "caller", "human"):
+            continue
+        original = str(turn.get("text") or turn.get("transcript") or
+                       turn.get("original_text") or "").strip()
+        translated = str(turn.get("en_text") or "").strip()
+        if original:
+            original_turns.append(original)
+        elif translated:
+            translated_turns.append(translated)
+    is_translation = not original_turns and bool(translated_turns)
+    user_text = " ".join(original_turns or translated_turns).strip()[:MAX_TRANSCRIPT_CHARS]
     if not user_text:
         # Fall back to extracted agent variables if the agent collected a summary.
         variables = payload.get("final_agent_variables") or {}
@@ -2522,12 +2649,17 @@ async def voice_agent_webhook(request: Request) -> dict:
         return {"ok": True, "saved": False}
     attempt = str(payload.get("attempt_id") or payload.get("interaction_id") or "")
     analysis = await analyse(user_text, live_enabled())
+    language_hint = payload.get("language_code") or payload.get("language")
+    language = _supported_language(language_hint) if not is_translation else "en-IN"
+    if language is None:
+        language = heuristic.detect_language(user_text)
     with closing(_db()) as conn:
         entry = insert_entry(
             conn, device, diary_today(), user_text,
-            heuristic.detect_language(user_text), analysis, None,
+            language, analysis, None,
             client_id=f"voice-agent:{attempt}"[:128] if attempt else None,
-            source="voice_agent")
+            expected_gen=expected_gen,
+            source="voice_agent_translation" if is_translation else "voice_agent")
     return {"ok": True, "saved": True, "entry_id": entry["id"]}
 
 # ---------------------------------------------------------------------------
