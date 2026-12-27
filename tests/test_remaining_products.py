@@ -246,6 +246,105 @@ def test_voice_webhook_keeps_original_and_fallback_turns(client, monkeypatch):
     assert r.status_code == 200
     entries = client.get("/api/entries?include_sample=0",
                          headers={"X-Device-Id": "device-aaaa-1111"}).json()["entries"]
-    entry = next(e for e in entries if e["source"] == "voice_agent_translation")
+    entry = next(e for e in entries if e["source"] == "voice_agent_mixed")
     assert "આજે પરિવારને મળ્યો" in entry["transcript"]
     assert "We had dinner together" in entry["transcript"]
+    assert entry["language"] != "en-IN"
+
+
+
+def test_voice_webhook_requires_attempt_identifier(client, monkeypatch):
+    monkeypatch.setenv("AAJ_VOICE_AGENT_SECRET", "s3cret-test")
+    payload = {"status": "connected",
+               "webhook_config": {"metadata": {"device_id": "device-aaaa-1111"}},
+               "interaction_transcript": [{"role": "user", "text": "A real diary note"}]}
+    response = client.post("/api/voice-agent/webhook", json=payload,
+                           headers={"x-aaj-webhook-secret": "s3cret-test"})
+    assert response.status_code == 422
+    entries = client.get("/api/entries?include_sample=0",
+                         headers={"X-Device-Id": "device-aaaa-1111"}).json()["entries"]
+    assert entries == []
+
+
+def test_voice_webhook_authenticates_before_reading_body(monkeypatch):
+    from server.app import _IngressMiddleware
+    received = []
+    async def app(scope, receive, send):
+        received.append("called")
+    middleware = _IngressMiddleware(app)
+    async def receive():
+        received.append("read")
+        return {"type": "http.request", "body": b"{}", "more_body": False}
+    sent = []
+    async def send(message):
+        sent.append(message)
+    asyncio.run(middleware(
+        {"type": "http", "method": "POST", "path": "/api/voice-agent/webhook",
+         "headers": []}, receive, send))
+    assert "read" not in received
+    assert "called" not in received
+    assert sent[0]["status"] == 401
+
+
+def test_voice_webhook_disconnect_stops_body_read(monkeypatch):
+    from server.app import _IngressMiddleware
+    monkeypatch.setenv("AAJ_VOICE_AGENT_SECRET", "s3cret-test")
+    received = []
+    async def app(scope, receive, send):
+        received.append("called")
+    middleware = _IngressMiddleware(app)
+    async def receive():
+        received.append("disconnect")
+        return {"type": "http.disconnect"}
+    sent = []
+    async def send(message):
+        sent.append(message)
+    asyncio.run(middleware(
+        {"type": "http", "method": "POST", "path": "/api/voice-agent/webhook",
+         "headers": [(b"x-aaj-webhook-secret", b"s3cret-test")]},
+        receive, send))
+    assert received == ["disconnect"]
+    assert sent == []
+
+
+def test_semantic_search_does_not_hold_sqlite_connection_during_embedding(client, device_a, monkeypatch):
+    make_entry(client, device_a, "A memory about the river")
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
+    original = app_mod._db
+    active = {"network": False, "opened_during_network": False}
+    class GuardedConnection:
+        def __init__(self, conn):
+            self.conn = conn
+        def __getattr__(self, name):
+            return getattr(self.conn, name)
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            self.conn.close()
+    def guarded_db(*args, **kwargs):
+        if active["network"]:
+            active["opened_during_network"] = True
+        return original(*args, **kwargs)
+    async def fake_embed(texts):
+        active["network"] = True
+        await asyncio.sleep(0)
+        active["network"] = False
+        return [[1.0, 0.0] for _ in texts]
+    with patch.object(app_mod, "_db", side_effect=guarded_db), \
+         patch.object(app_mod.sarvam_client, "embed_texts", new=AsyncMock(side_effect=fake_embed)):
+        response = client.post("/api/search/semantic", json={"query": "river"}, headers=device_a)
+    assert response.status_code == 200
+    assert active["opened_during_network"] is False
+
+
+def test_semantic_quota_counts_query_and_only_uncached_batches(client, device_a, monkeypatch):
+    make_entry(client, device_a, "A memory about a river")
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
+    with patch.object(app_mod.sarvam_client, "embed_texts",
+                      new=AsyncMock(side_effect=[[[1.0, 0.0]], [[1.0, 0.0]]])):
+        first = client.post("/api/search/semantic", json={"query": "river"}, headers=device_a)
+    assert first.status_code == 200
+    with patch.object(app_mod.sarvam_client, "embed_texts",
+                      new=AsyncMock(return_value=[[1.0, 0.0]])):
+        second = client.post("/api/search/semantic", json={"query": "water"}, headers=device_a)
+    assert second.status_code == 200
