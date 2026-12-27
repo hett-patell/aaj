@@ -15,6 +15,8 @@ verified with a real call.
 2. Deploy it, note org_id + workspace_id (dashboard URL / Settings).
 3. Set env on the server (never in repo):
    - `AAJ_VOICE_AGENT_CALL_ENABLED=1` (disabled by default)
+   - `AAJ_VOICE_AGENT_CALL_TOKEN` (long random private token; send it as
+     `X-Aaj-Call-Token` when triggering a call)
    - `AAJ_VOICE_AGENT_ORG_ID`, `AAJ_VOICE_AGENT_WORKSPACE_ID`
    - `AAJ_VOICE_AGENT_SECRET` (long random; webhook auth and phone hash key)
    - `AAJ_VOICE_AGENT_ALLOWED_PHONES` (comma-separated E.164 numbers
@@ -34,8 +36,9 @@ verified with a real call.
    `voice_agent_translation` when only Sarvam's English translation is present.
    Redelivered webhooks dedupe by attempt_id.
 
-The API only dials numbers in the operator-verified allowlist. The server
-enforces one call per phone per 24 hours, a 15-minute per-device cooldown,
+The API requires the private call token and only dials numbers in the
+operator-verified allowlist. The server enforces one call per phone per 24
+hours, a 15-minute per-device cooldown,
 and at most three calls per device per 24 hours. Webhook payloads are capped
 at 256 KiB. The webhook captures the device's delete-generation before
 transcript processing, so an in-flight webhook cannot restore an entry after
