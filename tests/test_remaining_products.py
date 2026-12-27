@@ -1,8 +1,11 @@
 """Token Factory embeddings, Content Studio dubbing, Voice Agents."""
 import os
+import asyncio
+from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, patch
 from tests.conftest import make_entry
 from server import app as app_mod
+from server import sarvam_client
 
 def test_semantic_keyword_fallback_without_key(client, device_a):
     make_entry(client, device_a, "Walked by the river with Kaif today")
@@ -71,7 +74,7 @@ def test_voice_webhook_fail_closed_and_idempotent(client, monkeypatch):
     r2 = client.post("/api/voice-agent/webhook", json=payload, headers=h)
     assert r2.json()["entry_id"] == r.json()["entry_id"]  # dedupe
     entries = client.get("/api/entries", headers={"X-Device-Id": "device-aaaa-1111"}).json()["entries"]
-    assert any(e["source"] == "voice_agent" for e in entries)
+    assert any(e["source"] == "voice_agent_translation" for e in entries)
 
 def test_voice_call_unconfigured(client, device_a):
     r = client.post("/api/voice-agent/call", headers=device_a,
@@ -184,3 +187,44 @@ def test_semantic_search_indexes_entire_diary_in_batches(client, device_a, monke
     assert mock.call_count == 3
     assert len(mock.call_args_list[1].args[0]) == 64
     assert len(mock.call_args_list[2].args[0]) == 6
+
+
+def test_voice_call_allowlist_and_phone_daily_cap(client, device_a, monkeypatch):
+    monkeypatch.setenv("AAJ_VOICE_AGENT_CALL_ENABLED", "1")
+    monkeypatch.setenv("AAJ_VOICE_AGENT_ORG_ID", "org")
+    monkeypatch.setenv("AAJ_VOICE_AGENT_WORKSPACE_ID", "workspace")
+    monkeypatch.setenv("AAJ_VOICE_AGENT_SECRET", "test-secret")
+    monkeypatch.setenv("AAJ_VOICE_AGENT_ALLOWED_PHONES", "+919999999999")
+    monkeypatch.setenv("AAJ_VOICE_AGENT_CALL_TEMPLATE_JSON",
+                       '{"app_config": {}, "user_config": {"user_phone_number": "{phone}"}}')
+    with patch.object(app_mod.sarvam_client, "voice_agent_call",
+                      new=AsyncMock(return_value={"attempt_id": "attempt-1"})) as call:
+        first = client.post("/api/voice-agent/call", headers=device_a,
+                            json={"phone": "+919999999999", "consent": True})
+        second = client.post("/api/voice-agent/call", headers=device_a,
+                             json={"phone": "+919999999999", "consent": True})
+    assert first.status_code == 200
+    assert second.status_code == 429
+    call.assert_awaited_once()
+
+
+def test_voice_agent_uses_documented_outbound_endpoint(monkeypatch):
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
+    calls = []
+    class Response:
+        status_code = 200
+        def json(self):
+            return {"attempt_id": "attempt-123"}
+    class Client:
+        async def post(self, url, **kwargs):
+            calls.append((url, kwargs))
+            return Response()
+    @asynccontextmanager
+    async def fake_client():
+        yield Client()
+    monkeypatch.setattr(sarvam_client, "_http_client", fake_client)
+    result = asyncio.run(sarvam_client.voice_agent_call("org-id", "workspace-id", {}))
+    assert result["attempt_id"] == "attempt-123"
+    assert calls[0][0] == (
+        "https://apps.sarvam.ai/api/outbounds/v1/orgs/org-id/"
+        "workspaces/workspace-id/outbounds")
