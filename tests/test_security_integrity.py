@@ -39,8 +39,8 @@ def _quota_worker(db_path: str, barrier, idx: int, out_queue) -> None:
         for n in range(3):
             resp = client.post(
                 "/api/entries/text",
-                json={"transcript": f"Calm worker {idx} note {n}.", "delete_generation": client.get("/api/entries", headers={"X-Device-Id": f"device-worker-{idx:02d}"}).json()["generation"]},
-                headers={"X-Device-Id": f"device-worker-{idx:02d}"},
+                json={"transcript": f"Calm worker {idx} note {n}.", "delete_generation": client.get("/api/entries", headers={"X-Device-Id": f"device-worker-{idx:02d}-1111-2222-333344"}).json()["generation"]},
+                headers={"X-Device-Id": f"device-worker-{idx:02d}-1111-2222-333344"},
             )
             results.append((resp.status_code, "warning" in resp.json()))
         out_queue.put(results)
@@ -169,7 +169,7 @@ def test_oversized_multipart_aborted_before_buffering(tmp_path, monkeypatch):
             cl_sent.append(msg)
 
         base_headers = [
-            (b"x-device-id", b"device-aaaa-1111"),
+            (b"x-device-id", b"device-aaaa-1111-2222-3333-44445555"),
             (b"content-type", b"multipart/form-data; boundary=xyz"),
         ]
         await app_mod.app({

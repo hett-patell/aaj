@@ -86,12 +86,12 @@ def test_photo_stale_reservation_reclaimable_done_is_not(
     mock_docai(monkeypatch)
     body = post_photo(client, device_a).json()
     nonce = app_mod._verify_preview_token(
-        body["preview_token"], "device-aaaa-1111",
+        body["preview_token"], "device-aaaa-1111-2222-3333-44445555",
         body["delete_generation"])
     assert nonce
     # Simulate a crash mid-confirm long ago: stale processing reservation.
     with closing(app_mod._db(isolation_level=None)) as conn:
-        app_mod._meta_set(conn, "device-aaaa-1111", f"photo_nonce:{nonce}",
+        app_mod._meta_set(conn, "device-aaaa-1111-2222-3333-44445555", f"photo_nonce:{nonce}",
                           "processing:1:deadbeef")
         conn.commit()
     assert _confirm(client, device_a, body).status_code == 200

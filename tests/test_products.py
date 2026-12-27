@@ -495,7 +495,7 @@ def test_health_lists_new_products_and_features(client, device_a):
 
 def test_photo_token_with_dotted_device_id(client, live, monkeypatch):
     mock_docai(monkeypatch)
-    headers = {"X-Device-Id": "device.with.dots-1234"}
+    headers = {"X-Device-Id": "device.with.dots-1234-5678-901234"}
     body = post_photo(client, headers).json()
     confirm = client.post("/api/entries/photo/confirm", json={
         "transcript": "આજે બા સાથે ચા પીધી.",

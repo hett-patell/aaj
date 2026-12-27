@@ -271,3 +271,14 @@ def test_security_headers_and_i18n_parity(client):
     assert gu_keys == en_keys
     html_keys = set(re.findall(r'data-i18n(?:-[a-z]+)?="([A-Za-z0-9_]+)"', html))
     assert html_keys <= gu_keys
+
+
+def test_weak_device_id_rejected(client):
+    r = client.get("/api/entries", headers={"X-Device-Id": "12345678"})
+    assert r.status_code == 400
+
+
+def test_oversized_json_body_rejected(client, device_a):
+    r = client.post("/api/entries/text", headers=device_a,
+                    content=b'{"transcript":"x","pad":"' + b"y" * 70000 + b'"}')
+    assert r.status_code == 413

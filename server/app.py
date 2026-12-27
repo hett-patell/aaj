@@ -85,6 +85,8 @@ MAX_AUDIO_MULTIPART_BYTES = MAX_AUDIO_BYTES + 256 * 1024
 MAX_PHOTO_BYTES = 8 * 1024 * 1024
 MAX_PHOTO_MULTIPART_BYTES = MAX_PHOTO_BYTES + 256 * 1024
 MAX_VOICE_WEBHOOK_BYTES = 256 * 1024
+MAX_JSON_BODY_BYTES = 64 * 1024
+MAX_ENTRIES_PER_DEVICE = 10000
 PRISM_MOOD_THRESHOLD = 0.60
 PRISM_THEME_THRESHOLD = 0.60
 PHOTO_PREVIEW_TTL_SECONDS = 15 * 60
@@ -120,7 +122,7 @@ def _require_supported_language(value, fallback: str | None = None) -> str:
             detail="language must be one of: "
                    + ", ".join(sorted(SUPPORTED_LANGS)) + ".")
     return code
-DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
+DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{32,128}$")
 RESERVED_DEVICES = {"__caps__"}
 
 
@@ -211,6 +213,8 @@ class _IngressMiddleware:
                          "Audio is larger than 4MB."),
         "/api/entries/photo": (MAX_PHOTO_MULTIPART_BYTES,
                                "Photo is larger than 8MB."),
+        "/api/dub": (MAX_AUDIO_MULTIPART_BYTES,
+                     "Audio is larger than 4MB."),
     }
     _INGRESS_GEN_PATHS = frozenset({"/api/entries/text", "/api/entries/audio",
                                     "/api/entries/photo",
@@ -295,8 +299,9 @@ class _IngressMiddleware:
                 return
             if path in self._INGRESS_GEN_PATHS:
                 self._capture_ingress_generation(scope)
-            if path in self._UPLOAD_LIMITS:
-                upload_limit, too_large_detail = self._UPLOAD_LIMITS[path]
+            if path and path.startswith("/api/"):
+                upload_limit, too_large_detail = self._UPLOAD_LIMITS.get(
+                    path, (MAX_JSON_BODY_BYTES, "Request body is too large."))
                 headers = dict(scope.get("headers") or ())
                 raw_cl = headers.get(b"content-length")
                 if raw_cl is not None:
@@ -799,7 +804,7 @@ def device_id_header(x_device_id: str | None = Header(None)) -> str:
                             detail="X-Device-Id header is required.")
     if device != SAMPLE_DEVICE and not DEVICE_ID_RE.match(device):
         raise HTTPException(status_code=400,
-                            detail="X-Device-Id must be 8-128 safe characters.")
+                            detail="X-Device-Id must be 32-128 safe characters.")
     return device
 
 
@@ -947,6 +952,14 @@ def insert_entry(conn, device: str, entry_date: date, transcript: str,
             elif meta_updates:
                 conn.commit()
             return existing
+        count = conn.execute(
+            "SELECT COUNT(*) FROM entries WHERE device_id=?",
+            (device,)).fetchone()[0]
+        if count >= MAX_ENTRIES_PER_DEVICE:
+            if use_explicit_tx:
+                conn.execute("ROLLBACK")
+            raise HTTPException(status_code=429, detail=(
+                "Diary entry limit reached for this device."))
         cursor = conn.execute(
             "INSERT INTO entries(device_id,date,created_at,transcript,language,"
             "title,summary,mood_label,mood_score,people,themes,win,intention,"
@@ -2295,6 +2308,9 @@ async def voice_preview(payload: VoicePreviewPayload, request: Request,
         lang = "en-IN"
     preview_text = VOICE_PREVIEW_TEXT[lang]
     if not sarvam_client.tts_cached(preview_text, lang, speaker=voice):
+        if not live_enabled():
+            raise HTTPException(status_code=503, detail=(
+                "Voice preview is not available right now."))
         check_and_count(request)  # charge quota only when calling Bulbul live
     audios = await sarvam_client.speak_bulbul(
         preview_text, lang, speaker=voice)
@@ -2514,11 +2530,11 @@ async def create_dub(request: Request,
     audio_bytes = await _read_audio_upload(audio)
     if not audio_bytes:
         raise HTTPException(status_code=422, detail="Empty audio received.")
+    check_and_count(request, units=20)  # before ffmpeg decode (DoS guard)
     duration = await sarvam_client.audio_duration_seconds(audio_bytes)
     if duration is None or duration < 1 or duration > 60:
         raise HTTPException(status_code=422, detail=(
             "Dubbing clip must be 1-60 seconds of audible speech."))
-    check_and_count(request, units=20)
     created = await sarvam_client.dub_create(src, tgt)
     if not created:
         raise HTTPException(status_code=503, detail="Dubbing job could not be created.")
