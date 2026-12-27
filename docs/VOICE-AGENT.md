@@ -44,7 +44,8 @@ hours, a 15-minute per-device cooldown,
 and at most three calls per device per 24 hours. Confirmed provider rejections
 release the reservation. Network/provider outcomes that cannot be confirmed
 remain reserved to prevent an accidental duplicate call; reconcile these with
-the provider before retrying. Webhook payloads are capped
+the provider before retrying. Call-reservation records older than 30 days are
+pruned when a new call is attempted. Webhook payloads are capped
 at 256 KiB. The webhook captures the device's delete-generation before
 transcript processing, so an in-flight webhook cannot restore an entry after
 Delete All.
