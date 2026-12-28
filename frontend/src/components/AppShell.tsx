@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { motion } from "motion/react";
 import {
   BookOpen,
@@ -53,11 +53,13 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     health,
     pendingAudioCount,
     retryPendingAudio,
+    discardPendingAudio,
     refreshAll,
     openPrivacyModal,
     toasts,
     triggerGlobalMic,
   } = useAaj();
+  const [discardArmed, setDiscardArmed] = useState(false);
 
   const ThemeIcon = themePref === "dark" ? Moon : themePref === "light" ? Sun : Contrast;
   const themeLabel =
@@ -95,7 +97,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 borderColor: "var(--border)",
               }}
             >
-              <img src="/logo-nav.png" alt="Aaj" className="brand-logo h-7 w-auto object-contain" width={72} height={35} />
+              <img src="/logo-nav.png" alt="Aaj" className="brand-logo rounded-md h-7 w-auto object-contain" width={72} height={35} />
             </span>
           </button>
 
@@ -222,15 +224,35 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                   : `${pendingAudioCount} saved recording${pendingAudioCount > 1 ? "s" : ""} waiting to upload.`}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => (pendingAudioCount > 0 ? retryPendingAudio() : refreshAll(true))}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium cursor-pointer"
-              style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              {pendingAudioCount > 0 ? "Upload now" : "Retry"}
-            </button>
+            <div className="flex items-center gap-2">
+              {pendingAudioCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!discardArmed) {
+                      setDiscardArmed(true);
+                      window.setTimeout(() => setDiscardArmed(false), 4000);
+                      return;
+                    }
+                    setDiscardArmed(false);
+                    void discardPendingAudio();
+                  }}
+                  className="px-3 py-1 rounded-full text-xs font-medium border cursor-pointer"
+                  style={{ borderColor: "var(--border-strong)", color: "var(--record)" }}
+                >
+                  {discardArmed ? "Tap again to discard" : t("photoDiscard")}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => (pendingAudioCount > 0 ? retryPendingAudio() : refreshAll(true))}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium cursor-pointer"
+                style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                {pendingAudioCount > 0 ? "Upload now" : "Retry"}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -363,7 +385,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {/* Toast stack */}
       <div
         aria-live="polite"
-        className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-50 flex flex-col gap-2 pointer-events-none"
+        className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-[60] flex flex-col gap-2 pointer-events-none"
       >
         {toasts.map((item) => (
           <div

@@ -5,15 +5,17 @@ import { translate } from "../data/i18n";
 import type { PromptItem } from "../data/prompts";
 import { PROMPTS_EXTRA } from "../data/prompts";
 import { embeddedSamples } from "../data/samples";
-import { aajApi } from "../api/client";
+import { aajApi, ApiError, errorMessage, isTransientError } from "../api/client";
 import {
   clearSarvamApiKey,
+  generateUuid,
+  getKnownGeneration,
   getLocalEntries,
   getSarvamApiKey,
   getStoredLang,
   getStoredTheme,
   hasPendingLocalWipe,
-  loadJSON,
+  rememberGeneration,
   saveJSON,
   saveLocalEntries,
   setDeviceId,
@@ -21,13 +23,19 @@ import {
   setSarvamApiKey,
 } from "../utils/storage";
 import { idbAll, idbClear, idbDelete, idbPut, type PendingAudioRecord } from "../utils/idb";
-import { audioFilename } from "../utils/audio";
+import { MIN_BLOB_BYTES, MIN_REC_MS, type RecordingResult } from "../utils/audio";
 import { diaryDate, greetingKey } from "../utils/dates";
 import { clearPrintArea } from "../utils/print";
 
 export interface ToastItem {
   id: number;
   message: string;
+}
+
+/** What happened to a finished recording. The diary never loses one silently. */
+export interface RecordingOutcome {
+  status: "saved" | "queued" | "rejected" | "discarded";
+  message?: string;
 }
 
 interface AajContextValue {
@@ -64,14 +72,22 @@ interface AajContextValue {
   showToast: (msg: string) => void;
   pendingAudioCount: number;
   retryPendingAudio: () => Promise<void>;
-  queuePendingAudio: (blob: Blob, durationMs: number) => Promise<void>;
+  discardPendingAudio: () => Promise<void>;
+  submitRecording: (res: RecordingResult) => Promise<RecordingOutcome>;
   refreshAll: (announce?: boolean) => Promise<void>;
   refreshEntries: () => Promise<void>;
   deleteAllLocalAndRemote: () => Promise<void>;
   restoreDeviceId: (nextId: string) => Promise<void>;
   clearSamples: () => Promise<void>;
-  saveLocalOfflineEntry: (transcript: string, extra?: Partial<DiaryEntry>) => DiaryEntry;
+  /** Null when the browser refused to store it, so the caller must keep the text on screen. */
+  saveLocalOfflineEntry: (transcript: string, extra?: Partial<DiaryEntry>) => DiaryEntry | null;
+  updateLocalEntry: (id: string, transcript: string, language: string) => boolean;
+  deleteLocalEntry: (id: string) => void;
+  retryLocalEntry: (id: string) => Promise<void>;
+  /** Fresh delete-generation for something the user is saving right now. */
+  fetchGeneration: () => Promise<number>;
   recordingSignal: number;
+  consumePendingMic: () => boolean;
   triggerGlobalMic: () => void;
 }
 
@@ -134,6 +150,13 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const privacyAfterRef = useRef<(() => void) | null>(null);
   const toastSeqRef = useRef<number>(1);
+  const pendingMicRef = useRef(false);
+  // Bumped whenever the diary is wiped or switched; async work started before must not write after.
+  const wipeEpochRef = useRef(0);
+  const syncChainRef = useRef<Promise<void>>(Promise.resolve());
+  const retryingRef = useRef(false);
+  const inFlightAudioRef = useRef<Set<string>>(new Set());
+  const generationDeclinedRef = useRef(false);
 
   const resolvedTheme: "light" | "dark" =
     themePref === "dark" || (themePref === "auto" && systemDark) ? "dark" : "light";
@@ -230,42 +253,141 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const refreshPendingAudioCount = useCallback(async () => {
     const all = await idbAll();
-    setPendingAudioCount(all.length);
+    setPendingAudioCount(all.filter((r) => !inFlightAudioRef.current.has(r.id)).length);
   }, []);
 
-  const completePendingLocalWipe = useCallback(async () => {
-    if (!hasPendingLocalWipe()) return;
-    saveLocalEntries([]);
-    await idbClear();
+  /**
+   * Finish an interrupted wipe of on-device recordings. False means old recordings are
+   * still there, so nothing may be uploaded from (or added to) the queue yet.
+   */
+  const completePendingLocalWipe = useCallback(async (): Promise<boolean> => {
+    if (!hasPendingLocalWipe()) return true;
+    try {
+      await idbClear();
+    } catch {
+      return false;
+    }
     setPendingLocalWipe(false);
     setPendingAudioCount(0);
+    return true;
   }, []);
 
-  const syncLocalEntries = useCallback(async () => {
-    const locals = getLocalEntries();
-    if (!locals.length) return;
-    const remaining: DiaryEntry[] = [];
-    for (const item of locals) {
-      try {
-        await aajApi.createTextEntry({
-          transcript: item.transcript,
-          language: item.language || "en-IN",
-          entry_date: item.entry_date,
-          clean_copy: item.clean_copy,
-        });
-      } catch {
-        remaining.push({ ...item, _syncFailed: true });
-      }
-    }
-    saveLocalEntries(remaining);
+  const wipeLocalDiary = useCallback(async (): Promise<boolean> => {
+    wipeEpochRef.current++;
+    generationDeclinedRef.current = false;
+    setPendingLocalWipe(true);
+    saveLocalEntries([]);
+    clearPrintArea();
+    return completePendingLocalWipe();
+  }, [completePendingLocalWipe]);
+
+  const fetchGeneration = useCallback(async () => {
+    const epoch = wipeEpochRef.current;
+    const { generation } = await aajApi.generation();
+    if (epoch === wipeEpochRef.current) rememberGeneration(generation);
+    return generation;
   }, []);
+
+  /**
+   * Upload queued typed entries with the generation they were written under. Entries whose
+   * generation is unknown (or was refused) are only re-stamped after the user agrees.
+   * Pass an id to retry just that entry, including one that failed before.
+   */
+  const runLocalSync = useCallback(
+    async (onlyId?: string) => {
+      const epoch = wipeEpochRef.current;
+      const pick = () =>
+        getLocalEntries().filter((e) => (onlyId ? e.id === onlyId : !e._syncError));
+      const patch = (id: string, clientId: string | undefined, next: Partial<DiaryEntry> | null) =>
+        saveLocalEntries(
+          getLocalEntries().flatMap((e) => {
+            // A changed client_id means it was edited mid-upload: leave the new text queued.
+            if (e.id !== id || e.client_id !== clientId) return [e];
+            return next ? [{ ...e, ...next }] : [];
+          })
+        );
+      try {
+        let queue = pick();
+        if (!queue.length) return;
+        // Entries queued by older versions have no client_id yet.
+        for (const e of queue) {
+          if (!e.client_id) patch(e.id, undefined, { client_id: generateUuid() });
+        }
+        if (queue.some((e) => e.delete_generation === undefined)) {
+          if (onlyId || !generationDeclinedRef.current) {
+            const generation = await fetchGeneration();
+            if (epoch !== wipeEpochRef.current) return;
+            if (window.confirm(t("offlineGenerationConfirm"))) {
+              const ids = new Set(queue.map((e) => e.id));
+              saveLocalEntries(
+                getLocalEntries().map((e) =>
+                  ids.has(e.id) && e.delete_generation === undefined
+                    ? { ...e, delete_generation: generation }
+                    : e
+                )
+              );
+            } else {
+              generationDeclinedRef.current = true;
+            }
+          }
+        }
+        queue = pick().filter((e) => e.delete_generation !== undefined);
+        let failed = false;
+        for (const item of queue) {
+          const client_id = item.client_id as string;
+          try {
+            await aajApi.createTextEntry({
+              transcript: item.transcript,
+              language: item.language,
+              entry_date: item.entry_date,
+              clean_copy: item.clean_copy,
+              clean_corrections: item.clean_corrections,
+              source: item.source === "dictate" ? "dictate" : "text",
+              client_id,
+              written_at: item.written_at || item.created_at,
+              delete_generation: item.delete_generation as number,
+            });
+            if (epoch !== wipeEpochRef.current) return;
+            patch(item.id, client_id, null);
+          } catch (err) {
+            if (epoch !== wipeEpochRef.current) return;
+            if (isTransientError(err)) return; // connection trouble: try everything again later
+            failed = true;
+            patch(item.id, client_id, {
+              _syncError: errorMessage(err, t("syncFailedTag")),
+              // 409: the diary was cleared since. Only an explicit retry may re-stamp it.
+              ...(err instanceof ApiError && err.status === 409
+                ? { delete_generation: undefined }
+                : {}),
+            });
+          }
+        }
+        if (failed) showToast(t("syncFailedToast"));
+      } catch {
+        // offline; the queue is untouched
+      }
+    },
+    [fetchGeneration, showToast, t]
+  );
+
+  /** One sync at a time: mount and "online" can fire together and must not double-upload. */
+  const syncLocalEntries = useCallback(
+    (onlyId?: string) => {
+      syncChainRef.current = syncChainRef.current.then(() => runLocalSync(onlyId));
+      return syncChainRef.current;
+    },
+    [runLocalSync]
+  );
 
   const refreshEntries = useCallback(async () => {
     setLoadingEntries(true);
     try {
       await completePendingLocalWipe();
       await syncLocalEntries();
+      const epoch = wipeEpochRef.current;
       const data = await aajApi.entries();
+      if (epoch !== wipeEpochRef.current) return; // the wipe refreshes on its own
+      rememberGeneration(data.generation);
       const locals = getLocalEntries();
       const merged = [...locals, ...(data.entries || [])];
       setEntries(merged);
@@ -366,59 +488,188 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (accepted && next) next();
   }, []);
 
-  const queuePendingAudio = useCallback(
-    async (blob: Blob, durationMs: number) => {
-      let gen: number | undefined;
-      try {
-        const g = await aajApi.generation();
-        gen = g.generation;
-      } catch {
-        // offline
+  const uploadRecording = useCallback(
+    (rec: PendingAudioRecord, generation: number) =>
+      aajApi.createAudioEntry({
+        blob: rec.blob,
+        duration_ms: rec.durationMs,
+        entry_date: rec.entryDate || diaryDate(0),
+        client_id: rec.id,
+        written_at: rec.writtenAt || new Date(rec.createdAt).toISOString(),
+        delete_generation: generation,
+      }),
+    []
+  );
+
+  /** Store the recording first, then upload it: a crash or dead connection can't lose it. */
+  const submitRecording = useCallback(
+    async (res: RecordingResult): Promise<RecordingOutcome> => {
+      if (res.durationMs < MIN_REC_MS || res.blob.size < MIN_BLOB_BYTES) {
+        return { status: "rejected", message: t("noAudio") };
       }
+      const epoch = wipeEpochRef.current;
+      const gone = () => epoch !== wipeEpochRef.current;
+      const now = Date.now();
+      let generation = getKnownGeneration();
       const rec: PendingAudioRecord = {
-        id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        blob,
-        durationMs,
-        createdAt: Date.now(),
+        id: generateUuid(),
+        blob: res.blob,
+        durationMs: res.durationMs,
+        createdAt: now,
+        writtenAt: new Date(now).toISOString(),
         entryDate: diaryDate(0),
-        generation: gen,
+        generation,
       };
-      await idbPut(rec);
-      await refreshPendingAudioCount();
+      const note = (patch: Record<string, unknown>) =>
+        saveJSON("aaj_last_recording", {
+          size: rec.blob.size,
+          durationMs: Math.round(rec.durationMs),
+          at: now,
+          ...patch,
+        });
+      note({});
+      inFlightAudioRef.current.add(rec.id);
+      let stored = false;
+      const store = async () => {
+        try {
+          if (!(await completePendingLocalWipe()) || gone()) return;
+          await idbPut(rec);
+          stored = true;
+        } catch {
+          // private mode or quota: the upload below is the only copy
+        }
+      };
+      const drop = () => idbDelete(rec.id).catch(() => {});
+      try {
+        await store();
+        try {
+          generation = await fetchGeneration();
+        } catch {
+          // offline: keep the last generation we saw
+        }
+        if (gone()) {
+          await drop();
+          return { status: "discarded" };
+        }
+        if (stored && generation !== rec.generation) {
+          rec.generation = generation;
+          await store();
+        }
+        if (generation === undefined) {
+          return stored
+            ? { status: "queued", message: t("pendingKept") }
+            : { status: "rejected", message: t("audioFailed") };
+        }
+        await uploadRecording(rec, generation);
+        await drop();
+        note({ status: 200, error: "" });
+        return { status: "saved" };
+      } catch (err) {
+        const reason = errorMessage(err, "");
+        note({ status: err instanceof ApiError ? err.status : 0, error: reason || "network error" });
+        if (gone()) {
+          await drop();
+          return { status: "discarded" };
+        }
+        const status = err instanceof ApiError ? err.status : 0;
+        // Silence and oversized clips can never succeed. Anything else is kept.
+        if (status === 413 || status === 422) {
+          await drop();
+          return { status: "rejected", message: reason };
+        }
+        if (!stored) return { status: "rejected", message: reason || t("audioFailed") };
+        if (status === 409) {
+          rec.generation = undefined;
+          await idbPut(rec).catch(() => {});
+        }
+        return { status: "queued", message: [reason, t("pendingKept")].filter(Boolean).join(" ") };
+      } finally {
+        inFlightAudioRef.current.delete(rec.id);
+        await refreshPendingAudioCount();
+      }
     },
-    [refreshPendingAudioCount]
+    [completePendingLocalWipe, fetchGeneration, refreshPendingAudioCount, t, uploadRecording]
   );
 
   const retryPendingAudio = useCallback(async () => {
-    const items = await idbAll();
-    if (!items.length) return;
+    if (retryingRef.current) return;
+    retryingRef.current = true;
+    const epoch = wipeEpochRef.current;
+    const gone = () => epoch !== wipeEpochRef.current;
     let uploaded = 0;
-    for (const item of items) {
-      const form = new FormData();
-      form.append("audio", item.blob, audioFilename(item.blob.type || "audio/webm"));
-      form.append("duration_ms", String(Math.round(item.durationMs || 0)));
-      form.append("tz_date", item.entryDate || diaryDate(0));
-      if (item.generation !== undefined) {
-        form.append("delete_generation", String(item.generation));
+    let problem = "";
+    try {
+      if (!(await completePendingLocalWipe())) return;
+      const items = (await idbAll()).filter((r) => !inFlightAudioRef.current.has(r.id));
+      if (!items.length || gone()) return;
+      if (items.some((r) => r.generation === undefined)) {
+        let generation: number;
+        try {
+          generation = await fetchGeneration();
+        } catch {
+          problem = t("pendingKept");
+          return;
+        }
+        if (gone()) return;
+        if (window.confirm(t("offlineGenerationConfirm"))) {
+          for (const rec of items) {
+            if (rec.generation === undefined) rec.generation = generation;
+          }
+        }
       }
-      try {
-        await aajApi.createAudioEntry(form);
-        await idbDelete(item.id);
-        uploaded++;
-      } catch {
-        // leave in queue
+      for (const rec of items) {
+        if (rec.generation === undefined) continue;
+        try {
+          await uploadRecording(rec, rec.generation);
+          uploaded++;
+          await idbDelete(rec.id).catch(() => {});
+        } catch (err) {
+          if (gone()) return;
+          problem = errorMessage(err, t("pendingKept"));
+          if (isTransientError(err)) break;
+          const status = err instanceof ApiError ? err.status : 0;
+          if (status === 413 || status === 422) {
+            await idbDelete(rec.id).catch(() => {});
+          } else if (status === 409) {
+            await idbPut({ ...rec, generation: undefined }).catch(() => {});
+          }
+        }
+        if (gone()) return;
       }
+    } finally {
+      retryingRef.current = false;
+      await refreshPendingAudioCount();
+      if (uploaded > 0) {
+        showToast(`Uploaded ${uploaded} saved recording${uploaded > 1 ? "s" : ""}.`);
+        await refreshEntries();
+      }
+      if (problem) showToast(problem);
+    }
+  }, [
+    completePendingLocalWipe,
+    fetchGeneration,
+    refreshPendingAudioCount,
+    refreshEntries,
+    showToast,
+    t,
+    uploadRecording,
+  ]);
+
+  const discardPendingAudio = useCallback(async () => {
+    for (const rec of await idbAll()) {
+      if (!inFlightAudioRef.current.has(rec.id)) await idbDelete(rec.id).catch(() => {});
     }
     await refreshPendingAudioCount();
-    if (uploaded > 0) {
-      showToast(`Uploaded ${uploaded} saved recording${uploaded > 1 ? "s" : ""}.`);
-      await refreshEntries();
-    }
-  }, [refreshPendingAudioCount, refreshEntries, showToast]);
+  }, [refreshPendingAudioCount]);
 
   const saveLocalOfflineEntry = useCallback((transcript: string, extra: Partial<DiaryEntry> = {}) => {
+    const clientId = generateUuid();
     const entry: DiaryEntry = {
-      id: `local-${Date.now()}`,
+      id: `local-${clientId}`,
+      client_id: clientId,
+      written_at: new Date().toISOString(),
+      delete_generation: getKnownGeneration(),
+      source: "text",
       entry_date: diaryDate(0),
       created_at: new Date().toISOString(),
       title: transcript.slice(0, 48),
@@ -434,39 +685,76 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       is_local: true,
       ...extra,
     };
-    const next = [entry, ...getLocalEntries()];
-    saveLocalEntries(next);
+    if (!saveLocalEntries([entry, ...getLocalEntries()])) return null;
     setEntries((prev) => [entry, ...prev]);
     return entry;
   }, []);
 
+  /** Reflect a change to the offline queue without waiting for the network. */
+  const showLocalEntries = useCallback(() => {
+    setEntries((prev) => [...getLocalEntries(), ...prev.filter((e) => !e.is_local)]);
+  }, []);
+
+  const updateLocalEntry = useCallback(
+    (id: string, transcript: string, language: string) => {
+      const ok = saveLocalEntries(
+        getLocalEntries().map((e) =>
+          e.id === id
+            ? {
+                ...e,
+                transcript,
+                language,
+                title: transcript.slice(0, 48),
+                summary: transcript.slice(0, 140),
+                // Same rule as the server: edited words no longer match the clean copy.
+                clean_copy: undefined,
+                clean_corrections: [],
+                // New id: if the old text did reach the server, dedupe would drop this edit.
+                client_id: generateUuid(),
+                _syncError: undefined,
+              }
+            : e
+        )
+      );
+      if (ok) showLocalEntries();
+      return ok;
+    },
+    [showLocalEntries]
+  );
+
+  const deleteLocalEntry = useCallback(
+    (id: string) => {
+      saveLocalEntries(getLocalEntries().filter((e) => e.id !== id));
+      showLocalEntries();
+    },
+    [showLocalEntries]
+  );
+
+  const retryLocalEntry = useCallback(
+    async (id: string) => {
+      await syncLocalEntries(id);
+      await refreshEntries();
+    },
+    [refreshEntries, syncLocalEntries]
+  );
+
   const deleteAllLocalAndRemote = useCallback(async () => {
-    setPendingLocalWipe(true);
-    try {
-      await aajApi.deleteAllEntries();
-    } finally {
-      saveLocalEntries([]);
-      clearPrintArea();
-      await idbClear();
-      setPendingLocalWipe(false);
-      setPendingAudioCount(0);
-    }
+    // Remote first. If it fails we throw here, with every unsynced entry still on the device.
+    const { generation } = await aajApi.deleteAllEntries();
+    const wiped = await wipeLocalDiary();
+    rememberGeneration(generation);
     await refreshEntries();
-  }, [refreshEntries]);
+    if (!wiped) throw new Error(t("deleteAllFailed"));
+  }, [refreshEntries, t, wipeLocalDiary]);
 
   const restoreDeviceId = useCallback(async (nextId: string) => {
-    // Wipe previous diary's offline queues BEFORE switching identity, with a
-    // pending-wipe barrier so a crash mid-restore still clears them.
-    setPendingLocalWipe(true);
-    saveLocalEntries([]);
-    clearPrintArea();
-    await idbClear();
+    // Wipe the previous diary's offline queues BEFORE switching identity. If recordings
+    // can't be cleared yet, the pending-wipe barrier stops them reaching the new diary.
+    await wipeLocalDiary();
     try { localStorage.removeItem("aaj_sample_cleared"); } catch { /* ignore */ }
-    setPendingAudioCount(0);
     setDeviceId(nextId);
-    setPendingLocalWipe(false);
     await refreshAll(true);
-  }, [refreshAll]);
+  }, [refreshAll, wipeLocalDiary]);
 
   const clearSamples = useCallback(async () => {
     await aajApi.clearSamples();
@@ -475,9 +763,17 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [refreshEntries]);
 
   const triggerGlobalMic = useCallback(() => {
+    // Kept in a ref so the recorder can pick it up even if it only mounts after navigating.
+    pendingMicRef.current = true;
     if (route !== "today") navigate("today");
     setRecordingSignal((n) => n + 1);
   }, [route, navigate]);
+
+  const consumePendingMic = useCallback(() => {
+    const pending = pendingMicRef.current;
+    pendingMicRef.current = false;
+    return pending;
+  }, []);
 
   const saveSarvamKey = useCallback(async (key: string) => {
     const cleaned = key.trim();
@@ -532,14 +828,20 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast,
     pendingAudioCount,
     retryPendingAudio,
-    queuePendingAudio,
+    discardPendingAudio,
+    submitRecording,
     refreshAll,
     refreshEntries,
     deleteAllLocalAndRemote,
     restoreDeviceId,
     clearSamples,
     saveLocalOfflineEntry,
+    updateLocalEntry,
+    deleteLocalEntry,
+    retryLocalEntry,
+    fetchGeneration,
     recordingSignal,
+    consumePendingMic,
     triggerGlobalMic,
   };
 

@@ -17,6 +17,7 @@ export interface DiaryEntry {
   title?: string;
   transcript: string;
   clean_copy?: string | null;
+  clean_corrections?: DictateCorrection[];
   summary?: string;
   language?: string;
   mood?: MoodKey;
@@ -27,8 +28,11 @@ export interface DiaryEntry {
   intentions?: Array<string | GroundedText>;
   is_sample?: boolean;
   is_local?: boolean;
-  _syncFailed?: boolean;
-  _syncGeneration?: number;
+  /** Offline-queue fields: only set on is_local entries. */
+  client_id?: string;
+  written_at?: string;
+  delete_generation?: number;
+  _syncError?: string;
   degraded?: boolean;
   duration_ms?: number | null;
   source?: string;
@@ -97,24 +101,27 @@ export interface AskResponse {
   degraded?: boolean;
 }
 
+/** Same shape the server sends and stores. */
 export interface DictateCorrection {
-  from: string;
-  to: string;
+  heard: string;
+  wrote: string;
+  source?: string;
 }
 
 export interface DictateResponse {
+  /** Exact words; empty when verbatim_available is false. */
   transcript: string;
   clean_copy: string;
+  verbatim_available: boolean;
   language?: string;
-  corrections?: DictateCorrection[];
-  degraded?: boolean;
-  note?: string;
+  corrections: DictateCorrection[];
+  /** Server's reason the clean-up did not fully run, or null. */
+  degraded: string | null;
 }
 
 export interface PhotoPreviewResponse {
-  preview_id: string;
-  preview_token?: string;
-  delete_generation?: number;
+  preview_token: string;
+  delete_generation: number;
   text: string;
   language?: string;
   partial?: boolean;

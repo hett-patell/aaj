@@ -24,7 +24,12 @@ export const Magnet: React.FC<MagnetProps> = ({
   const [active, setActive] = useState(false);
 
   useEffect(() => {
-    if (disabled || typeof window === "undefined") return;
+    if (typeof window === "undefined") return;
+    if (disabled) {
+      setActive(false);
+      setOffset({ x: 0, y: 0 });
+      return;
+    }
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const coarse = window.matchMedia?.("(pointer: coarse)").matches;
     if (reduced || coarse) return;

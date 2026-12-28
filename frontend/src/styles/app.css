@@ -423,7 +423,3 @@ html[data-theme="dark"] .hero-sunlight-wash {
 }
 
 /* Theme-aware wordmark ink (ported from legacy web/ PR #10) */
-html[data-theme="light"] .brand-logo,
-html:not([data-theme="light"]):not([data-theme="dark"]) .brand-logo {
-  filter: brightness(0) saturate(100%) invert(25%) sepia(18%) saturate(1050%) hue-rotate(342deg) brightness(88%) contrast(92%);
-}

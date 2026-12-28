@@ -255,3 +255,50 @@ def test_batch1_frontend_invariants():
     settings_tsx = (src / "pages" / "SettingsPage.tsx").read_text(encoding="utf-8")
     assert r"/^[\x21-\x7E]{8,256}$/" in settings_tsx
     assert "hasSamples" in settings_tsx
+
+
+def test_batch2_offline_queue_invariants():
+    src = ROOT / "frontend" / "src"
+    client_ts = (src / "api" / "client.ts").read_text(encoding="utf-8")
+    # A queued entry must carry its own generation; fetching one resurrects deleted diaries.
+    assert "resolveGeneration" not in client_ts
+    for field in ("client_id", "written_at", "explicit_date", "delete_generation"):
+        assert f'form.append("{field}"' in client_ts
+    assert 'd.export_type === "audio"' in client_ts
+
+    ctx_tsx = (src / "context" / "AajContext.tsx").read_text(encoding="utf-8")
+    delete_all = ctx_tsx.split("const deleteAllLocalAndRemote", 1)[1].split("useCallback", 2)[1]
+    assert delete_all.index("aajApi.deleteAllEntries()") < delete_all.index("wipeLocalDiary()")
+    assert "finally" not in delete_all
+
+    audio_ts = (src / "utils" / "audio.ts").read_text(encoding="utf-8")
+    assert "MAX_DICTATE_SECONDS = 29" in audio_ts
+    for guard in ("visibilitychange", "onended", "onerror", "requestData"):
+        assert guard in audio_ts
+
+
+def test_lost_reply_retry_is_idempotent_and_keeps_original_day(client):
+    """The exact payload an offline typed entry is retried with."""
+    headers = {"X-Device-Id": "test-batch2-retry-device-0123456789abcdef"}
+    gen = client.get("/api/entries/generation", headers=headers).json()["generation"]
+    payload = {
+        "transcript": "Walked home in the rain",
+        "client_id": "5c1b7c1e-7a55-4a53-9f0e-2f6f3f8f4a10",
+        "diary_date": "2026-01-02",
+        "written_at": "2026-01-02T15:00:00.000Z",
+        "delete_generation": gen,
+        "source": "dictate",
+        "clean_copy": "Walked home in the rain.",
+        "clean_corrections": [{"heard": "ritvi", "wrote": "Rutvi", "source": "vocab"}],
+    }
+    first = client.post("/api/entries/text", headers=headers, json=payload)
+    again = client.post("/api/entries/text", headers=headers, json=payload)
+    assert first.status_code == again.status_code == 200
+    assert again.json()["deduped"] is True
+    entry = again.json()["entry"]
+    assert entry["id"] == first.json()["entry"]["id"]
+    assert entry["date"] == "2026-01-02"
+    assert entry["clean_corrections"][0]["wrote"] == "Rutvi"
+
+    client.delete("/api/entries", headers=headers)
+    assert client.post("/api/entries/text", headers=headers, json=payload).status_code == 409

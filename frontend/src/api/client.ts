@@ -3,6 +3,7 @@ import type {
   AskCitation,
   AskResponse,
   DiaryEntry,
+  DictateCorrection,
   DictateResponse,
   HealthResponse,
   InsightsResponse,
@@ -12,6 +13,7 @@ import type {
   VoiceInfo,
 } from "../types/aaj";
 import type { PromptItem } from "../data/prompts";
+import { audioFilename } from "../utils/audio";
 
 export class ApiError extends Error {
   status: number;
@@ -19,6 +21,17 @@ export class ApiError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+/** Worth retrying later: no connection, timeout, rate limit, or a server fault. */
+export function isTransientError(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return true;
+  return err.status >= 500 || err.status === 429 || err.status === 408;
+}
+
+/** Server messages are written for people; raw network errors are not. */
+export function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof ApiError ? err.message : fallback;
 }
 
 export async function apiFetch(
@@ -87,6 +100,17 @@ function toMoodKey(value: unknown): MoodKey | undefined {
   return undefined;
 }
 
+function normalizeCorrections(raw: unknown): DictateCorrection[] {
+  if (!Array.isArray(raw)) return [];
+  return (raw as RawRecord[])
+    .filter((c) => c && typeof c.heard === "string" && typeof c.wrote === "string")
+    .map((c) => ({
+      heard: String(c.heard),
+      wrote: String(c.wrote),
+      source: typeof c.source === "string" ? c.source : undefined,
+    }));
+}
+
 /** Normalize FastAPI row_to_entry payload into the frontend DiaryEntry shape. */
 export function normalizeEntry(rawInput: unknown): DiaryEntry {
   const raw = (rawInput && typeof rawInput === "object" ? rawInput : {}) as RawRecord;
@@ -121,6 +145,7 @@ export function normalizeEntry(rawInput: unknown): DiaryEntry {
       typeof unwrapped.clean_copy === "string" && unwrapped.clean_copy.trim()
         ? unwrapped.clean_copy
         : null,
+    clean_corrections: normalizeCorrections(unwrapped.clean_corrections),
     summary: typeof unwrapped.summary === "string" ? unwrapped.summary : undefined,
     language: typeof unwrapped.language === "string" ? unwrapped.language : undefined,
     mood: toMoodKey(unwrapped.mood) ?? toMoodKey(unwrapped.mood_label),
@@ -225,12 +250,8 @@ function normalizeAsk(raw: RawRecord): AskResponse {
   };
 }
 
-async function resolveGeneration(provided?: number): Promise<number> {
-  if (typeof provided === "number" && Number.isFinite(provided)) return provided;
-  const g = await apiJSON<{ generation: number }>("/api/entries/generation", {}, 8000);
-  return g.generation;
-}
-
+// Every create call takes delete_generation from its caller. The client never fetches
+// one on its own: doing that for a queued item would resurrect it after a Delete All.
 export const aajApi = {
   health: async (): Promise<HealthResponse> => {
     const raw = await apiJSON<RawRecord>("/health", {}, 8000);
@@ -260,15 +281,15 @@ export const aajApi = {
 
   createTextEntry: async (payload: {
     transcript: string;
-    language: string;
+    language?: string;
     entry_date?: string;
     clean_copy?: string | null;
-    client_generation?: number;
-    delete_generation?: number;
+    clean_corrections?: DictateCorrection[];
+    source?: "text" | "dictate";
+    client_id: string;
+    written_at: string;
+    delete_generation: number;
   }): Promise<DiaryEntry> => {
-    const delete_generation = await resolveGeneration(
-      payload.delete_generation ?? payload.client_generation
-    );
     const raw = await apiJSON<RawRecord>(
       "/api/entries/text",
       jsonPost({
@@ -276,18 +297,33 @@ export const aajApi = {
         language: payload.language,
         diary_date: payload.entry_date,
         clean_copy: payload.clean_copy,
-        delete_generation,
+        clean_corrections: payload.clean_corrections,
+        source: payload.source,
+        client_id: payload.client_id,
+        written_at: payload.written_at,
+        delete_generation: payload.delete_generation,
       }),
       45000
     );
     return normalizeEntry(raw);
   },
 
-  createAudioEntry: async (form: FormData): Promise<DiaryEntry> => {
-    if (!form.has("delete_generation")) {
-      const gen = await resolveGeneration();
-      form.append("delete_generation", String(gen));
-    }
+  createAudioEntry: async (payload: {
+    blob: Blob;
+    duration_ms: number;
+    entry_date: string;
+    client_id: string;
+    written_at: string;
+    delete_generation: number;
+  }): Promise<DiaryEntry> => {
+    const form = new FormData();
+    form.append("audio", payload.blob, audioFilename(payload.blob.type || "audio/webm"));
+    form.append("duration_ms", String(Math.round(payload.duration_ms || 0)));
+    // explicit_date, so a recording retried tomorrow still lands on the day it was spoken.
+    form.append("explicit_date", payload.entry_date);
+    form.append("client_id", payload.client_id);
+    form.append("written_at", payload.written_at);
+    form.append("delete_generation", String(payload.delete_generation));
     const raw = await apiJSON<RawRecord>(
       "/api/entries/audio",
       { method: "POST", body: form },
@@ -296,23 +332,25 @@ export const aajApi = {
     return normalizeEntry(raw);
   },
 
-  photoPreview: async (form: FormData): Promise<PhotoPreviewResponse> => {
-    if (!form.has("delete_generation")) {
-      const gen = await resolveGeneration();
-      form.append("delete_generation", String(gen));
-    }
+  photoPreview: async (payload: {
+    photo: File;
+    language: string;
+    delete_generation: number;
+  }): Promise<PhotoPreviewResponse> => {
+    const form = new FormData();
+    form.append("photo", payload.photo, payload.photo.name);
+    form.append("language", payload.language);
+    form.append("delete_generation", String(payload.delete_generation));
     const raw = await apiJSON<RawRecord>(
       "/api/entries/photo",
       { method: "POST", body: form },
-      60000
+      105000 // the server itself polls Document AI for up to 90s
     );
     const preview = (raw.preview && typeof raw.preview === "object" ? raw.preview : {}) as RawRecord;
-    const token = String(raw.preview_token ?? raw.preview_id ?? "");
     return {
-      preview_id: token,
-      preview_token: token,
+      preview_token: String(raw.preview_token ?? ""),
       delete_generation:
-        typeof raw.delete_generation === "number" ? raw.delete_generation : undefined,
+        typeof raw.delete_generation === "number" ? raw.delete_generation : payload.delete_generation,
       text: String(preview.transcript ?? raw.text ?? ""),
       language: typeof preview.language === "string"
         ? preview.language
@@ -326,19 +364,21 @@ export const aajApi = {
   },
 
   photoConfirm: async (payload: {
-    preview_id?: string;
-    preview_token?: string;
-    delete_generation?: number;
+    preview_token: string;
+    delete_generation: number;
     transcript: string;
     language?: string;
     entry_date?: string;
+    client_id: string;
+    written_at: string;
   }): Promise<DiaryEntry> => {
-    const delete_generation = await resolveGeneration(payload.delete_generation);
     const raw = await apiJSON<RawRecord>(
       "/api/entries/photo/confirm",
       jsonPost({
-        preview_token: payload.preview_token || payload.preview_id || "",
-        delete_generation,
+        preview_token: payload.preview_token,
+        delete_generation: payload.delete_generation,
+        client_id: payload.client_id,
+        written_at: payload.written_at,
         transcript: payload.transcript,
         language: payload.language,
         diary_date: payload.entry_date,
@@ -349,29 +389,28 @@ export const aajApi = {
   },
 
   dictateAudio: async (form: FormData): Promise<DictateResponse> => {
-    const raw = await apiJSON<RawRecord>("/api/dictate", { method: "POST", body: form }, 60000);
+    const raw = await apiJSON<RawRecord>("/api/dictate", { method: "POST", body: form }, 90000);
     const clean = String(raw.clean_copy ?? raw.text ?? "");
-    const transcript = String(raw.transcript || clean);
+    const transcript = String(raw.transcript ?? "");
     return {
       transcript,
       clean_copy: clean,
+      // Without the exact words the edited text is only a draft, never "verbatim".
+      verbatim_available: Boolean(raw.verbatim_available ?? transcript) && Boolean(transcript),
       language:
         typeof raw.language === "string"
           ? raw.language
           : typeof raw.language_code === "string"
           ? raw.language_code
           : undefined,
-      corrections: Array.isArray(raw.corrections)
-        ? (raw.corrections as DictateResponse["corrections"])
-        : [],
-      degraded: Boolean(raw.degraded),
-      note: typeof raw.note === "string" ? raw.note : undefined,
+      corrections: normalizeCorrections(raw.corrections),
+      degraded: typeof raw.degraded === "string" && raw.degraded ? raw.degraded : null,
     };
   },
 
   updateEntry: async (
     entryId: string,
-    payload: { transcript: string; language?: string; title?: string }
+    payload: { transcript?: string; language?: string; title?: string }
   ): Promise<DiaryEntry> => {
     const raw = await apiJSON<RawRecord>(
       `/api/entries/${encodeURIComponent(entryId)}`,
@@ -400,15 +439,16 @@ export const aajApi = {
   translateEntry: async (
     entryId: string,
     target: string
-  ): Promise<{ translation: string; target_language: string }> => {
+  ): Promise<{ translation: string; target_language: string; source: string }> => {
     const raw = await apiJSON<RawRecord>(
       `/api/entries/${encodeURIComponent(entryId)}/translation?to=${encodeURIComponent(target)}`,
       {},
-      30000
+      60000 // long entries are translated in several chunks
     );
     return {
       translation: String(raw.translation ?? ""),
       target_language: String(raw.to ?? raw.target_language ?? target),
+      source: String(raw.source ?? ""),
     };
   },
 
@@ -540,15 +580,13 @@ export const aajApi = {
   ): Promise<{ status: string; download_url?: string; error?: string }> => {
     const raw = await apiJSON<RawRecord>(`/api/dub/${encodeURIComponent(jobId)}`, {}, 15000);
     const downloads = Array.isArray(raw.downloads) ? (raw.downloads as RawRecord[]) : [];
-    const firstUrl =
-      typeof raw.download_url === "string"
-        ? raw.download_url
-        : typeof downloads[0]?.download_url === "string"
-        ? String(downloads[0].download_url)
-        : undefined;
+    // Exports also include .srt subtitles, so pick the audio one by type.
+    const audio = downloads.find(
+      (d) => d.export_type === "audio" && typeof d.download_url === "string"
+    );
     return {
       status: String(raw.status ?? "unknown").toLowerCase(),
-      download_url: firstUrl,
+      download_url: audio ? String(audio.download_url) : undefined,
       error: typeof raw.error === "string" ? raw.error : undefined,
     };
   },
