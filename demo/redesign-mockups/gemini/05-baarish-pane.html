@@ -1,0 +1,1001 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Baarish Pane</title>
+<meta name="concept" content="A rain-streaked monsoon windowpane lit by warm indoor lamp amber for quiet evening voice reflection.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;500;600&family=Noto+Sans+Gujarati:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --slate-rain: #1D3344;
+    --slate-mid: #2B465B;
+    --mist: #EDF3F7;
+    --glass: #F7FAFC;
+    --ink: #132432;
+    --ink-soft: #41586B;
+    --amber: #C9861F;
+    --amber-glow: #F2D8A7;
+    --pine: #22544B;
+    --pine-soft: #D6EAE5;
+    --border: #C8D7E2;
+    --serif: "Fraunces", "Noto Sans Gujarati", "Noto Sans Devanagari", serif;
+    --sans: "Inter", "Noto Sans Gujarati", "Noto Sans Devanagari", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--mist);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.62;
+    overflow-x: clip;
+  }
+  .indic { letter-spacing: 0 !important; }
+  button { font-family: inherit; cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+
+  .wrap {
+    width: 100%;
+    max-width: 1140px;
+    margin: 0 auto;
+    padding-inline: clamp(18px, 4vw, 52px);
+  }
+
+  /* 1. HERO — Rain-streaked monsoon glass pane */
+  [data-part="hero"] {
+    position: relative;
+    background: linear-gradient(160deg, #1B3040 0%, #244054 62%, #1C353D 100%);
+    color: #F2F7FA;
+    padding-bottom: clamp(56px, 8vw, 96px);
+    overflow: hidden;
+  }
+  .rain-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    opacity: 0.28;
+  }
+  .pane-nav {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 22px;
+    flex-wrap: wrap;
+  }
+  .pane-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: #FFFFFF;
+    font-family: var(--serif);
+    font-size: 1.75rem;
+    font-weight: 600;
+  }
+  .pane-links {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .pane-links a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 14px;
+    text-decoration: none;
+    color: #D2E1EC;
+    font-weight: 500;
+    border-radius: 999px;
+  }
+  .pane-links a:hover { color: #FFFFFF; background: rgba(255, 255, 255, 0.1); }
+  .pane-links a.open-aaj {
+    background: var(--amber-glow);
+    color: var(--ink);
+    font-weight: 600;
+    padding: 0 20px;
+  }
+
+  .window-bay {
+    position: relative;
+    z-index: 2;
+    margin-top: clamp(24px, 4vw, 48px);
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: clamp(28px, 5vw, 60px);
+    align-items: center;
+  }
+  .window-bay h1 {
+    font-family: var(--serif);
+    font-size: clamp(2.5rem, 5vw, 4.1rem);
+    font-weight: 500;
+    line-height: 1.08;
+    margin: 0 0 18px;
+    color: #FFFFFF;
+  }
+  .window-lead {
+    font-size: 1.08rem;
+    color: #D2E0EA;
+    max-width: 44ch;
+    margin: 0 0 26px;
+  }
+  .window-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    font-size: 0.92rem;
+    color: #E3ECF2;
+    padding-top: 18px;
+    border-top: 1px solid rgba(255, 255, 255, 0.2);
+  }
+
+  /* Condensation-cleared circular lamp pane */
+  .lamp-pane {
+    background: rgba(247, 250, 252, 0.1);
+    border: 1.5px solid rgba(242, 216, 167, 0.32);
+    border-radius: 20px;
+    padding: clamp(24px, 3.2vw, 36px);
+    backdrop-filter: blur(8px);
+  }
+  .lamp-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+    font-size: 0.92rem;
+    color: #E4EDF3;
+  }
+  [data-timer] {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--amber-glow);
+  }
+  .drop-stage {
+    display: grid;
+    place-items: center;
+    padding: 12px 0 20px;
+    position: relative;
+  }
+  .lamp-halo {
+    position: absolute;
+    width: 144px;
+    height: 144px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(242, 216, 167, 0.35), transparent 70%);
+    transition: transform 110ms linear;
+  }
+  [data-part="hero"].is-recording .lamp-halo {
+    transform: scale(calc(1 + var(--level, 0.4) * 0.45));
+  }
+  .pane-mic {
+    position: relative;
+    z-index: 2;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    border: 2px solid var(--amber-glow);
+    background: var(--amber);
+    color: #132432;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-weight: 600;
+    font-size: 0.86rem;
+  }
+  [data-part="hero"].is-recording .pane-mic {
+    background: var(--amber-glow);
+    box-shadow: 0 0 28px rgba(242, 216, 167, 0.5);
+  }
+  .mist-readout {
+    min-height: 90px;
+    padding: 16px;
+    background: rgba(19, 36, 50, 0.56);
+    border-radius: 12px;
+    color: #F4F8FB;
+    font-size: 1.04rem;
+    line-height: 1.56;
+  }
+  .mist-readout:empty::before {
+    content: "Tap the warm light to speak in Gujarati, Hindi, or English.";
+    color: #B9CDDB;
+  }
+
+  /* 2. ENTRY — Frosted window bay */
+  [data-part="entry"] {
+    padding-block: clamp(56px, 8vw, 96px);
+    background: var(--glass);
+  }
+  .rain-heading {
+    margin-bottom: clamp(26px, 4vw, 40px);
+    max-width: 58ch;
+  }
+  .rain-heading h2 {
+    font-family: var(--serif);
+    font-size: clamp(2rem, 3.5vw, 2.9rem);
+    font-weight: 500;
+    line-height: 1.12;
+    margin: 0 0 10px;
+  }
+  .rain-heading p { margin: 0; color: var(--ink-soft); }
+
+  .window-entry {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr);
+    gap: clamp(24px, 4vw, 48px);
+    align-items: start;
+  }
+  .entry-sill {
+    background: var(--mist);
+    border-radius: 16px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .rain-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .rain-tag {
+    min-height: 44px;
+    padding: 6px 15px;
+    border-radius: 999px;
+    border: 1.5px solid var(--slate-rain);
+    background: var(--glass);
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 0.9rem;
+  }
+  .rain-tag[aria-pressed="true"] {
+    background: var(--slate-rain);
+    color: #FFFFFF;
+  }
+  .sill-note {
+    padding-top: 14px;
+    border-top: 1.5px solid var(--border);
+  }
+  .sill-note strong { display: block; font-size: 0.86rem; color: var(--ink-soft); margin-bottom: 4px; }
+  .sill-note p { margin: 0; font-weight: 500; }
+
+  .entry-pane {
+    padding: clamp(24px, 3.5vw, 40px);
+    background: var(--mist);
+    border-radius: 16px;
+    border-left: 6px solid var(--amber);
+  }
+  .entry-pane-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .entry-pane-top h3 {
+    font-family: var(--serif);
+    font-size: clamp(1.5rem, 2.5vw, 2rem);
+    margin: 0;
+    font-weight: 500;
+  }
+  .mood-drop {
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--pine-soft);
+    color: var(--pine);
+    font-weight: 600;
+    font-size: 0.88rem;
+  }
+  .rain-transcript {
+    font-size: clamp(1.08rem, 1.5vw, 1.22rem);
+    line-height: 1.76;
+    margin: 0;
+  }
+  .rain-transcript mark {
+    background: var(--amber-glow);
+    color: var(--ink);
+    padding: 2px 5px;
+    border-radius: 4px;
+  }
+
+  /* 3. WEEK — Barometric rain-gauge vertical columns */
+  [data-part="week"] {
+    padding-block: clamp(56px, 8vw, 96px);
+    background: var(--mist);
+  }
+  .gauge-row {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 14px;
+    align-items: end;
+  }
+  .gauge-col {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .gauge-tube {
+    height: 120px;
+    background: #DCE6EE;
+    border-radius: 12px;
+    overflow: hidden;
+    display: flex;
+    align-items: flex-end;
+    padding: 6px;
+  }
+  .gauge-water {
+    width: 100%;
+    border-radius: 8px;
+    background: var(--pine);
+  }
+  .gauge-col[data-mood="mixed"] .gauge-water { background: var(--amber); }
+  .gauge-col[data-mood="tired"] .gauge-water,
+  .gauge-col[data-mood="stressed"] .gauge-water { background: #5B7387; }
+  .gauge-col[data-mood="calm"] .gauge-water { background: #367387; }
+
+  .gauge-meta {
+    background: var(--glass);
+    border-radius: 12px;
+    padding: 14px;
+    min-height: 126px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .gauge-date { font-size: 0.86rem; font-weight: 600; color: var(--ink-soft); }
+  .gauge-title { font-size: 0.96rem; font-weight: 600; line-height: 1.38; margin: 6px 0 8px; }
+  .gauge-mood { font-size: 0.82rem; font-weight: 600; color: var(--pine); }
+
+  /* 4. ASK — Quiet reflections across wet glass */
+  [data-part="ask"] {
+    padding-block: clamp(56px, 8vw, 96px);
+    background: var(--slate-rain);
+    color: #F2F7FA;
+  }
+  [data-part="ask"] .rain-heading h2 { color: #FFFFFF; }
+  [data-part="ask"] .rain-heading p { color: #C5D7E5; }
+
+  .reflect-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.85fr);
+    gap: 24px;
+  }
+  .reflect-found {
+    background: var(--glass);
+    color: var(--ink);
+    border-radius: 16px;
+    padding: clamp(24px, 3.5vw, 38px);
+  }
+  .reflect-found h3 {
+    font-family: var(--serif);
+    font-size: clamp(1.4rem, 2.2vw, 1.8rem);
+    margin: 0 0 12px;
+    font-weight: 500;
+  }
+  .reflect-found p { margin: 0 0 18px; color: var(--ink-soft); }
+  .reflect-quote {
+    background: var(--mist);
+    border-left: 4px solid var(--amber);
+    padding: 16px 18px;
+    border-radius: 0 10px 10px 0;
+  }
+  .reflect-quote blockquote { margin: 0 0 6px; font-size: 1.15rem; font-weight: 600; }
+  .reflect-quote cite { font-style: normal; font-size: 0.88rem; color: var(--ink-soft); }
+
+  .reflect-absent {
+    background: var(--slate-mid);
+    border-radius: 16px;
+    padding: clamp(24px, 3.5vw, 38px);
+    border: 1.5px solid rgba(255, 255, 255, 0.16);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .reflect-absent h3 { font-family: var(--serif); font-size: 1.5rem; margin: 0 0 12px; font-weight: 500; }
+  .absent-line { font-family: var(--serif); font-size: 1.65rem; color: var(--amber-glow); margin: 0 0 12px; }
+
+  /* 5. LETTER — Tall rain-quiet reading column */
+  [data-part="letter"] {
+    padding-block: clamp(56px, 8vw, 96px);
+    background: var(--glass);
+  }
+  .rain-letter {
+    max-width: 740px;
+    margin: 0 auto;
+    padding: clamp(26px, 4.5vw, 52px);
+    background: var(--mist);
+    border-radius: 20px;
+  }
+  .rain-letter-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 24px;
+    padding-bottom: 18px;
+    border-bottom: 1.5px solid var(--border);
+  }
+  .rain-letter-top h2 { font-family: var(--serif); font-size: clamp(1.85rem, 3vw, 2.4rem); margin: 0; font-weight: 500; }
+  .rain-listen {
+    min-height: 46px;
+    padding: 0 22px;
+    border-radius: 999px;
+    border: none;
+    background: var(--slate-rain);
+    color: #FFFFFF;
+    font-weight: 600;
+    font-size: 0.94rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .rain-listen[aria-pressed="true"] { background: var(--amber); color: var(--ink); }
+  .rain-letter-body p {
+    font-family: var(--serif);
+    font-size: clamp(1.12rem, 1.6vw, 1.26rem);
+    line-height: 1.76;
+    margin: 0 0 18px;
+  }
+  .rain-letter-body p:last-child { margin-bottom: 0; }
+  .rain-letter-body p.soft-glow { background: var(--amber-glow); padding: 6px 10px; margin-inline: -10px; border-radius: 6px; }
+
+  /* 6. APP — Overcast calm Today + Calendar phones */
+  [data-part="app"] {
+    padding-block: clamp(56px, 8vw, 96px);
+    background: var(--mist);
+  }
+  .rain-phones {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: clamp(24px, 4vw, 44px);
+  }
+  .r-phone {
+    width: min(390px, 100%);
+    background: var(--glass);
+    border: 2.5px solid var(--slate-rain);
+    border-radius: 28px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .r-status {
+    display: flex;
+    justify-content: space-between;
+    padding: 12px 22px 6px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+  }
+  .r-body { padding: 8px 20px 18px; flex: 1; }
+  .r-body h3 { font-family: var(--serif); font-size: 1.65rem; font-weight: 500; margin: 2px 0 4px; }
+  .r-prompt {
+    margin: 12px 0 16px;
+    padding: 14px 16px;
+    background: var(--mist);
+    border-radius: 12px;
+    font-family: var(--serif);
+    font-size: 1.05rem;
+  }
+  .r-mic-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0 14px;
+  }
+  .r-mic {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    border: none;
+    background: var(--slate-rain);
+    color: #FFFFFF;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 0 0 8px #DCE7F0;
+  }
+  [data-part="app"].is-recording .r-mic { background: var(--amber); color: var(--ink); }
+  .r-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 8px 0 16px;
+  }
+  .r-act {
+    min-height: 44px;
+    border: 1.5px solid var(--border);
+    background: #FFFFFF;
+    color: var(--ink);
+    border-radius: 10px;
+    font-size: 0.84rem;
+    font-weight: 600;
+  }
+  .r-entry {
+    padding: 10px 13px;
+    background: var(--mist);
+    border-radius: 10px;
+    margin-bottom: 8px;
+  }
+  .r-entry strong { display: block; font-size: 0.95rem; }
+  .r-entry span { font-size: 0.8rem; color: var(--ink-soft); }
+
+  .r-cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+    margin: 12px 0 16px;
+  }
+  .r-dow { text-align: center; font-size: 0.75rem; font-weight: 600; color: var(--ink-soft); }
+  .r-day {
+    aspect-ratio: 1;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 0.82rem;
+    font-weight: 600;
+    background: var(--mist);
+    color: var(--ink-soft);
+  }
+  .r-day.happy { background: var(--pine); color: #FFFFFF; }
+  .r-day.calm { background: #367387; color: #FFFFFF; }
+  .r-day.mixed { background: var(--amber-glow); color: var(--ink); }
+  .r-day.tired, .r-day.stressed { background: #C8D7E2; color: var(--ink); }
+
+  .r-tabs {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: center;
+    padding: 8px 6px 12px;
+    border-top: 1.5px solid var(--border);
+    background: #FFFFFF;
+  }
+  .r-tab {
+    min-height: 44px;
+    border: none;
+    background: none;
+    color: var(--ink-soft);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+  .r-tab.active { color: var(--slate-rain); }
+  .r-tab-mic {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--slate-rain);
+    color: #FFFFFF;
+    display: grid;
+    place-items: center;
+  }
+
+  footer {
+    background: var(--slate-rain);
+    color: #D2E0EA;
+    padding-block: 34px;
+  }
+  .r-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 16px 32px;
+    align-items: baseline;
+  }
+  .r-foot ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    font-size: 0.9rem;
+  }
+
+  @media (max-width: 960px) {
+    .window-bay, .window-entry, .reflect-grid { grid-template-columns: 1fr; }
+    .gauge-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .gauge-tube { height: 76px; }
+  }
+  @media (max-width: 560px) {
+    .gauge-row { grid-template-columns: 1fr; }
+    .gauge-meta { min-height: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+
+<section data-part="hero">
+  <svg class="rain-svg" viewBox="0 0 1200 620" preserveAspectRatio="none" aria-hidden="true">
+    <g stroke="#B8D4E8" stroke-width="1.5" stroke-linecap="round">
+      <line x1="90" y1="30" x2="60" y2="170"/>
+      <line x1="210" y1="120" x2="175" y2="290"/>
+      <line x1="360" y1="40" x2="325" y2="200"/>
+      <line x1="520" y1="90" x2="480" y2="260"/>
+      <line x1="680" y1="20" x2="645" y2="190"/>
+      <line x1="840" y1="110" x2="800" y2="290"/>
+      <line x1="990" y1="40" x2="950" y2="230"/>
+      <line x1="1120" y1="140" x2="1080" y2="330"/>
+      <line x1="150" y1="360" x2="115" y2="540"/>
+      <line x1="440" y1="340" x2="400" y2="530"/>
+      <line x1="760" y1="370" x2="725" y2="550"/>
+      <line x1="1040" y1="360" x2="1005" y2="540"/>
+    </g>
+    <g fill="#F2D8A7" opacity="0.5">
+      <circle cx="140" cy="230" r="3"/>
+      <circle cx="480" cy="140" r="4"/>
+      <circle cx="710" cy="290" r="3"/>
+      <circle cx="940" cy="190" r="4.5"/>
+      <circle cx="1090" cy="420" r="3.5"/>
+    </g>
+  </svg>
+
+  <div class="wrap">
+    <nav class="pane-nav" aria-label="Primary">
+      <a href="#top" class="pane-brand">
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3C8.5 8.5 6 11.5 6 15a6 6 0 0 0 12 0c0-3.5-2.5-6.5-6-12z" fill="#F2D8A7"/>
+        </svg>
+        Aaj
+      </a>
+      <div class="pane-links">
+        <a href="#pane-entry">How it works</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#pane-app" class="open-aaj">Open Aaj</a>
+      </div>
+    </nav>
+
+    <div class="window-bay">
+      <div>
+        <h1>By the window, when the whole day finally slows down</h1>
+        <p class="window-lead">Tap one mic and talk for a minute in Gujarati, Hindi, Hinglish, or English. Aaj keeps your exact words and lets the audio vanish.</p>
+        <div class="window-facts">
+          <span>10 Indian languages and English</span>
+          <span>Before 4 am counts for yesterday</span>
+          <span>No account required</span>
+        </div>
+      </div>
+
+      <div class="lamp-pane">
+        <div class="lamp-head">
+          <span id="bp-state">Window quiet, ready to listen</span>
+          <span data-timer>0:00</span>
+        </div>
+
+        <div class="drop-stage">
+          <span class="lamp-halo" aria-hidden="true"></span>
+          <button type="button" class="pane-mic" data-mic aria-pressed="false" aria-label="Start sample voice recording">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3"/>
+              <path d="M5 11a7 7 0 0 0 14 0"/>
+              <line x1="12" y1="18" x2="12" y2="22"/>
+            </svg>
+            <span id="bp-mic-lbl">Speak</span>
+          </button>
+        </div>
+
+        <div class="mist-readout indic" data-live aria-live="polite"></div>
+        <p style="margin:12px 0 0;font-size:0.84rem;color:#C2D5E3;">Sample diary entries below show a single week.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="entry" id="pane-entry">
+  <div class="wrap">
+    <div class="rain-heading">
+      <h2>Your words stay untouched; every tag points right to them</h2>
+      <p>Select a person or theme on the left to light up the exact phrase you said in your entry.</p>
+    </div>
+
+    <div class="window-entry">
+      <aside class="entry-sill">
+        <div>
+          <strong style="display:block;font-size:0.9rem;color:#41586B;margin-bottom:10px;">Tap to highlight the exact line</strong>
+          <div class="rain-tags" id="bp-tags"></div>
+        </div>
+        <div class="sill-note">
+          <strong>One win</strong>
+          <p id="bp-win" class="indic"></p>
+        </div>
+        <div class="sill-note">
+          <strong>Intention for tomorrow</strong>
+          <p id="bp-intention" class="indic"></p>
+        </div>
+      </aside>
+
+      <article class="entry-pane">
+        <div class="entry-pane-top">
+          <div>
+            <h3 id="bp-title"></h3>
+            <span style="font-size:0.9rem;color:#41586B;" id="bp-date"></span>
+          </div>
+          <span class="mood-drop" id="bp-mood"></span>
+        </div>
+        <p class="rain-transcript indic" data-transcript id="bp-transcript"></p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section data-part="week">
+  <div class="wrap">
+    <div class="rain-heading">
+      <h2>How the week rose and settled</h2>
+      <p>Seven evenings measured like rain gauges — heavy days, calm days, and bright ones in whichever language came naturally.</p>
+    </div>
+
+    <div class="gauge-row" id="bp-week"></div>
+  </div>
+</section>
+
+<section data-part="ask">
+  <div class="wrap">
+    <div class="rain-heading">
+      <h2>Ask back into your diary without guesswork</h2>
+      <p>Answers always quote your own entry, and gaps stay honest.</p>
+    </div>
+
+    <div class="reflect-grid">
+      <div class="reflect-found">
+        <h3 id="bp-q1"></h3>
+        <p id="bp-a1"></p>
+        <div class="reflect-quote">
+          <blockquote id="bp-quote" class="indic"></blockquote>
+          <cite id="bp-from" class="indic"></cite>
+        </div>
+      </div>
+
+      <div class="reflect-absent">
+        <div>
+          <h3 id="bp-q2"></h3>
+          <p class="absent-line" id="bp-a2"></p>
+        </div>
+        <p style="margin:0;color:#C5D7E5;font-size:0.92rem;">Aaj never invents a memory when your pages are silent.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="letter">
+  <div class="wrap">
+    <div class="rain-letter">
+      <div class="rain-letter-top">
+        <div>
+          <h2>A letter at week’s end</h2>
+          <span style="color:#41586B;font-weight:600;" id="bp-range"></span>
+        </div>
+        <button type="button" class="rain-listen" id="bp-listen" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg>
+          <span id="bp-listen-lbl">Listen</span>
+        </button>
+      </div>
+      <div class="rain-letter-body" id="bp-letter"></div>
+    </div>
+  </div>
+</section>
+
+<section data-part="app" id="pane-app">
+  <div class="wrap">
+    <div class="rain-heading">
+      <h2>Clear, soft daylight inside the app</h2>
+      <p>No clutter or streaks pushing you — just today’s greeting, one prompt, one mic, and your month beside it.</p>
+    </div>
+
+    <div class="rain-phones">
+      <div class="r-phone" aria-label="Aaj Today screen">
+        <div class="r-status"><span>11:24</span><span>Aaj</span></div>
+        <div class="r-body">
+          <span style="font-size:0.84rem;color:#41586B;">Monday, 28 December</span>
+          <h3>Good evening</h3>
+          <div class="r-prompt" id="bp-prompt"></div>
+
+          <div class="r-mic-wrap">
+            <button type="button" class="r-mic" data-mic aria-pressed="false" aria-label="Record today">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="9" y="3" width="6" height="11" rx="3"/>
+                <path d="M5 11a7 7 0 0 0 14 0"/>
+                <line x1="12" y1="18" x2="12" y2="22"/>
+              </svg>
+            </button>
+            <div data-live class="indic" style="font-size:0.86rem;text-align:center;min-height:20px;">Tap once and talk for a minute</div>
+            <span data-timer style="font-size:0.8rem;color:#41586B;">0:00</span>
+          </div>
+
+          <div class="r-actions">
+            <button type="button" class="r-act">Type entry</button>
+            <button type="button" class="r-act">Photograph a page</button>
+          </div>
+
+          <strong style="display:block;font-size:0.84rem;color:#41586B;margin-bottom:8px;">Recent entries</strong>
+          <div id="bp-recent"></div>
+        </div>
+
+        <nav class="r-tabs" aria-label="App navigation">
+          <button type="button" class="r-tab active"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/></svg>Today</button>
+          <button type="button" class="r-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>Calendar</button>
+          <button type="button" class="r-tab" aria-label="Record"><span class="r-tab-mic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/></svg></span></button>
+          <button type="button" class="r-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>Insights</button>
+          <button type="button" class="r-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Letter</button>
+        </nav>
+      </div>
+
+      <!-- Second screen: Calendar -->
+      <div class="r-phone" aria-label="Aaj Calendar screen">
+        <div class="r-status"><span>11:24</span><span>Calendar</span></div>
+        <div class="r-body">
+          <span style="font-size:0.84rem;color:#41586B;">December</span>
+          <h3>Your evenings</h3>
+          <div class="r-cal-grid" id="bp-cal"></div>
+
+          <div class="r-entry">
+            <strong class="indic">हल्का मन, लंबी सैर</strong>
+            <span>Fri 25 Dec, happy, with Aman</span>
+          </div>
+          <div class="r-entry">
+            <strong class="indic">Restless mann, kal ki list</strong>
+            <span>Thu 24 Dec, stressed, with Mummy</span>
+          </div>
+        </div>
+
+        <nav class="r-tabs" aria-label="App navigation">
+          <button type="button" class="r-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/></svg>Today</button>
+          <button type="button" class="r-tab active"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>Calendar</button>
+          <button type="button" class="r-tab" aria-label="Record"><span class="r-tab-mic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/></svg></span></button>
+          <button type="button" class="r-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>Insights</button>
+          <button type="button" class="r-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Letter</button>
+        </nav>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer id="privacy">
+  <div class="wrap r-foot">
+    <strong style="font-family:var(--serif);font-size:1.5rem;color:#FFFFFF;">Aaj</strong>
+    <ul>
+      <li>No account</li>
+      <li>Recording transcribed and never stored</li>
+      <li>Entries before 4 am count for the previous day</li>
+      <li>Works in 10 Indian languages and English</li>
+    </ul>
+  </div>
+</footer>
+
+<script src="../kit.js"></script>
+<script>
+  (function () {
+    const { entry, week, ask, letter, prompt } = window.AAJ;
+    document.getElementById("bp-title").textContent = entry.title;
+    document.getElementById("bp-date").textContent = entry.date;
+    document.getElementById("bp-mood").textContent = "Mood: " + entry.mood;
+    document.getElementById("bp-transcript").textContent = entry.transcript;
+    document.getElementById("bp-win").textContent = entry.win;
+    document.getElementById("bp-intention").textContent = entry.intention;
+
+    const tags = document.getElementById("bp-tags");
+    entry.tags.forEach((t) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "rain-tag";
+      b.dataset.quote = t.quote;
+      b.setAttribute("aria-pressed", "false");
+      b.textContent = t.name;
+      tags.appendChild(b);
+    });
+
+    const weekEl = document.getElementById("bp-week");
+    week.forEach((w) => {
+      const pct = Math.round(((w.score + 3) / 5) * 100);
+      const col = document.createElement("article");
+      col.className = "gauge-col";
+      col.dataset.mood = w.mood;
+      col.innerHTML = `
+        <div class="gauge-tube" aria-hidden="true"><div class="gauge-water" style="height:${pct}%"></div></div>
+        <div class="gauge-meta">
+          <span class="gauge-date">${w.day} ${w.d} Dec</span>
+          <h3 class="gauge-title indic">${w.title}</h3>
+          <span class="gauge-mood">${w.mood}</span>
+        </div>
+      `;
+      weekEl.appendChild(col);
+    });
+
+    document.getElementById("bp-q1").textContent = ask.q;
+    document.getElementById("bp-a1").textContent = ask.a;
+    document.getElementById("bp-quote").textContent = "“" + ask.quote + "”";
+    document.getElementById("bp-from").textContent = ask.from;
+    document.getElementById("bp-q2").textContent = ask.q2;
+    document.getElementById("bp-a2").textContent = ask.a2;
+
+    document.getElementById("bp-range").textContent = letter.range;
+    const lb = document.getElementById("bp-letter");
+    letter.text.forEach((p) => {
+      const el = document.createElement("p");
+      el.textContent = p;
+      lb.appendChild(el);
+    });
+
+    const lBtn = document.getElementById("bp-listen");
+    const lLbl = document.getElementById("bp-listen-lbl");
+    let lt = null, ls = 0;
+    lBtn.addEventListener("click", () => {
+      const ps = [...lb.querySelectorAll("p")];
+      if (lt) {
+        clearInterval(lt); lt = null;
+        lBtn.setAttribute("aria-pressed", "false");
+        lLbl.textContent = "Listen";
+        ps.forEach((p) => p.classList.remove("soft-glow"));
+        return;
+      }
+      ls = 0;
+      lBtn.setAttribute("aria-pressed", "true");
+      lLbl.textContent = "Pause";
+      lt = setInterval(() => {
+        const i = Math.min(ps.length - 1, Math.floor(ls / 6));
+        ps.forEach((p, idx) => p.classList.toggle("soft-glow", idx === i));
+        ls++;
+        if (ls >= ps.length * 6) {
+          clearInterval(lt); lt = null;
+          lBtn.setAttribute("aria-pressed", "false");
+          lLbl.textContent = "Listen again";
+          ps.forEach((p) => p.classList.remove("soft-glow"));
+        }
+      }, 300);
+    });
+
+    document.getElementById("bp-prompt").textContent = prompt.en;
+    const rec = document.getElementById("bp-recent");
+    week.slice(4).reverse().forEach((w) => {
+      const el = document.createElement("div");
+      el.className = "r-entry";
+      el.innerHTML = `<strong class="indic">${w.title}</strong><span>${w.day} ${w.d} Dec, ${w.mood}</span>`;
+      rec.appendChild(el);
+    });
+
+    const cal = document.getElementById("bp-cal");
+    ["S","M","T","W","T","F","S"].forEach((d) => {
+      const h = document.createElement("div");
+      h.className = "r-dow";
+      h.textContent = d;
+      cal.appendChild(h);
+    });
+    const moodMap = Object.fromEntries(week.map((w) => [w.d, w.mood]));
+    for (let b = 0; b < 2; b++) cal.appendChild(document.createElement("div"));
+    for (let d = 1; d <= 31; d++) {
+      const cell = document.createElement("div");
+      cell.className = "r-day" + (moodMap[d] ? " " + moodMap[d] : "");
+      cell.textContent = d;
+      cal.appendChild(cell);
+    }
+
+    const hero = document.querySelector('[data-part="hero"]');
+    new MutationObserver(() => {
+      const on = hero.classList.contains("is-recording");
+      document.getElementById("bp-mic-lbl").textContent = on ? "Stop" : "Speak";
+      document.getElementById("bp-state").textContent = on ? "Listening through the rain" : hero.classList.contains("is-done") ? "Transcribed — recording cleared" : "Window quiet, ready to listen";
+    }).observe(hero, { attributes: true, attributeFilter: ["class"] });
+  })();
+</script>
+</body>
+</html>

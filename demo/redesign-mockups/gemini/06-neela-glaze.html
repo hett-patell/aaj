@@ -1,0 +1,928 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Neela Glaze</title>
+<meta name="concept" content="Jaipur quartz-white ceramic glaze framed in royal cobalt and turquoise brushwork for airy multilingual journaling.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600&family=Noto+Sans+Gujarati:wght@400;500;600&family=Yatra+One&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --quartz: #FAFBFD;
+    --celadon: #E2F1F0;
+    --cobalt: #174391;
+    --cobalt-deep: #10254A;
+    --turquoise: #0B7878;
+    --ochre: #B97E14;
+    --ochre-soft: #F7EBCC;
+    --ink: #10254A;
+    --ink-soft: #3D547A;
+    --border: #C5D6EB;
+    --display: "Yatra One", "Noto Sans Devanagari", "Noto Sans Gujarati", serif;
+    --body: "DM Sans", "Noto Sans Gujarati", "Noto Sans Devanagari", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--quartz);
+    color: var(--ink);
+    font-family: var(--body);
+    font-size: 16px;
+    line-height: 1.62;
+    overflow-x: clip;
+  }
+  .indic { letter-spacing: 0 !important; }
+  button { font-family: inherit; cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--turquoise); outline-offset: 3px; }
+
+  .wrap {
+    width: 100%;
+    max-width: 1140px;
+    margin: 0 auto;
+    padding-inline: clamp(18px, 4vw, 52px);
+  }
+
+  /* 1. HERO — Centered ceramic arch pavilion */
+  [data-part="hero"] {
+    background: var(--quartz);
+    border-top: 10px solid var(--cobalt);
+    padding-bottom: clamp(42px, 6vw, 74px);
+    position: relative;
+  }
+  .tile-border-bar {
+    height: 14px;
+    background: repeating-linear-gradient(
+      90deg,
+      var(--cobalt) 0 18px,
+      var(--celadon) 18px 26px,
+      var(--turquoise) 26px 44px,
+      var(--quartz) 44px 52px
+    );
+    border-bottom: 2px solid var(--cobalt);
+  }
+  .glaze-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 22px;
+    flex-wrap: wrap;
+  }
+  .glaze-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--cobalt);
+    font-family: var(--display);
+    font-size: 1.95rem;
+    line-height: 1;
+  }
+  .glaze-links {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .glaze-links a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 14px;
+    text-decoration: none;
+    color: var(--ink-soft);
+    font-weight: 600;
+    border-radius: 6px;
+  }
+  .glaze-links a:hover { color: var(--cobalt); background: var(--celadon); }
+  .glaze-links a.cta {
+    background: var(--cobalt);
+    color: #FFFFFF;
+    padding: 0 22px;
+  }
+
+  .arch-pavilion {
+    max-width: 820px;
+    margin: clamp(18px, 3vw, 36px) auto 0;
+    text-align: center;
+    padding: clamp(28px, 4.5vw, 56px) clamp(20px, 4vw, 48px);
+    background: #FFFFFF;
+    border: 3px solid var(--cobalt);
+    border-radius: 200px 200px 18px 18px;
+    box-shadow: 0 0 0 8px var(--celadon), 0 0 0 10px var(--turquoise);
+  }
+  .arch-pavilion h1 {
+    font-family: var(--display);
+    font-size: clamp(2.3rem, 4.8vw, 3.85rem);
+    line-height: 1.1;
+    margin: 0 auto 16px;
+    max-width: 15ch;
+    color: var(--cobalt-deep);
+  }
+  .arch-lead {
+    max-width: 48ch;
+    margin: 0 auto 28px;
+    color: var(--ink-soft);
+    font-size: 1.06rem;
+  }
+
+  .medallion-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+  }
+  .medallion-ring {
+    padding: 10px;
+    border-radius: 50%;
+    border: 2.5px dashed var(--turquoise);
+    transition: transform 110ms linear;
+  }
+  [data-part="hero"].is-recording .medallion-ring {
+    transform: scale(calc(1 + var(--level, 0.4) * 0.16));
+  }
+  .medallion-mic {
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    border: 4px solid var(--cobalt);
+    background: var(--cobalt);
+    color: #FFFFFF;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-weight: 700;
+    font-size: 0.88rem;
+  }
+  .medallion-mic:hover { background: var(--turquoise); border-color: var(--turquoise); }
+  [data-part="hero"].is-recording .medallion-mic {
+    background: var(--turquoise);
+    border-color: var(--cobalt-deep);
+  }
+  .glaze-timer {
+    font-weight: 700;
+    color: var(--turquoise);
+    font-variant-numeric: tabular-nums;
+  }
+  .glaze-live {
+    width: 100%;
+    max-width: 580px;
+    min-height: 82px;
+    padding: 16px 20px;
+    background: var(--celadon);
+    border-radius: 12px;
+    color: var(--ink);
+    font-size: 1.08rem;
+    line-height: 1.56;
+    text-align: left;
+  }
+  .glaze-live:empty::before {
+    content: "Tap the cobalt medallion to see a live three-language transcript.";
+    color: var(--ink-soft);
+  }
+
+  /* 2. ENTRY — Glazed two-column ceramic tablet */
+  [data-part="entry"] {
+    padding-block: clamp(44px, 6vw, 74px);
+    background: var(--celadon);
+    border-top: 3px solid var(--cobalt);
+    border-bottom: 3px solid var(--cobalt);
+  }
+  .glaze-head {
+    margin-bottom: clamp(24px, 4vw, 38px);
+    max-width: 58ch;
+  }
+  .glaze-head h2 {
+    font-family: var(--display);
+    font-size: clamp(2rem, 3.6vw, 2.95rem);
+    line-height: 1.12;
+    margin: 0 0 8px;
+    color: var(--cobalt-deep);
+  }
+  .glaze-head p { margin: 0; color: var(--ink-soft); }
+
+  .ceramic-tablet {
+    background: #FFFFFF;
+    border: 3px solid var(--cobalt);
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
+  }
+  .tablet-text {
+    padding: clamp(24px, 3.5vw, 42px);
+    border-right: 3px solid var(--cobalt);
+  }
+  .tablet-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+    border-bottom: 2px solid var(--celadon);
+  }
+  .tablet-bar h3 {
+    font-family: var(--display);
+    font-size: clamp(1.5rem, 2.5vw, 2rem);
+    margin: 0;
+    color: var(--cobalt-deep);
+  }
+  .mood-glaze {
+    padding: 4px 12px;
+    background: var(--celadon);
+    color: var(--turquoise);
+    font-weight: 700;
+    border-radius: 4px;
+    font-size: 0.88rem;
+  }
+  .tablet-transcript {
+    font-size: clamp(1.06rem, 1.5vw, 1.2rem);
+    line-height: 1.76;
+    margin: 0;
+  }
+  .tablet-transcript mark {
+    background: var(--ochre-soft);
+    color: var(--cobalt-deep);
+    padding: 2px 5px;
+    border-bottom: 3px solid var(--cobalt);
+  }
+
+  .tablet-side {
+    padding: clamp(22px, 3vw, 34px);
+    background: var(--quartz);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .cobalt-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .cobalt-btn {
+    min-height: 44px;
+    padding: 8px 16px;
+    border: 2px solid var(--cobalt);
+    background: #FFFFFF;
+    color: var(--cobalt);
+    font-weight: 700;
+    font-size: 0.92rem;
+    border-radius: 4px;
+  }
+  .cobalt-btn[aria-pressed="true"] {
+    background: var(--cobalt);
+    color: #FFFFFF;
+  }
+  .glaze-callout {
+    padding: 16px;
+    background: var(--celadon);
+    border-left: 5px solid var(--turquoise);
+  }
+  .glaze-callout.tomorrow {
+    background: var(--ochre-soft);
+    border-left-color: var(--ochre);
+  }
+  .glaze-callout strong { display: block; font-size: 0.88rem; color: var(--ink-soft); margin-bottom: 4px; }
+  .glaze-callout p { margin: 0; font-weight: 500; }
+
+  /* 3. WEEK — 7-tile painted ceramic wall frieze */
+  [data-part="week"] {
+    padding-block: clamp(44px, 6vw, 74px);
+    background: var(--quartz);
+  }
+  .frieze-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .glaze-tile {
+    background: #FFFFFF;
+    border: 2.5px solid var(--cobalt);
+    padding: 16px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 190px;
+  }
+  .glaze-tile:nth-child(even) { background: var(--celadon); border-color: var(--turquoise); }
+  .tile-glyph {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .tile-d {
+    font-family: var(--display);
+    font-size: 1.15rem;
+    white-space: nowrap;
+    color: var(--cobalt);
+  }
+  .glaze-tile h3 {
+    font-size: 0.98rem;
+    font-weight: 600;
+    line-height: 1.38;
+    margin: 0;
+  }
+  .tile-m {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--turquoise);
+  }
+
+  /* 4. ASK — Twin cobalt plaques */
+  [data-part="ask"] {
+    padding-block: clamp(44px, 6vw, 74px);
+    background: var(--cobalt-deep);
+    color: #FFFFFF;
+  }
+  [data-part="ask"] .glaze-head h2 { color: #FFFFFF; }
+  [data-part="ask"] .glaze-head p { color: #C5D9EE; }
+
+  .plaque-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.85fr);
+    gap: 24px;
+  }
+  .plaque-white {
+    background: #FFFFFF;
+    color: var(--ink);
+    padding: clamp(24px, 3.2vw, 38px);
+    border-top: 8px solid var(--turquoise);
+  }
+  .plaque-white h3 { font-family: var(--display); font-size: clamp(1.4rem, 2.3vw, 1.85rem); margin: 0 0 12px; }
+  .plaque-white p { margin: 0 0 18px; color: var(--ink-soft); }
+  .plaque-cite {
+    background: var(--celadon);
+    padding: 16px 18px;
+    border-left: 5px solid var(--cobalt);
+  }
+  .plaque-cite blockquote { margin: 0 0 6px; font-size: 1.15rem; font-weight: 600; }
+  .plaque-cite cite { font-style: normal; font-size: 0.88rem; color: var(--ink-soft); font-weight: 600; }
+
+  .plaque-blue {
+    background: #17366B;
+    padding: clamp(24px, 3.2vw, 38px);
+    border-top: 8px solid var(--ochre);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .plaque-blue h3 { font-family: var(--display); font-size: 1.55rem; margin: 0 0 12px; }
+  .plaque-none { font-family: var(--display); font-size: 1.7rem; color: var(--ochre-soft); margin: 0 0 12px; }
+
+  /* 5. LETTER — Glazed courtyard reading frame */
+  [data-part="letter"] {
+    padding-block: clamp(44px, 6vw, 74px);
+    background: var(--quartz);
+  }
+  .courtyard-letter {
+    max-width: 820px;
+    margin: 0 auto;
+    background: #FFFFFF;
+    border: 3px solid var(--cobalt);
+    padding: clamp(26px, 4.5vw, 52px);
+    box-shadow: 10px 10px 0 var(--celadon);
+  }
+  .cl-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding-bottom: 18px;
+    margin-bottom: 24px;
+    border-bottom: 2px solid var(--celadon);
+  }
+  .cl-top h2 { font-family: var(--display); font-size: clamp(1.85rem, 3vw, 2.45rem); margin: 0; color: var(--cobalt-deep); }
+  .glaze-listen {
+    min-height: 46px;
+    padding: 0 22px;
+    border: 2px solid var(--turquoise);
+    background: var(--turquoise);
+    color: #FFFFFF;
+    font-weight: 700;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .glaze-listen[aria-pressed="true"] { background: var(--cobalt); border-color: var(--cobalt); }
+  .cl-body p {
+    font-size: clamp(1.06rem, 1.5vw, 1.18rem);
+    line-height: 1.78;
+    margin: 0 0 18px;
+  }
+  .cl-body p:last-child { margin-bottom: 0; }
+  .cl-body p.glaze-read { background: var(--celadon); padding: 6px 10px; margin-inline: -10px; }
+
+  /* 6. APP — Airy quartz-white + royal cobalt Today + Insights phones */
+  [data-part="app"] {
+    padding-block: clamp(44px, 6vw, 74px);
+    background: var(--celadon);
+    border-top: 3px solid var(--cobalt);
+  }
+  .glaze-phones {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: clamp(24px, 4vw, 44px);
+  }
+  .g-phone {
+    width: min(390px, 100%);
+    background: #FFFFFF;
+    border: 3px solid var(--cobalt);
+    border-radius: 26px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .g-bar {
+    display: flex;
+    justify-content: space-between;
+    padding: 12px 20px 6px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+  }
+  .g-body { padding: 8px 20px 18px; flex: 1; }
+  .g-body h3 { font-family: var(--display); font-size: 1.7rem; margin: 2px 0 4px; color: var(--cobalt-deep); }
+  .g-prompt {
+    margin: 12px 0 16px;
+    padding: 13px 15px;
+    background: var(--celadon);
+    border-radius: 10px;
+    font-weight: 600;
+  }
+  .g-mic-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0 14px;
+  }
+  .g-mic {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    border: none;
+    background: var(--cobalt);
+    color: #FFFFFF;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 0 0 8px var(--celadon);
+  }
+  [data-part="app"].is-recording .g-mic { background: var(--turquoise); }
+  .g-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 8px 0 16px;
+  }
+  .g-act {
+    min-height: 44px;
+    border: 1.5px solid var(--border);
+    background: var(--quartz);
+    color: var(--ink);
+    border-radius: 8px;
+    font-size: 0.84rem;
+    font-weight: 600;
+  }
+  .g-entry {
+    padding: 10px 12px;
+    background: var(--quartz);
+    border-radius: 8px;
+    margin-bottom: 8px;
+    border-left: 4px solid var(--turquoise);
+  }
+  .g-entry strong { display: block; font-size: 0.96rem; }
+  .g-entry span { font-size: 0.8rem; color: var(--ink-soft); }
+
+  .ring-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 14px;
+    background: var(--quartz);
+    border-radius: 10px;
+    margin-bottom: 12px;
+  }
+  .g-tabs {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: center;
+    padding: 8px 6px 12px;
+    border-top: 1.5px solid var(--border);
+    background: #FFFFFF;
+  }
+  .g-tab {
+    min-height: 44px;
+    border: none;
+    background: none;
+    color: var(--ink-soft);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+  .g-tab.active { color: var(--cobalt); }
+  .g-tab-mic {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--cobalt);
+    color: #FFFFFF;
+    display: grid;
+    place-items: center;
+  }
+
+  footer {
+    background: var(--cobalt-deep);
+    color: #D2E1F3;
+    padding-block: 34px;
+  }
+  .g-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 16px 32px;
+    align-items: baseline;
+  }
+  .g-foot ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    font-size: 0.9rem;
+  }
+
+  @media (max-width: 960px) {
+    .ceramic-tablet, .plaque-pair { grid-template-columns: 1fr; }
+    .tablet-text { border-right: none; border-bottom: 3px solid var(--cobalt); }
+    .frieze-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .arch-pavilion { border-radius: 32px; }
+  }
+  @media (max-width: 560px) {
+    .frieze-grid { grid-template-columns: 1fr; }
+    .glaze-tile { min-height: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+
+<section data-part="hero">
+  <div class="tile-border-bar" aria-hidden="true"></div>
+  <div class="wrap">
+    <nav class="glaze-nav" aria-label="Primary">
+      <a href="#top" class="glaze-brand">
+        <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+          <rect x="2" y="2" width="22" height="22" rx="4" fill="#174391"/>
+          <path d="M13 6 L19 13 L13 20 L7 13 Z" fill="#E2F1F0"/>
+          <circle cx="13" cy="13" r="2.5" fill="#0B7878"/>
+        </svg>
+        Aaj
+      </a>
+      <div class="glaze-links">
+        <a href="#glaze-entry">How it works</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#glaze-app" class="cta">Open Aaj</a>
+      </div>
+    </nav>
+
+    <div class="arch-pavilion">
+      <h1>A sunlit diary for the languages you really think in</h1>
+      <p class="arch-lead">Tap once, talk for a minute in any blend of Gujarati, Hindi, Hinglish, and English. Your words stay crisp and honest; your audio is never kept.</p>
+
+      <div class="medallion-stage">
+        <div class="medallion-ring">
+          <button type="button" class="medallion-mic" data-mic aria-pressed="false" aria-label="Start sample voice recording">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3"/>
+              <path d="M5 11a7 7 0 0 0 14 0"/>
+              <line x1="12" y1="18" x2="12" y2="22"/>
+            </svg>
+            <span id="ng-mic-lbl">Speak</span>
+          </button>
+        </div>
+
+        <span class="glaze-timer" data-timer>0:00</span>
+        <div class="glaze-live indic" data-live aria-live="polite"></div>
+        <p style="margin:0;font-size:0.84rem;color:#3D547A;">Sample diary below shows one week across three languages. No account required.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="entry" id="glaze-entry">
+  <div class="wrap">
+    <div class="glaze-head">
+      <h2>Every person and theme links straight to your verbatim words</h2>
+      <p>Select any cobalt tag on the right to underline the exact phrase inside the transcript.</p>
+    </div>
+
+    <div class="ceramic-tablet">
+      <div class="tablet-text">
+        <div class="tablet-bar">
+          <div>
+            <h3 id="ng-title"></h3>
+            <span style="font-size:0.9rem;color:#3D547A;" id="ng-date"></span>
+          </div>
+          <span class="mood-glaze" id="ng-mood"></span>
+        </div>
+        <p class="tablet-transcript indic" data-transcript id="ng-transcript"></p>
+      </div>
+
+      <aside class="tablet-side">
+        <div>
+          <strong style="display:block;margin-bottom:10px;font-size:0.9rem;color:#3D547A;">Tap to show the line you said</strong>
+          <div class="cobalt-tags" id="ng-tags"></div>
+        </div>
+        <div class="glaze-callout">
+          <strong>Win from today</strong>
+          <p id="ng-win" class="indic"></p>
+        </div>
+        <div class="glaze-callout tomorrow">
+          <strong>Intention for tomorrow</strong>
+          <p id="ng-intention" class="indic"></p>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<section data-part="week">
+  <div class="wrap">
+    <div class="glaze-head">
+      <h2>Seven glazed tiles across a week</h2>
+      <p>Each tile keeps the day’s language, its mood mark, and the title that stayed with you.</p>
+    </div>
+
+    <div class="frieze-grid" id="ng-week"></div>
+  </div>
+</section>
+
+<section data-part="ask">
+  <div class="wrap">
+    <div class="glaze-head">
+      <h2>Ask a question, get the quote or the plain truth</h2>
+      <p>Aaj answers strictly from your diary and says so when nothing matches.</p>
+    </div>
+
+    <div class="plaque-pair">
+      <div class="plaque-white">
+        <h3 id="ng-q1"></h3>
+        <p id="ng-a1"></p>
+        <div class="plaque-cite">
+          <blockquote id="ng-quote" class="indic"></blockquote>
+          <cite id="ng-from" class="indic"></cite>
+        </div>
+      </div>
+
+      <div class="plaque-blue">
+        <div>
+          <h3 id="ng-q2"></h3>
+          <p class="plaque-none" id="ng-a2"></p>
+        </div>
+        <p style="margin:0;color:#C5D9EE;font-size:0.92rem;">No filled-in guesses. If you never said it, Aaj leaves it empty.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="letter">
+  <div class="wrap">
+    <div class="courtyard-letter">
+      <div class="cl-top">
+        <div>
+          <h2>Your weekly letter</h2>
+          <span style="color:#0B7878;font-weight:700;" id="ng-range"></span>
+        </div>
+        <button type="button" class="glaze-listen" id="ng-listen" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg>
+          <span id="ng-listen-lbl">Listen</span>
+        </button>
+      </div>
+      <div class="cl-body" id="ng-letter"></div>
+    </div>
+  </div>
+</section>
+
+<section data-part="app" id="glaze-app">
+  <div class="wrap">
+    <div class="glaze-head">
+      <h2>Bright and calm in everyday use</h2>
+      <p>Everything in the app sits on clean quartz white with royal cobalt cues for recording and reading back.</p>
+    </div>
+
+    <div class="glaze-phones">
+      <div class="g-phone" aria-label="Aaj Today screen">
+        <div class="g-bar"><span>8:50</span><span>Aaj</span></div>
+        <div class="g-body">
+          <span style="font-size:0.84rem;color:#3D547A;">Monday, 28 December</span>
+          <h3>Namaste</h3>
+          <div class="g-prompt" id="ng-prompt"></div>
+
+          <div class="g-mic-area">
+            <button type="button" class="g-mic" data-mic aria-pressed="false" aria-label="Record entry">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <rect x="9" y="3" width="6" height="11" rx="3"/>
+                <path d="M5 11a7 7 0 0 0 14 0"/>
+                <line x1="12" y1="18" x2="12" y2="22"/>
+              </svg>
+            </button>
+            <div data-live class="indic" style="font-size:0.86rem;text-align:center;min-height:20px;">Speak for a minute in any script</div>
+            <span data-timer style="font-size:0.8rem;color:#3D547A;">0:00</span>
+          </div>
+
+          <div class="g-actions">
+            <button type="button" class="g-act">Type instead</button>
+            <button type="button" class="g-act">Photograph a page</button>
+          </div>
+
+          <strong style="display:block;font-size:0.84rem;color:#3D547A;margin-bottom:8px;">Recent entries</strong>
+          <div id="ng-recent"></div>
+        </div>
+
+        <nav class="g-tabs" aria-label="App navigation">
+          <button type="button" class="g-tab active"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/></svg>Today</button>
+          <button type="button" class="g-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>Calendar</button>
+          <button type="button" class="g-tab" aria-label="Record"><span class="g-tab-mic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/></svg></span></button>
+          <button type="button" class="g-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>Insights</button>
+          <button type="button" class="g-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Letter</button>
+        </nav>
+      </div>
+
+      <!-- Second screen: Insights -->
+      <div class="g-phone" aria-label="Aaj Insights screen">
+        <div class="g-bar"><span>8:50</span><span>Insights</span></div>
+        <div class="g-body">
+          <span style="font-size:0.84rem;color:#3D547A;">19 to 25 December</span>
+          <h3>Patterns in your voice</h3>
+
+          <div class="ring-row">
+            <svg width="68" height="68" viewBox="0 0 68 68" aria-hidden="true">
+              <circle cx="34" cy="34" r="26" fill="none" stroke="#E2F1F0" stroke-width="8"/>
+              <circle cx="34" cy="34" r="26" fill="none" stroke="#174391" stroke-width="8" stroke-dasharray="100 64" stroke-dashoffset="0"/>
+              <circle cx="34" cy="34" r="26" fill="none" stroke="#0B7878" stroke-width="8" stroke-dasharray="45 119" stroke-dashoffset="-100"/>
+              <circle cx="34" cy="34" r="26" fill="none" stroke="#B97E14" stroke-width="8" stroke-dasharray="19 145" stroke-dashoffset="-145"/>
+            </svg>
+            <div>
+              <strong style="display:block;font-size:0.96rem;">7 days spoken</strong>
+              <span style="font-size:0.84rem;color:#3D547A;">Hindi & Hinglish, Gujarati, and English</span>
+            </div>
+          </div>
+
+          <div class="g-entry">
+            <strong>Most cited people</strong>
+            <span>Rohan (2 entries), Mummy (2 entries), Baa, Priya, Papa, Aman</span>
+          </div>
+          <div class="g-entry" style="border-left-color:#174391;">
+            <strong>Brightest stretch</strong>
+            <span>Monday, Wednesday, and Friday all ended happy</span>
+          </div>
+          <div class="g-entry" style="border-left-color:#B97E14;">
+            <strong>4 am rule active</strong>
+            <span>Late-night entries before 4 am stay on the evening they belong to</span>
+          </div>
+        </div>
+
+        <nav class="g-tabs" aria-label="App navigation">
+          <button type="button" class="g-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/></svg>Today</button>
+          <button type="button" class="g-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>Calendar</button>
+          <button type="button" class="g-tab" aria-label="Record"><span class="g-tab-mic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/></svg></span></button>
+          <button type="button" class="g-tab active"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>Insights</button>
+          <button type="button" class="g-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Letter</button>
+        </nav>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer id="privacy">
+  <div class="wrap g-foot">
+    <strong style="font-family:var(--display);font-size:1.6rem;color:#FFFFFF;">Aaj</strong>
+    <ul>
+      <li>No account</li>
+      <li>Recording transcribed and never stored</li>
+      <li>Entries before 4 am count for the previous day</li>
+      <li>Works in 10 Indian languages and English</li>
+    </ul>
+  </div>
+</footer>
+
+<script src="../kit.js"></script>
+<script>
+  (function () {
+    const { entry, week, ask, letter, prompt } = window.AAJ;
+    document.getElementById("ng-title").textContent = entry.title;
+    document.getElementById("ng-date").textContent = entry.date;
+    document.getElementById("ng-mood").textContent = "Mood: " + entry.mood;
+    document.getElementById("ng-transcript").textContent = entry.transcript;
+    document.getElementById("ng-win").textContent = entry.win;
+    document.getElementById("ng-intention").textContent = entry.intention;
+
+    const tags = document.getElementById("ng-tags");
+    entry.tags.forEach((t) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "cobalt-btn";
+      b.dataset.quote = t.quote;
+      b.setAttribute("aria-pressed", "false");
+      b.textContent = t.name;
+      tags.appendChild(b);
+    });
+
+    const glyphFor = (mood) => {
+      if (mood === "happy") return `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="#B97E14"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="#174391" stroke-width="2"/></svg>`;
+      if (mood === "calm") return `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13c3-3 6 3 9 0s6 3 9 0" fill="none" stroke="#0B7878" stroke-width="2.5"/></svg>`;
+      if (mood === "mixed") return `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 L20 12 L12 20 L4 12 Z" fill="none" stroke="#174391" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="#B97E14"/></svg>`;
+      return `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15h16M7 11h10" stroke="#10254A" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+    };
+
+    const wk = document.getElementById("ng-week");
+    week.forEach((w) => {
+      const t = document.createElement("article");
+      t.className = "glaze-tile";
+      t.innerHTML = `
+        <div class="tile-glyph">
+          <span class="tile-d">${w.day} ${w.d}</span>
+          ${glyphFor(w.mood)}
+        </div>
+        <h3 class="indic">${w.title}</h3>
+        <span class="tile-m">${w.mood}</span>
+      `;
+      wk.appendChild(t);
+    });
+
+    document.getElementById("ng-q1").textContent = ask.q;
+    document.getElementById("ng-a1").textContent = ask.a;
+    document.getElementById("ng-quote").textContent = "“" + ask.quote + "”";
+    document.getElementById("ng-from").textContent = ask.from;
+    document.getElementById("ng-q2").textContent = ask.q2;
+    document.getElementById("ng-a2").textContent = ask.a2;
+
+    document.getElementById("ng-range").textContent = letter.range;
+    const lb = document.getElementById("ng-letter");
+    letter.text.forEach((p) => {
+      const el = document.createElement("p");
+      el.textContent = p;
+      lb.appendChild(el);
+    });
+
+    const lBtn = document.getElementById("ng-listen");
+    const lLbl = document.getElementById("ng-listen-lbl");
+    let lt = null, ls = 0;
+    lBtn.addEventListener("click", () => {
+      const ps = [...lb.querySelectorAll("p")];
+      if (lt) {
+        clearInterval(lt); lt = null;
+        lBtn.setAttribute("aria-pressed", "false");
+        lLbl.textContent = "Listen";
+        ps.forEach((p) => p.classList.remove("glaze-read"));
+        return;
+      }
+      ls = 0;
+      lBtn.setAttribute("aria-pressed", "true");
+      lLbl.textContent = "Pause";
+      lt = setInterval(() => {
+        const i = Math.min(ps.length - 1, Math.floor(ls / 6));
+        ps.forEach((p, idx) => p.classList.toggle("glaze-read", idx === i));
+        ls++;
+        if (ls >= ps.length * 6) {
+          clearInterval(lt); lt = null;
+          lBtn.setAttribute("aria-pressed", "false");
+          lLbl.textContent = "Listen again";
+          ps.forEach((p) => p.classList.remove("glaze-read"));
+        }
+      }, 300);
+    });
+
+    document.getElementById("ng-prompt").textContent = prompt.en;
+    const rec = document.getElementById("ng-recent");
+    week.slice(4).reverse().forEach((w) => {
+      const el = document.createElement("div");
+      el.className = "g-entry";
+      el.innerHTML = `<strong class="indic">${w.title}</strong><span>${w.day} ${w.d} Dec, ${w.mood}</span>`;
+      rec.appendChild(el);
+    });
+
+    const hero = document.querySelector('[data-part="hero"]');
+    new MutationObserver(() => {
+      document.getElementById("ng-mic-lbl").textContent = hero.classList.contains("is-recording") ? "Stop" : "Speak";
+    }).observe(hero, { attributes: true, attributeFilter: ["class"] });
+  })();
+</script>
+</body>
+</html>

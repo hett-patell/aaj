@@ -1,0 +1,987 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Haldi Khadi</title>
+<meta name="concept" content="Sunlit turmeric-dyed handloom cotton with deep indigo selvedge and clothesline swatches that feel warm and home-spun.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Baloo+Bhai+2:wght@500;600;700;800&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --haldi: #F2C44E;
+    --haldi-soft: #FBF1D4;
+    --malmal: #FCFBF8;
+    --straw: #F2EAD4;
+    --indigo: #1C2B52;
+    --indigo-soft: #435378;
+    --plum: #852846;
+    --plum-soft: #F4DFE6;
+    --leaf: #29634A;
+    --display: "Baloo Bhai 2", "Baloo 2", sans-serif;
+    --body: "Work Sans", "Baloo Bhai 2", "Baloo 2", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--malmal);
+    color: var(--indigo);
+    font-family: var(--body);
+    font-size: 16px;
+    line-height: 1.6;
+    overflow-x: clip;
+  }
+  .indic { letter-spacing: 0 !important; }
+  button { font-family: inherit; cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--plum); outline-offset: 3px; }
+
+  .wrap {
+    width: 100%;
+    max-width: 1160px;
+    margin: 0 auto;
+    padding-inline: clamp(18px, 4vw, 52px);
+  }
+
+  /* Indigo woven selvedge stripe */
+  .selvedge {
+    height: 10px;
+    background: repeating-linear-gradient(
+      90deg,
+      var(--indigo) 0 24px,
+      var(--plum) 24px 32px,
+      var(--malmal) 32px 36px
+    );
+  }
+
+  /* 1. HERO — Sunlit haldi cotton banner */
+  [data-part="hero"] {
+    background: var(--haldi);
+    color: var(--indigo);
+    padding-bottom: clamp(54px, 8vw, 92px);
+    position: relative;
+  }
+  .khadi-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 20px;
+    flex-wrap: wrap;
+  }
+  .khadi-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--indigo);
+    font-family: var(--display);
+    font-size: 2rem;
+    font-weight: 800;
+    line-height: 1;
+  }
+  .khadi-links {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .khadi-links a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 14px;
+    text-decoration: none;
+    color: var(--indigo);
+    font-weight: 600;
+    border-radius: 999px;
+  }
+  .khadi-links a:hover { background: rgba(28, 43, 82, 0.1); }
+  .khadi-links a.cta {
+    background: var(--indigo);
+    color: var(--malmal);
+    padding: 0 22px;
+  }
+
+  .sun-hero {
+    margin-top: clamp(20px, 3.5vw, 44px);
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+    gap: clamp(28px, 5vw, 60px);
+    align-items: center;
+  }
+  .sun-hero h1 {
+    font-family: var(--display);
+    font-size: clamp(2.6rem, 5.4vw, 4.35rem);
+    font-weight: 800;
+    line-height: 1.02;
+    margin: 0 0 18px;
+    color: var(--indigo);
+  }
+  .sun-lead {
+    font-size: 1.08rem;
+    max-width: 44ch;
+    margin: 0 0 26px;
+    color: #26365E;
+    font-weight: 500;
+  }
+  .cloth-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .cloth-chip {
+    padding: 8px 14px;
+    background: rgba(252, 251, 248, 0.72);
+    border: 2px solid var(--indigo);
+    border-radius: 999px;
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+
+  /* Stitched cloth-button mic card */
+  .cloth-pocket {
+    background: var(--malmal);
+    border: 3px solid var(--indigo);
+    border-radius: 24px;
+    padding: clamp(22px, 3.2vw, 36px);
+    box-shadow: 10px 10px 0 var(--indigo);
+  }
+  .pocket-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+    font-weight: 600;
+    color: var(--indigo-soft);
+  }
+  [data-timer] {
+    font-family: var(--display);
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: var(--plum);
+    font-variant-numeric: tabular-nums;
+  }
+  .button-mic-stage {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+  }
+  .cloth-btn-mic {
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    border: 3px dashed var(--malmal);
+    outline: 4px solid var(--plum);
+    background: var(--plum);
+    color: #FFFFFF;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-family: var(--display);
+    font-size: 1rem;
+    font-weight: 700;
+    flex-shrink: 0;
+    transition: transform 110ms linear, background 150ms ease;
+  }
+  [data-part="hero"].is-recording .cloth-btn-mic {
+    background: var(--indigo);
+    outline-color: var(--indigo);
+    transform: scale(calc(1 + var(--level, 0.4) * 0.14));
+  }
+  .khadi-live {
+    min-height: 92px;
+    padding: 16px;
+    background: var(--haldi-soft);
+    border: 2px dashed var(--indigo);
+    border-radius: 14px;
+    font-size: 1.06rem;
+    line-height: 1.56;
+  }
+  .khadi-live:empty::before {
+    content: "Tap the stitched button and speak in Gujarati, Hindi, or English.";
+    color: var(--indigo-soft);
+  }
+
+  /* 2. ENTRY — Handloom swatch sheet */
+  [data-part="entry"] {
+    padding-block: clamp(56px, 8vw, 96px);
+    background: var(--malmal);
+  }
+  .khadi-head {
+    margin-bottom: clamp(24px, 4vw, 38px);
+    max-width: 58ch;
+  }
+  .khadi-head h2 {
+    font-family: var(--display);
+    font-size: clamp(2.1rem, 3.8vw, 3.1rem);
+    font-weight: 800;
+    line-height: 1.06;
+    margin: 0 0 8px;
+  }
+  .khadi-head p { margin: 0; color: var(--indigo-soft); }
+
+  .swatch-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
+    gap: clamp(22px, 4vw, 44px);
+    align-items: start;
+  }
+  .swatch-main {
+    background: var(--haldi-soft);
+    border: 3px solid var(--indigo);
+    border-radius: 20px;
+    padding: clamp(24px, 3.5vw, 40px);
+  }
+  .swatch-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding-bottom: 14px;
+    border-bottom: 2px dashed rgba(28, 43, 82, 0.28);
+  }
+  .swatch-top h3 {
+    font-family: var(--display);
+    font-size: clamp(1.55rem, 2.5vw, 2.05rem);
+    font-weight: 700;
+    margin: 0;
+  }
+  .mood-thread {
+    padding: 4px 14px;
+    border-radius: 999px;
+    background: var(--indigo);
+    color: var(--haldi);
+    font-weight: 700;
+    font-size: 0.88rem;
+  }
+  .khadi-transcript {
+    font-size: clamp(1.06rem, 1.5vw, 1.2rem);
+    line-height: 1.75;
+    margin: 0;
+  }
+  .khadi-transcript mark {
+    background: var(--haldi);
+    color: var(--indigo);
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-weight: 600;
+  }
+
+  .swatch-side {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .thread-tags {
+    padding: 22px;
+    border: 2.5px solid var(--indigo);
+    border-radius: 20px;
+    background: var(--malmal);
+  }
+  .thread-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .thread-btn {
+    min-height: 44px;
+    padding: 6px 16px;
+    border: 2px solid var(--indigo);
+    background: var(--malmal);
+    color: var(--indigo);
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 0.92rem;
+  }
+  .thread-btn[aria-pressed="true"] {
+    background: var(--plum);
+    border-color: var(--plum);
+    color: #FFFFFF;
+  }
+  .hem-box {
+    padding: 18px 20px;
+    border-radius: 16px;
+    background: var(--straw);
+    border-left: 6px solid var(--leaf);
+  }
+  .hem-box.plan { background: var(--plum-soft); border-left-color: var(--plum); }
+  .hem-box strong { display: block; font-size: 0.88rem; color: var(--indigo-soft); margin-bottom: 4px; }
+  .hem-box p { margin: 0; font-weight: 600; }
+
+  /* 3. WEEK — 7 cotton swatches clipped along a terrace clothesline */
+  [data-part="week"] {
+    padding-block: clamp(56px, 8vw, 96px);
+    background: var(--straw);
+    border-top: 3px solid var(--indigo);
+    border-bottom: 3px solid var(--indigo);
+  }
+  .clothesline-wrap {
+    position: relative;
+    padding-top: 18px;
+  }
+  .clothesline-cord {
+    position: absolute;
+    top: 18px;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: var(--indigo);
+  }
+  .swatch-line {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 12px;
+    position: relative;
+    z-index: 2;
+  }
+  .hanging-day {
+    margin-top: 12px;
+    background: var(--malmal);
+    border: 2.5px solid var(--indigo);
+    border-radius: 4px 4px 16px 16px;
+    padding: 18px 14px 16px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 186px;
+  }
+  .hanging-day::before {
+    content: "";
+    position: absolute;
+    top: -18px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 14px;
+    height: 22px;
+    background: var(--plum);
+    border: 2px solid var(--indigo);
+    border-radius: 3px;
+  }
+  .hanging-day:nth-child(odd) { background: var(--haldi-soft); }
+  .hanging-day[data-mood="happy"] { border-bottom: 8px solid var(--leaf); }
+  .hanging-day[data-mood="mixed"] { border-bottom: 8px solid var(--haldi); }
+  .hanging-day[data-mood="calm"] { border-bottom: 8px solid var(--indigo); }
+  .hanging-day[data-mood="tired"],
+  .hanging-day[data-mood="stressed"] { border-bottom: 8px solid var(--plum); }
+  .hang-date { font-family: var(--display); font-size: 1.2rem; font-weight: 800; color: var(--plum); }
+  .hang-title { font-size: 0.96rem; font-weight: 600; line-height: 1.38; margin: 8px 0 10px; }
+  .hang-mood { font-size: 0.82rem; font-weight: 700; color: var(--indigo-soft); }
+
+  /* 4. ASK — Indigo dyed cloth Q&A */
+  [data-part="ask"] {
+    padding-block: clamp(56px, 8vw, 96px);
+    background: var(--indigo);
+    color: var(--malmal);
+  }
+  [data-part="ask"] .khadi-head h2 { color: var(--haldi); }
+  [data-part="ask"] .khadi-head p { color: #CBD6EC; }
+
+  .khadi-ask-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.85fr);
+    gap: 24px;
+  }
+  .ask-cotton {
+    background: var(--malmal);
+    color: var(--indigo);
+    border-radius: 20px;
+    padding: clamp(24px, 3.2vw, 38px);
+    border-bottom: 8px solid var(--haldi);
+  }
+  .ask-cotton h3 { font-family: var(--display); font-size: clamp(1.45rem, 2.3vw, 1.9rem); margin: 0 0 10px; }
+  .ask-cotton p { margin: 0 0 18px; color: var(--indigo-soft); }
+  .cotton-quote {
+    background: var(--haldi-soft);
+    padding: 16px 18px;
+    border-radius: 12px;
+    border-left: 5px solid var(--plum);
+  }
+  .cotton-quote blockquote { margin: 0 0 6px; font-size: 1.16rem; font-weight: 700; }
+  .cotton-quote cite { font-style: normal; font-size: 0.88rem; color: var(--indigo-soft); font-weight: 600; }
+
+  .ask-plum {
+    background: var(--plum);
+    color: #FFFFFF;
+    border-radius: 20px;
+    padding: clamp(24px, 3.2vw, 38px);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .ask-plum h3 { font-family: var(--display); font-size: 1.55rem; margin: 0 0 12px; }
+  .plum-none { font-family: var(--display); font-size: 1.75rem; color: var(--haldi); margin: 0 0 10px; }
+
+  /* 5. LETTER — Warm folded cotton letter */
+  [data-part="letter"] {
+    padding-block: clamp(56px, 8vw, 96px);
+    background: var(--malmal);
+  }
+  .khadi-letter {
+    display: grid;
+    grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+    gap: clamp(24px, 4vw, 56px);
+    align-items: start;
+  }
+  .khadi-letter-box {
+    background: var(--haldi);
+    border: 3px solid var(--indigo);
+    border-radius: 20px;
+    padding: 26px;
+  }
+  .khadi-letter-box h2 { font-family: var(--display); font-size: clamp(1.9rem, 3vw, 2.5rem); margin: 0 0 4px; line-height: 1.05; }
+  .khadi-listen {
+    margin-top: 18px;
+    width: 100%;
+    min-height: 48px;
+    border: none;
+    border-radius: 999px;
+    background: var(--indigo);
+    color: var(--malmal);
+    font-weight: 700;
+    font-size: 0.96rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .khadi-listen[aria-pressed="true"] { background: var(--plum); }
+  .khadi-letter-text p {
+    font-size: clamp(1.06rem, 1.5vw, 1.18rem);
+    line-height: 1.78;
+    margin: 0 0 18px;
+    max-width: 60ch;
+  }
+  .khadi-letter-text p.sun-read { background: var(--haldi-soft); padding: 6px 10px; margin-inline: -10px; border-radius: 8px; }
+
+  /* 6. APP — Calm malmal white + indigo Today + Calendar phones */
+  [data-part="app"] {
+    padding-block: clamp(56px, 8vw, 96px);
+    background: var(--straw);
+    border-top: 3px solid var(--indigo);
+  }
+  .khadi-phones {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: clamp(24px, 4vw, 44px);
+  }
+  .h-phone {
+    width: min(390px, 100%);
+    background: var(--malmal);
+    border: 3px solid var(--indigo);
+    border-radius: 28px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .h-bar {
+    display: flex;
+    justify-content: space-between;
+    padding: 12px 20px 6px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--indigo-soft);
+  }
+  .h-body { padding: 8px 20px 18px; flex: 1; }
+  .h-body h3 { font-family: var(--display); font-size: 1.75rem; font-weight: 800; margin: 2px 0 4px; line-height: 1.05; }
+  .h-prompt {
+    margin: 12px 0 16px;
+    padding: 13px 15px;
+    background: var(--haldi-soft);
+    border-radius: 12px;
+    font-weight: 600;
+  }
+  .h-mic-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0 14px;
+  }
+  .h-mic {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    border: 3px solid var(--indigo);
+    background: var(--haldi);
+    color: var(--indigo);
+    display: grid;
+    place-items: center;
+  }
+  [data-part="app"].is-recording .h-mic { background: var(--plum); color: #FFFFFF; border-color: var(--plum); }
+  .h-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 8px 0 16px;
+  }
+  .h-act {
+    min-height: 44px;
+    border: 1.5px solid #D5CCB3;
+    background: #FFFFFF;
+    color: var(--indigo);
+    border-radius: 10px;
+    font-size: 0.84rem;
+    font-weight: 600;
+  }
+  .h-entry {
+    padding: 10px 12px;
+    background: var(--straw);
+    border-radius: 10px;
+    margin-bottom: 8px;
+  }
+  .h-entry strong { display: block; font-size: 0.95rem; }
+  .h-entry span { font-size: 0.8rem; color: var(--indigo-soft); }
+
+  .h-cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+    margin: 12px 0 16px;
+  }
+  .h-dow { text-align: center; font-size: 0.75rem; font-weight: 700; color: var(--indigo-soft); }
+  .h-cell {
+    aspect-ratio: 1;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    font-size: 0.82rem;
+    font-weight: 700;
+    background: var(--straw);
+    color: var(--indigo-soft);
+  }
+  .h-cell.happy { background: var(--haldi); color: var(--indigo); }
+  .h-cell.calm { background: var(--indigo); color: var(--malmal); }
+  .h-cell.mixed { background: #E3D7B8; color: var(--indigo); }
+  .h-cell.tired, .h-cell.stressed { background: var(--plum-soft); color: var(--plum); }
+
+  .h-tabs {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: center;
+    padding: 8px 6px 12px;
+    border-top: 1.5px solid #DFD5BC;
+    background: #FFFFFF;
+  }
+  .h-tab {
+    min-height: 44px;
+    border: none;
+    background: none;
+    color: var(--indigo-soft);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 0.72rem;
+    font-weight: 700;
+  }
+  .h-tab.active { color: var(--plum); }
+  .h-tab-mic {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--indigo);
+    color: var(--haldi);
+    display: grid;
+    place-items: center;
+  }
+
+  footer {
+    background: var(--indigo);
+    color: #DCE3F2;
+    padding-block: 34px;
+  }
+  .h-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 16px 32px;
+    align-items: baseline;
+  }
+  .h-foot ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    font-size: 0.9rem;
+  }
+
+  @media (max-width: 960px) {
+    .sun-hero, .swatch-layout, .khadi-ask-grid, .khadi-letter { grid-template-columns: 1fr; }
+    .clothesline-cord { display: none; }
+    .swatch-line { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .hanging-day::before { display: none; }
+    .hanging-day { margin-top: 0; }
+  }
+  @media (max-width: 560px) {
+    .swatch-line { grid-template-columns: 1fr; }
+    .hanging-day { min-height: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+
+<section data-part="hero">
+  <div class="wrap">
+    <nav class="khadi-nav" aria-label="Primary">
+      <a href="#top" class="khadi-brand">
+        <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+          <circle cx="13" cy="13" r="11" fill="#1C2B52"/>
+          <circle cx="13" cy="13" r="5" fill="#F2C44E"/>
+        </svg>
+        Aaj
+      </a>
+      <div class="khadi-links">
+        <a href="#hk-entry">How it works</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#hk-app" class="cta">Open Aaj</a>
+      </div>
+    </nav>
+
+    <div class="sun-hero">
+      <div>
+        <h1>Talk out your day in the warmth of your own languages</h1>
+        <p class="sun-lead">One tap, one minute, any mix of Gujarati, Hindi, Hinglish, and English. Aaj weaves your exact words into a quiet daily record — and throws the audio away.</p>
+        <div class="cloth-chips">
+          <span class="cloth-chip">No account</span>
+          <span class="cloth-chip">10 Indian languages and English</span>
+          <span class="cloth-chip">Before 4 am counts for yesterday</span>
+        </div>
+      </div>
+
+      <div class="cloth-pocket">
+        <div class="pocket-head">
+          <span id="hk-state">Ready when you are</span>
+          <span data-timer>0:00</span>
+        </div>
+        <div class="button-mic-stage">
+          <button type="button" class="cloth-btn-mic" data-mic aria-pressed="false" aria-label="Start sample recording">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3"/>
+              <path d="M5 11a7 7 0 0 0 14 0"/>
+              <line x1="12" y1="18" x2="12" y2="22"/>
+            </svg>
+            <span id="hk-mic-lbl">Speak</span>
+          </button>
+          <p style="margin:0;max-width:26ch;font-size:0.94rem;color:#435378;">Tap the stitched button to watch a live three-language sample transcribe.</p>
+        </div>
+        <div class="khadi-live indic" data-live aria-live="polite"></div>
+        <p style="margin:12px 0 0;font-size:0.84rem;color:#435378;">Sample diary below shows one week.</p>
+      </div>
+    </div>
+  </div>
+</section>
+<div class="selvedge" aria-hidden="true"></div>
+
+<section data-part="entry" id="hk-entry">
+  <div class="wrap">
+    <div class="khadi-head">
+      <h2>Every person and theme is stitched to the exact words you spoke</h2>
+      <p>Tap any button on the right to highlight the verbatim line inside your entry.</p>
+    </div>
+
+    <div class="swatch-layout">
+      <article class="swatch-main">
+        <div class="swatch-top">
+          <div>
+            <h3 id="hk-title"></h3>
+            <span style="font-size:0.9rem;color:#435378;" id="hk-date"></span>
+          </div>
+          <span class="mood-thread" id="hk-mood"></span>
+        </div>
+        <p class="khadi-transcript indic" data-transcript id="hk-transcript"></p>
+      </article>
+
+      <aside class="swatch-side">
+        <div class="thread-tags">
+          <strong style="font-size:0.92rem;color:#435378;">Tap to light up the line you said</strong>
+          <div class="thread-group" id="hk-tags"></div>
+        </div>
+        <div class="hem-box">
+          <strong>Win of the day</strong>
+          <p id="hk-win" class="indic"></p>
+        </div>
+        <div class="hem-box plan">
+          <strong>Tomorrow’s intention</strong>
+          <p id="hk-intention" class="indic"></p>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<section data-part="week">
+  <div class="wrap">
+    <div class="khadi-head">
+      <h2>Seven days aired out on the terrace line</h2>
+      <p>Gujarati, Hindi, Hinglish, and English hanging side by side, each hemmed with the mood of that evening.</p>
+    </div>
+
+    <div class="clothesline-wrap">
+      <div class="clothesline-cord" aria-hidden="true"></div>
+      <div class="swatch-line" id="hk-week"></div>
+    </div>
+  </div>
+</section>
+
+<section data-part="ask">
+  <div class="wrap">
+    <div class="khadi-head">
+      <h2>Ask a question, get the quote you actually spoke</h2>
+      <p>And if you never mentioned it, Aaj says so plainly.</p>
+    </div>
+
+    <div class="khadi-ask-grid">
+      <div class="ask-cotton">
+        <h3 id="hk-q1"></h3>
+        <p id="hk-a1"></p>
+        <div class="cotton-quote">
+          <blockquote id="hk-quote" class="indic"></blockquote>
+          <cite id="hk-from" class="indic"></cite>
+        </div>
+      </div>
+
+      <div class="ask-plum">
+        <div>
+          <h3 id="hk-q2"></h3>
+          <p class="plum-none" id="hk-a2"></p>
+        </div>
+        <p style="margin:0;color:#F7D7E0;font-size:0.92rem;">Only your own entries answer — never guesses.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="letter">
+  <div class="wrap">
+    <div class="khadi-letter">
+      <aside class="khadi-letter-box">
+        <h2>Your weekly letter</h2>
+        <span style="font-weight:700;color:#26365E;" id="hk-range"></span>
+        <button type="button" class="khadi-listen" id="hk-listen" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg>
+          <span id="hk-listen-lbl">Listen</span>
+        </button>
+      </aside>
+      <div class="khadi-letter-text" id="hk-letter"></div>
+    </div>
+  </div>
+</section>
+
+<section data-part="app" id="hk-app">
+  <div class="wrap">
+    <div class="khadi-head">
+      <h2>Gentle and bright when you open it at night</h2>
+      <p>The app stays light on malmal white with soft haldi warmth around the prompt and mic.</p>
+    </div>
+
+    <div class="khadi-phones">
+      <div class="h-phone" aria-label="Aaj Today screen">
+        <div class="h-bar"><span>9:30</span><span>Aaj</span></div>
+        <div class="h-body">
+          <span style="font-size:0.84rem;color:#435378;">Monday, 28 December</span>
+          <h3>Kem cho</h3>
+          <div class="h-prompt" id="hk-prompt"></div>
+
+          <div class="h-mic-box">
+            <button type="button" class="h-mic" data-mic aria-pressed="false" aria-label="Record today">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <rect x="9" y="3" width="6" height="11" rx="3"/>
+                <path d="M5 11a7 7 0 0 0 14 0"/>
+                <line x1="12" y1="18" x2="12" y2="22"/>
+              </svg>
+            </button>
+            <div data-live class="indic" style="font-size:0.86rem;text-align:center;min-height:20px;">Tap once and talk for a minute</div>
+            <span data-timer style="font-size:0.8rem;color:#435378;">0:00</span>
+          </div>
+
+          <div class="h-actions">
+            <button type="button" class="h-act">Prefer typing</button>
+            <button type="button" class="h-act">Photograph a page</button>
+          </div>
+
+          <strong style="display:block;font-size:0.84rem;color:#435378;margin-bottom:8px;">Recent entries</strong>
+          <div id="hk-recent"></div>
+        </div>
+
+        <nav class="h-tabs" aria-label="App navigation">
+          <button type="button" class="h-tab active"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/></svg>Today</button>
+          <button type="button" class="h-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>Calendar</button>
+          <button type="button" class="h-tab" aria-label="Record"><span class="h-tab-mic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/></svg></span></button>
+          <button type="button" class="h-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>Insights</button>
+          <button type="button" class="h-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Letter</button>
+        </nav>
+      </div>
+
+      <div class="h-phone" aria-label="Aaj Calendar screen">
+        <div class="h-bar"><span>9:30</span><span>Calendar</span></div>
+        <div class="h-body">
+          <span style="font-size:0.84rem;color:#435378;">December</span>
+          <h3>Month at a glance</h3>
+          <div class="h-cal-grid" id="hk-cal"></div>
+
+          <div class="h-entry">
+            <strong class="indic">Teen din wala kaam, finally done</strong>
+            <span>Mon 21 Dec, happy, with Priya and Rohan</span>
+          </div>
+          <div class="h-entry">
+            <strong>A day without a headline</strong>
+            <span>Tue 22 Dec, calm, with Papa</span>
+          </div>
+        </div>
+
+        <nav class="h-tabs" aria-label="App navigation">
+          <button type="button" class="h-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/></svg>Today</button>
+          <button type="button" class="h-tab active"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>Calendar</button>
+          <button type="button" class="h-tab" aria-label="Record"><span class="h-tab-mic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/></svg></span></button>
+          <button type="button" class="h-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>Insights</button>
+          <button type="button" class="h-tab"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Letter</button>
+        </nav>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer id="privacy">
+  <div class="wrap h-foot">
+    <strong style="font-family:var(--display);font-size:1.65rem;color:#F2C44E;">Aaj</strong>
+    <ul>
+      <li>No account</li>
+      <li>Recording transcribed and never stored</li>
+      <li>Entries before 4 am count for the previous day</li>
+      <li>Works in 10 Indian languages and English</li>
+    </ul>
+  </div>
+</footer>
+
+<script src="../kit.js"></script>
+<script>
+  (function () {
+    const { entry, week, ask, letter, prompt } = window.AAJ;
+    document.getElementById("hk-title").textContent = entry.title;
+    document.getElementById("hk-date").textContent = entry.date;
+    document.getElementById("hk-mood").textContent = "Mood: " + entry.mood;
+    document.getElementById("hk-transcript").textContent = entry.transcript;
+    document.getElementById("hk-win").textContent = entry.win;
+    document.getElementById("hk-intention").textContent = entry.intention;
+
+    const tags = document.getElementById("hk-tags");
+    entry.tags.forEach((t) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "thread-btn";
+      b.dataset.quote = t.quote;
+      b.setAttribute("aria-pressed", "false");
+      b.textContent = t.name;
+      tags.appendChild(b);
+    });
+
+    const wk = document.getElementById("hk-week");
+    week.forEach((w) => {
+      const el = document.createElement("article");
+      el.className = "hanging-day";
+      el.dataset.mood = w.mood;
+      el.innerHTML = `
+        <div>
+          <span class="hang-date">${w.day} ${w.d}</span>
+          <h3 class="hang-title indic">${w.title}</h3>
+        </div>
+        <span class="hang-mood">${w.mood}</span>
+      `;
+      wk.appendChild(el);
+    });
+
+    document.getElementById("hk-q1").textContent = ask.q;
+    document.getElementById("hk-a1").textContent = ask.a;
+    document.getElementById("hk-quote").textContent = "“" + ask.quote + "”";
+    document.getElementById("hk-from").textContent = ask.from;
+    document.getElementById("hk-q2").textContent = ask.q2;
+    document.getElementById("hk-a2").textContent = ask.a2;
+
+    document.getElementById("hk-range").textContent = letter.range;
+    const lb = document.getElementById("hk-letter");
+    letter.text.forEach((p) => {
+      const el = document.createElement("p");
+      el.textContent = p;
+      lb.appendChild(el);
+    });
+
+    const lBtn = document.getElementById("hk-listen");
+    const lLbl = document.getElementById("hk-listen-lbl");
+    let lt = null, ls = 0;
+    lBtn.addEventListener("click", () => {
+      const ps = [...lb.querySelectorAll("p")];
+      if (lt) {
+        clearInterval(lt); lt = null;
+        lBtn.setAttribute("aria-pressed", "false");
+        lLbl.textContent = "Listen";
+        ps.forEach((p) => p.classList.remove("sun-read"));
+        return;
+      }
+      ls = 0;
+      lBtn.setAttribute("aria-pressed", "true");
+      lLbl.textContent = "Pause";
+      lt = setInterval(() => {
+        const i = Math.min(ps.length - 1, Math.floor(ls / 6));
+        ps.forEach((p, idx) => p.classList.toggle("sun-read", idx === i));
+        ls++;
+        if (ls >= ps.length * 6) {
+          clearInterval(lt); lt = null;
+          lBtn.setAttribute("aria-pressed", "false");
+          lLbl.textContent = "Listen again";
+          ps.forEach((p) => p.classList.remove("sun-read"));
+        }
+      }, 300);
+    });
+
+    document.getElementById("hk-prompt").textContent = prompt.en;
+    const rec = document.getElementById("hk-recent");
+    week.slice(4).reverse().forEach((w) => {
+      const el = document.createElement("div");
+      el.className = "h-entry";
+      el.innerHTML = `<strong class="indic">${w.title}</strong><span>${w.day} ${w.d} Dec, ${w.mood}</span>`;
+      rec.appendChild(el);
+    });
+
+    const cal = document.getElementById("hk-cal");
+    ["S","M","T","W","T","F","S"].forEach((d) => {
+      const h = document.createElement("div");
+      h.className = "h-dow";
+      h.textContent = d;
+      cal.appendChild(h);
+    });
+    const mm = Object.fromEntries(week.map((w) => [w.d, w.mood]));
+    for (let b = 0; b < 2; b++) cal.appendChild(document.createElement("div"));
+    for (let d = 1; d <= 31; d++) {
+      const c = document.createElement("div");
+      c.className = "h-cell" + (mm[d] ? " " + mm[d] : "");
+      c.textContent = d;
+      cal.appendChild(c);
+    }
+
+    const hero = document.querySelector('[data-part="hero"]');
+    new MutationObserver(() => {
+      const on = hero.classList.contains("is-recording");
+      document.getElementById("hk-mic-lbl").textContent = on ? "Stop" : "Speak";
+      document.getElementById("hk-state").textContent = on ? "Listening now" : hero.classList.contains("is-done") ? "Transcribed — audio gone" : "Ready when you are";
+    }).observe(hero, { attributes: true, attributeFilter: ["class"] });
+  })();
+</script>
+</body>
+</html>

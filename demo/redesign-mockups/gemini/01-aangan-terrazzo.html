@@ -1,0 +1,1361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aangan Terrazzo</title>
+<meta name="concept" content="Cool speckled Kota stone courtyard stepped into quiet terraces where three languages settle like evening air.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Rasa:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --stone: #E5E9E1;
+    --stone-deep: #D3DACF;
+    --chalk: #F6F8F4;
+    --slate: #1C2725;
+    --slate-mid: #3C4D49;
+    --ochre: #9A6B1F;
+    --ochre-soft: #E9DFC9;
+    --moss: #36574E;
+    --moss-soft: #D9E5E0;
+    --clay-muted: #8C4A32;
+    --display: "Rasa", "Noto Sans Devanagari", serif;
+    --body: "Plus Jakarta Sans", "Rasa", "Noto Sans Devanagari", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--stone);
+    color: var(--slate);
+    font-family: var(--body);
+    font-size: 16px;
+    line-height: 1.62;
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Terrazzo subtle speckled stone background via inline SVG data URI */
+  .terrazzo-surface {
+    background-color: var(--stone);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cg opacity='0.12'%3E%3Cpolygon points='18,12 28,16 22,25' fill='%233C4D49'/%3E%3Cpolygon points='84,30 96,26 93,38 82,36' fill='%239A6B1F'/%3E%3Cpolygon points='142,18 153,24 146,32' fill='%235B6E68'/%3E%3Cpolygon points='45,78 58,72 62,84 48,88' fill='%23B89552'/%3E%3Cpolygon points='118,86 127,80 132,92 120,96' fill='%2336574E'/%3E%3Cpolygon points='24,136 36,130 40,144 28,146' fill='%236B7B75'/%3E%3Cpolygon points='95,142 106,138 110,150 98,152' fill='%239A6B1F'/%3E%3Cpolygon points='156,128 168,134 162,146 152,140' fill='%233C4D49'/%3E%3Ccircle cx='66' cy='44' r='2.5' fill='%23F6F8F4'/%3E%3Ccircle cx='148' cy='72' r='3' fill='%23F6F8F4'/%3E%3Ccircle cx='72' cy='124' r='2.5' fill='%23F6F8F4'/%3E%3C/g%3E%3C/svg%3E");
+  }
+
+  .indic { letter-spacing: 0 !important; }
+  a { color: inherit; }
+  button { font-family: inherit; cursor: pointer; }
+  :focus-visible {
+    outline: 3px solid var(--ochre);
+    outline-offset: 3px;
+  }
+
+  .wrap {
+    width: 100%;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding-inline: clamp(20px, 4vw, 56px);
+  }
+
+  /* 1. HERO — Stepped Kota stone verandah */
+  [data-part="hero"] {
+    position: relative;
+    padding-bottom: clamp(44px, 6vw, 76px);
+    background-color: var(--stone);
+    border-bottom: 12px solid var(--stone-deep);
+  }
+
+  .top-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 22px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    font-family: var(--display);
+    font-size: 1.85rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--slate);
+  }
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .nav-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 14px;
+    text-decoration: none;
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: var(--slate-mid);
+    border-radius: 4px;
+  }
+  .nav-links a:hover { color: var(--slate); background: rgba(28, 39, 37, 0.06); }
+  .nav-links a.open-btn {
+    background: var(--slate);
+    color: var(--chalk);
+    padding: 0 20px;
+    border-radius: 3px;
+  }
+  .nav-links a.open-btn:hover { background: var(--moss); }
+
+  .hero-terrace {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: clamp(28px, 5vw, 64px);
+    align-items: end;
+    padding-top: clamp(24px, 4vw, 52px);
+  }
+
+  .hero-copy h1 {
+    font-family: var(--display);
+    font-size: clamp(2.65rem, 5.4vw, 4.4rem);
+    font-weight: 600;
+    line-height: 1.04;
+    margin: 0 0 20px;
+    max-width: 14ch;
+    color: var(--slate);
+  }
+  .hero-lead {
+    font-size: clamp(1.05rem, 1.4vw, 1.2rem);
+    color: var(--slate-mid);
+    max-width: 46ch;
+    margin: 0 0 28px;
+  }
+  .hero-steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    margin-top: 28px;
+    border-top: 3px solid var(--slate);
+  }
+  .hero-step {
+    padding: 16px 16px 0 0;
+  }
+  .hero-step strong {
+    display: block;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--slate);
+    margin-bottom: 4px;
+  }
+  .hero-step span {
+    font-size: 0.88rem;
+    color: var(--slate-mid);
+    display: block;
+  }
+
+  /* Courtyard recessed water-stone mic well */
+  .stone-well {
+    background: var(--chalk);
+    padding: clamp(24px, 3.2vw, 38px);
+    border-top: 6px solid var(--moss);
+    border-left: 6px solid var(--stone-deep);
+    box-shadow: 14px 14px 0 var(--stone-deep);
+    position: relative;
+  }
+  .well-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .well-status {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--moss);
+  }
+  [data-timer] {
+    font-variant-numeric: tabular-nums;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--slate-mid);
+  }
+
+  .pebble-stage {
+    position: relative;
+    display: grid;
+    place-items: center;
+    padding: 18px 0 22px;
+  }
+  .water-ring {
+    position: absolute;
+    width: 118px;
+    height: 118px;
+    border-radius: 50%;
+    border: 2px solid var(--moss);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 110ms linear, opacity 220ms ease;
+  }
+  .water-ring.r2 {
+    width: 152px;
+    height: 152px;
+    border-color: var(--ochre);
+  }
+  [data-part="hero"].is-recording .water-ring.r1 {
+    opacity: 0.55;
+    transform: scale(calc(1 + var(--level, 0.4) * 0.34));
+  }
+  [data-part="hero"].is-recording .water-ring.r2 {
+    opacity: 0.35;
+    transform: scale(calc(1 + var(--level, 0.4) * 0.48));
+  }
+
+  .pebble-mic {
+    position: relative;
+    z-index: 2;
+    width: 108px;
+    height: 108px;
+    border-radius: 47% 53% 51% 49% / 49% 46% 54% 51%;
+    border: 3px solid var(--slate);
+    background: var(--slate);
+    color: var(--chalk);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background 180ms ease, transform 180ms ease;
+  }
+  .pebble-mic:hover { background: var(--moss); transform: translateY(-2px); }
+  [data-part="hero"].is-recording .pebble-mic {
+    background: var(--ochre);
+    border-color: var(--slate);
+  }
+  .pebble-mic span {
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  .live-slab {
+    margin-top: 12px;
+    min-height: 92px;
+    padding: 16px 18px;
+    background: var(--stone);
+    border-left: 4px solid var(--ochre);
+    font-family: var(--display);
+    font-size: 1.25rem;
+    line-height: 1.48;
+    color: var(--slate);
+  }
+  .live-slab:empty::before {
+    content: "Tap the stone and speak in Gujarati, Hindi, or English.";
+    color: var(--slate-mid);
+    font-family: var(--body);
+    font-size: 0.94rem;
+  }
+  .sample-note {
+    margin-top: 14px;
+    font-size: 0.84rem;
+    color: var(--slate-mid);
+  }
+
+  /* 2. ENTRY — Stepped stone ledger with verbatim proof */
+  [data-part="entry"] {
+    background: var(--chalk);
+    padding-block: clamp(44px, 6vw, 76px);
+    border-bottom: 12px solid var(--stone-deep);
+  }
+  .section-intro {
+    max-width: 58ch;
+    margin-bottom: clamp(28px, 4vw, 44px);
+  }
+  .section-intro h2 {
+    font-family: var(--display);
+    font-size: clamp(2rem, 3.6vw, 3rem);
+    font-weight: 600;
+    line-height: 1.1;
+    margin: 0 0 10px;
+    color: var(--slate);
+  }
+  .section-intro p {
+    margin: 0;
+    color: var(--slate-mid);
+  }
+
+  .entry-slab {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
+    gap: clamp(24px, 4vw, 52px);
+    align-items: start;
+  }
+  .entry-left {
+    background: var(--stone);
+    padding: clamp(24px, 3.5vw, 42px);
+    border-top: 5px solid var(--slate);
+  }
+  .entry-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+    border-bottom: 2px solid var(--stone-deep);
+  }
+  .entry-head h3 {
+    font-family: var(--display);
+    font-size: clamp(1.5rem, 2.5vw, 2.05rem);
+    font-weight: 600;
+    margin: 0;
+  }
+  .entry-meta {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    font-size: 0.9rem;
+    color: var(--slate-mid);
+  }
+  .mood-stone {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    background: var(--moss-soft);
+    color: var(--slate);
+    font-weight: 600;
+    border-radius: 2px;
+  }
+  .transcript-text {
+    font-family: var(--display);
+    font-size: clamp(1.22rem, 1.8vw, 1.42rem);
+    line-height: 1.65;
+    margin: 0;
+    color: var(--slate);
+  }
+  .transcript-text mark {
+    background: var(--ochre-soft);
+    color: var(--slate);
+    padding: 2px 5px;
+    border-bottom: 3px solid var(--ochre);
+  }
+
+  .entry-right {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .tag-panel {
+    padding: 22px;
+    background: var(--chalk);
+    border: 2px solid var(--stone-deep);
+  }
+  .tag-panel p {
+    margin: 0 0 14px;
+    font-size: 0.92rem;
+    color: var(--slate-mid);
+  }
+  .tag-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .quote-btn {
+    min-height: 44px;
+    padding: 8px 16px;
+    border: 2px solid var(--slate);
+    background: var(--chalk);
+    color: var(--slate);
+    font-size: 0.94rem;
+    font-weight: 600;
+    border-radius: 2px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition: background 150ms ease, color 150ms ease;
+  }
+  .quote-btn:hover { background: var(--stone); }
+  .quote-btn[aria-pressed="true"] {
+    background: var(--slate);
+    color: var(--chalk);
+    border-color: var(--slate);
+  }
+  .quote-kind {
+    font-size: 0.78rem;
+    font-weight: 500;
+    opacity: 0.78;
+  }
+
+  .note-ledge {
+    padding: 18px 22px;
+    background: var(--moss-soft);
+    border-left: 5px solid var(--moss);
+  }
+  .note-ledge.intention {
+    background: var(--ochre-soft);
+    border-left-color: var(--ochre);
+  }
+  .note-ledge dt {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--slate);
+    margin-bottom: 4px;
+  }
+  .note-ledge dd {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--slate);
+  }
+
+  /* 3. WEEK — Inlaid Kota courtyard floor tiles */
+  [data-part="week"] {
+    padding-block: clamp(44px, 6vw, 76px);
+    border-bottom: 12px solid var(--stone-deep);
+  }
+  .courtyard-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .tile {
+    padding: 22px;
+    background: var(--chalk);
+    border-bottom: 6px solid var(--slate-mid);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 168px;
+  }
+  .tile:nth-child(1) { grid-column: span 4; background: #EFECE2; border-bottom-color: var(--ochre); }
+  .tile:nth-child(2) { grid-column: span 4; background: #DFE4DF; border-bottom-color: var(--clay-muted); }
+  .tile:nth-child(3) { grid-column: span 4; background: #D7E5DE; border-bottom-color: var(--moss); }
+  .tile:nth-child(4) { grid-column: span 3; background: var(--chalk); border-bottom-color: #557068; }
+  .tile:nth-child(5) { grid-column: span 3; background: #DCE7DF; border-bottom-color: var(--moss); }
+  .tile:nth-child(6) { grid-column: span 3; background: #E9DFDA; border-bottom-color: var(--clay-muted); }
+  .tile:nth-child(7) { grid-column: span 3; background: #D7E5DE; border-bottom-color: var(--moss); }
+
+  .tile-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .tile-date {
+    font-family: var(--display);
+    font-size: 1.55rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .tile-day {
+    font-size: 0.9rem;
+    color: var(--slate-mid);
+    font-weight: 600;
+  }
+  .tile-title {
+    font-family: var(--display);
+    font-size: 1.25rem;
+    font-weight: 600;
+    line-height: 1.32;
+    margin: 0 0 14px;
+  }
+  .tile-mood {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--slate-mid);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tile-swatch {
+    width: 10px;
+    height: 10px;
+    display: inline-block;
+    background: var(--moss);
+  }
+  .tile[data-mood="mixed"] .tile-swatch { background: var(--ochre); }
+  .tile[data-mood="tired"] .tile-swatch { background: var(--clay-muted); }
+  .tile[data-mood="stressed"] .tile-swatch { background: var(--clay-muted); }
+  .tile[data-mood="calm"] .tile-swatch { background: #557068; }
+
+  /* 4. ASK — Stepped verandah Q&A ledges */
+  [data-part="ask"] {
+    background: var(--slate);
+    color: var(--chalk);
+    padding-block: clamp(44px, 6vw, 76px);
+  }
+  [data-part="ask"] .section-intro h2 { color: var(--chalk); }
+  [data-part="ask"] .section-intro p { color: #C5D0CC; }
+
+  .ask-steps {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
+    gap: clamp(20px, 3vw, 36px);
+    align-items: stretch;
+  }
+  .ask-found {
+    background: var(--chalk);
+    color: var(--slate);
+    padding: clamp(24px, 3.5vw, 40px);
+    border-top: 6px solid var(--ochre);
+  }
+  .ask-q {
+    font-family: var(--display);
+    font-size: clamp(1.35rem, 2.2vw, 1.75rem);
+    font-weight: 600;
+    margin: 0 0 14px;
+  }
+  .ask-a {
+    font-size: 1.04rem;
+    color: var(--slate-mid);
+    margin: 0 0 22px;
+  }
+  .cited-stone {
+    background: var(--stone);
+    padding: 18px 20px;
+    border-left: 5px solid var(--moss);
+  }
+  .cited-stone blockquote {
+    margin: 0 0 8px;
+    font-family: var(--display);
+    font-size: 1.3rem;
+    line-height: 1.45;
+    color: var(--slate);
+  }
+  .cited-stone cite {
+    font-style: normal;
+    font-size: 0.9rem;
+    color: var(--slate-mid);
+    font-weight: 600;
+  }
+
+  .ask-missing {
+    background: #273633;
+    color: var(--chalk);
+    padding: clamp(24px, 3.5vw, 40px);
+    border-top: 6px solid #6E827D;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .ask-missing .ask-q { color: var(--chalk); }
+  .missing-reply {
+    font-family: var(--display);
+    font-size: 1.6rem;
+    font-weight: 600;
+    color: var(--ochre-soft);
+    margin: 0 0 12px;
+  }
+  .missing-note {
+    font-size: 0.94rem;
+    color: #C5D0CC;
+    margin: 0;
+  }
+
+  /* 5. LETTER — Weekly courtyard letter */
+  [data-part="letter"] {
+    background: var(--chalk);
+    padding-block: clamp(44px, 6vw, 76px);
+    border-bottom: 12px solid var(--stone-deep);
+  }
+  .letter-frame {
+    display: grid;
+    grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+    gap: clamp(28px, 5vw, 64px);
+    align-items: start;
+  }
+  .letter-aside h2 {
+    font-family: var(--display);
+    font-size: clamp(2rem, 3.4vw, 2.85rem);
+    line-height: 1.08;
+    margin: 0 0 10px;
+  }
+  .letter-range {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--moss);
+    margin: 0 0 24px;
+  }
+  .listen-btn {
+    min-height: 48px;
+    padding: 0 22px;
+    border: 2px solid var(--slate);
+    background: var(--slate);
+    color: var(--chalk);
+    font-size: 0.96rem;
+    font-weight: 600;
+    border-radius: 3px;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .listen-btn:hover { background: var(--moss); border-color: var(--moss); }
+  .listen-btn[aria-pressed="true"] { background: var(--ochre); border-color: var(--slate); color: var(--chalk); }
+  .listen-bar {
+    margin-top: 16px;
+    height: 6px;
+    background: var(--stone-deep);
+    width: 100%;
+    max-width: 240px;
+    overflow: hidden;
+  }
+  .listen-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--moss);
+    transition: width 260ms linear;
+  }
+
+  .letter-sheet {
+    background: var(--stone);
+    padding: clamp(26px, 4vw, 48px);
+    border-left: 6px solid var(--ochre);
+  }
+  .letter-sheet p {
+    font-family: var(--display);
+    font-size: clamp(1.22rem, 1.8vw, 1.42rem);
+    line-height: 1.68;
+    margin: 0 0 18px;
+    max-width: 58ch;
+  }
+  .letter-sheet p:last-child { margin-bottom: 0; }
+  .letter-sheet p.is-reading {
+    background: var(--ochre-soft);
+    padding: 4px 8px;
+    margin-inline: -8px;
+  }
+
+  /* 6. APP — Calm buildable Today + Calendar screens */
+  [data-part="app"] {
+    background: var(--stone);
+    padding-block: clamp(44px, 6vw, 76px);
+  }
+  .phones-stage {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: clamp(24px, 4vw, 44px);
+    align-items: flex-start;
+  }
+  .phone {
+    width: min(390px, 100%);
+    background: var(--chalk);
+    border: 3px solid var(--slate);
+    border-radius: 26px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 18px 36px rgba(28, 39, 37, 0.08);
+  }
+  .phone-status {
+    display: flex;
+    justify-content: space-between;
+    padding: 12px 20px 6px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--slate-mid);
+  }
+  .phone-body {
+    padding: 10px 20px 18px;
+    flex: 1;
+  }
+  .phone-greet h3 {
+    font-family: var(--display);
+    font-size: 1.75rem;
+    line-height: 1.1;
+    margin: 2px 0 4px;
+  }
+  .phone-date {
+    font-size: 0.85rem;
+    color: var(--slate-mid);
+    margin: 0;
+  }
+  .phone-prompt {
+    margin: 14px 0 18px;
+    padding: 14px 16px;
+    background: var(--stone);
+    border-left: 4px solid var(--moss);
+    font-family: var(--display);
+    font-size: 1.14rem;
+    line-height: 1.38;
+  }
+  .phone-mic-row {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px 0 14px;
+    gap: 10px;
+  }
+  .app-mic-btn {
+    width: 78px;
+    height: 78px;
+    border-radius: 50%;
+    border: none;
+    background: var(--moss);
+    color: var(--chalk);
+    display: grid;
+    place-items: center;
+    box-shadow: 0 0 0 8px var(--moss-soft);
+  }
+  .app-mic-btn:hover { background: var(--slate); }
+  [data-part="app"].is-recording .app-mic-btn {
+    background: var(--ochre);
+    box-shadow: 0 0 0 12px var(--ochre-soft);
+  }
+  .phone-live {
+    font-size: 0.88rem;
+    color: var(--slate);
+    text-align: center;
+    min-height: 22px;
+  }
+  .phone-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .phone-action {
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1.5px solid var(--stone-deep);
+    background: var(--chalk);
+    color: var(--slate);
+    border-radius: 8px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .phone-section-title {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--slate-mid);
+    margin: 0 0 10px;
+  }
+  .recent-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .recent-item {
+    padding: 11px 13px;
+    background: var(--stone);
+    border-radius: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .recent-item strong {
+    display: block;
+    font-family: var(--display);
+    font-size: 1.05rem;
+    line-height: 1.25;
+  }
+  .recent-item small {
+    font-size: 0.8rem;
+    color: var(--slate-mid);
+  }
+  .recent-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--moss);
+  }
+
+  /* Second screen: Calendar */
+  .cal-month {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin: 4px 0 14px;
+  }
+  .cal-month h3 {
+    font-family: var(--display);
+    font-size: 1.65rem;
+    margin: 0;
+  }
+  .cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 6px;
+    margin-bottom: 18px;
+  }
+  .cal-dow {
+    text-align: center;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--slate-mid);
+    padding-bottom: 4px;
+  }
+  .cal-cell {
+    aspect-ratio: 1;
+    border-radius: 6px;
+    background: var(--stone);
+    display: grid;
+    place-items: center;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--slate-mid);
+  }
+  .cal-cell.happy { background: var(--moss); color: var(--chalk); }
+  .cal-cell.calm { background: var(--moss-soft); color: var(--slate); }
+  .cal-cell.mixed { background: var(--ochre-soft); color: var(--slate); }
+  .cal-cell.tired, .cal-cell.stressed { background: #E7DBD5; color: var(--slate); }
+  .cal-cell.selected { outline: 2px solid var(--slate); outline-offset: 2px; }
+
+  .cal-detail {
+    padding: 14px;
+    background: var(--stone);
+    border-left: 4px solid var(--moss);
+    margin-bottom: 12px;
+  }
+  .cal-detail h4 {
+    font-family: var(--display);
+    font-size: 1.15rem;
+    margin: 0 0 4px;
+  }
+  .cal-detail p {
+    margin: 0;
+    font-size: 0.86rem;
+    color: var(--slate-mid);
+  }
+
+  /* Tab bar */
+  .tab-bar {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: center;
+    padding: 8px 6px 12px;
+    background: var(--chalk);
+    border-top: 1.5px solid var(--stone-deep);
+  }
+  .tab-item {
+    min-height: 44px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--slate-mid);
+    background: none;
+    border: none;
+    padding: 4px 2px;
+  }
+  .tab-item.active { color: var(--slate); }
+  .tab-mic {
+    width: 44px;
+    height: 44px;
+    margin: 0 auto;
+    border-radius: 50%;
+    background: var(--slate);
+    color: var(--chalk);
+    display: grid;
+    place-items: center;
+  }
+
+  /* Footer */
+  footer {
+    background: var(--slate);
+    color: var(--chalk);
+    padding-block: 36px;
+  }
+  .footer-inner {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 18px 36px;
+    align-items: baseline;
+  }
+  .footer-brand {
+    font-family: var(--display);
+    font-size: 1.4rem;
+    font-weight: 700;
+  }
+  .footer-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.9rem;
+    color: #CBD6D2;
+  }
+
+  @media (max-width: 920px) {
+    .hero-terrace, .entry-slab, .ask-steps, .letter-frame {
+      grid-template-columns: 1fr;
+    }
+    .courtyard-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .tile:nth-child(n) { grid-column: span 1; }
+    .tile:nth-child(7) { grid-column: span 2; }
+  }
+  @media (max-width: 600px) {
+    .hero-steps { grid-template-columns: 1fr; }
+    .courtyard-grid { grid-template-columns: 1fr; }
+    .tile:nth-child(n) { grid-column: span 1; min-height: auto; }
+    .stone-well { box-shadow: 8px 8px 0 var(--stone-deep); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+
+<section data-part="hero" class="terrazzo-surface">
+  <div class="wrap">
+    <nav class="top-nav" aria-label="Primary">
+      <a class="brand" href="#top">
+        <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
+          <rect x="2" y="2" width="22" height="22" rx="3" fill="#1C2725"/>
+          <circle cx="13" cy="13" r="6" fill="#E9DFC9"/>
+          <circle cx="13" cy="13" r="2.5" fill="#9A6B1F"/>
+        </svg>
+        Aaj
+      </a>
+      <div class="nav-links">
+        <a href="#how-it-works">How it works</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#open-aaj" class="open-btn">Open Aaj</a>
+      </div>
+    </nav>
+
+    <div class="hero-terrace">
+      <div class="hero-copy">
+        <h1>Speak the day as it actually sounded</h1>
+        <p class="hero-lead">A voice diary for people whose one minute crosses Gujarati, Hindi, and English. Tap once, talk like you are sitting on the verandah at dusk, and keep your exact words.</p>
+
+        <div class="hero-steps">
+          <div class="hero-step">
+            <strong>Three languages, one breath</strong>
+            <span>No switching keyboards or picking a language first.</span>
+          </div>
+          <div class="hero-step">
+            <strong>Nothing stored as audio</strong>
+            <span>Transcribed immediately, then the recording disappears.</span>
+          </div>
+          <div class="hero-step">
+            <strong>Late nights still count</strong>
+            <span>Anything before 4 am belongs to yesterday.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stone-well">
+        <div class="well-top">
+          <span class="well-status" id="hero-status">Ready on the verandah</span>
+          <span data-timer aria-live="off">0:00</span>
+        </div>
+
+        <div class="pebble-stage">
+          <span class="water-ring r1" aria-hidden="true"></span>
+          <span class="water-ring r2" aria-hidden="true"></span>
+          <button type="button" class="pebble-mic" data-mic aria-pressed="false" aria-label="Start sample voice recording">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3"/>
+              <path d="M5 11a7 7 0 0 0 14 0"/>
+              <line x1="12" y1="18" x2="12" y2="22"/>
+            </svg>
+            <span id="hero-mic-label">Speak</span>
+          </button>
+        </div>
+
+        <div class="live-slab indic" data-live aria-live="polite"></div>
+        <p class="sample-note">Sample diary entries below show how a week looks.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="entry" id="how-it-works">
+  <div class="wrap">
+    <div class="section-intro">
+      <h2>Every person and theme points back to the line you said</h2>
+      <p>Nothing invented or psychoanalysed. Tap a name or topic to see the verbatim line from your own voice.</p>
+    </div>
+
+    <div class="entry-slab">
+      <article class="entry-left">
+        <div class="entry-head">
+          <h3 id="entry-title"></h3>
+          <div class="entry-meta">
+            <span id="entry-date"></span>
+            <span class="mood-stone" id="entry-mood"></span>
+          </div>
+        </div>
+        <p class="transcript-text indic" data-transcript id="entry-transcript"></p>
+      </article>
+
+      <aside class="entry-right">
+        <div class="tag-panel">
+          <p>Select a person or theme to highlight the exact phrase in the transcript.</p>
+          <div class="tag-group" id="entry-tags"></div>
+        </div>
+
+        <dl class="note-ledge">
+          <dt>One win from today</dt>
+          <dd id="entry-win" class="indic"></dd>
+        </dl>
+
+        <dl class="note-ledge intention">
+          <dt>Intention for tomorrow</dt>
+          <dd id="entry-intention" class="indic"></dd>
+        </dl>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<section data-part="week" class="terrazzo-surface">
+  <div class="wrap">
+    <div class="section-intro">
+      <h2>Seven days laid side by side like courtyard stone</h2>
+      <p>Each tile keeps the language you spoke that evening, its mood, and the title that summed up the day.</p>
+    </div>
+    <div class="courtyard-grid" id="week-grid"></div>
+  </div>
+</section>
+
+<section data-part="ask">
+  <div class="wrap">
+    <div class="section-intro">
+      <h2>Ask your diary a plain question</h2>
+      <p>When an answer exists, Aaj quotes the exact entry. When it does not, it tells you plainly.</p>
+    </div>
+
+    <div class="ask-steps">
+      <div class="ask-found">
+        <p class="ask-q" id="ask-q1"></p>
+        <p class="ask-a" id="ask-a1"></p>
+        <div class="cited-stone">
+          <blockquote id="ask-quote" class="indic"></blockquote>
+          <cite id="ask-from" class="indic"></cite>
+        </div>
+      </div>
+
+      <div class="ask-missing">
+        <div>
+          <p class="ask-q" id="ask-q2"></p>
+          <p class="missing-reply" id="ask-a2"></p>
+        </div>
+        <p class="missing-note">Aaj never guesses or fills in blanks from outside your entries.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="letter">
+  <div class="wrap">
+    <div class="letter-frame">
+      <div class="letter-aside">
+        <h2>Your weekly letter</h2>
+        <p class="letter-range" id="letter-range"></p>
+        <button type="button" class="listen-btn" id="listen-btn" aria-pressed="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <polygon points="6,4 20,12 6,20"/>
+          </svg>
+          <span id="listen-label">Listen to letter</span>
+        </button>
+        <div class="listen-bar" aria-hidden="true"><div class="listen-fill" id="listen-fill"></div></div>
+      </div>
+
+      <div class="letter-sheet" id="letter-body"></div>
+    </div>
+  </div>
+</section>
+
+<section data-part="app" id="open-aaj">
+  <div class="wrap">
+    <div class="section-intro">
+      <h2>Inside the app, everything stays quiet</h2>
+      <p>Open Aaj, see one gentle prompt, and talk for a minute. Your recent days and calendar stay right below.</p>
+    </div>
+
+    <div class="phones-stage">
+      <!-- Today Phone -->
+      <div class="phone" aria-label="Aaj Today screen">
+        <div class="phone-status">
+          <span>9:42</span>
+          <span>Aaj</span>
+        </div>
+        <div class="phone-body">
+          <div class="phone-greet">
+            <p class="phone-date">Monday, 28 December</p>
+            <h3>Good evening</h3>
+          </div>
+
+          <div class="phone-prompt" id="app-prompt"></div>
+
+          <div class="phone-mic-row">
+            <button type="button" class="app-mic-btn" data-mic aria-pressed="false" aria-label="Record today's entry">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="3" width="6" height="11" rx="3"/>
+                <path d="M5 11a7 7 0 0 0 14 0"/>
+                <line x1="12" y1="18" x2="12" y2="22"/>
+              </svg>
+            </button>
+            <div class="phone-live indic" data-live>Tap to speak for a minute</div>
+            <span data-timer style="font-size:0.8rem;color:#3C4D49;">0:00</span>
+          </div>
+
+          <div class="phone-actions">
+            <button type="button" class="phone-action">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20h16M7 14l7-7 3 3-7 7H7v-3z"/></svg>
+              Type instead
+            </button>
+            <button type="button" class="phone-action">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 6l1.5-2h5L16 6"/></svg>
+              Photograph a page
+            </button>
+          </div>
+
+          <h4 class="phone-section-title">Recent entries</h4>
+          <div class="recent-list" id="app-recent"></div>
+        </div>
+
+        <nav class="tab-bar" aria-label="App navigation">
+          <button type="button" class="tab-item active">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+            Today
+          </button>
+          <button type="button" class="tab-item">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+            Calendar
+          </button>
+          <button type="button" class="tab-item" aria-label="Record">
+            <span class="tab-mic">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/></svg>
+            </span>
+          </button>
+          <button type="button" class="tab-item">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>
+            Insights
+          </button>
+          <button type="button" class="tab-item">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+            Letter
+          </button>
+        </nav>
+      </div>
+
+      <!-- Second Screen: Calendar -->
+      <div class="phone" aria-label="Aaj Calendar screen">
+        <div class="phone-status">
+          <span>9:42</span>
+          <span>Calendar</span>
+        </div>
+        <div class="phone-body">
+          <div class="cal-month">
+            <h3>December</h3>
+            <span style="font-size:0.86rem;color:#3C4D49;">7 days spoken</span>
+          </div>
+
+          <div class="cal-grid" id="cal-grid"></div>
+
+          <div class="cal-detail">
+            <h4 class="indic">ભજીયાં અને જૂની નોટબુક</h4>
+            <p class="indic">Wed 23 Dec, happy, with Rohan. Win: એક-બે તો પૂરાં પણ થઈ ગયાં છે</p>
+          </div>
+          <div class="cal-detail" style="border-left-color:#9A6B1F;">
+            <h4 class="indic">બા નો ફોન, ગરમ દૂધ</h4>
+            <p class="indic">Sat 19 Dec, mixed, with Baa. Win: અધૂરું કામ પૂરું કર્યું</p>
+          </div>
+        </div>
+
+        <nav class="tab-bar" aria-label="App navigation">
+          <button type="button" class="tab-item">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+            Today
+          </button>
+          <button type="button" class="tab-item active">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+            Calendar
+          </button>
+          <button type="button" class="tab-item" aria-label="Record">
+            <span class="tab-mic">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/></svg>
+            </span>
+          </button>
+          <button type="button" class="tab-item">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>
+            Insights
+          </button>
+          <button type="button" class="tab-item">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+            Letter
+          </button>
+        </nav>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer id="privacy">
+  <div class="wrap footer-inner">
+    <span class="footer-brand">Aaj</span>
+    <ul class="footer-facts">
+      <li>No account required</li>
+      <li>Recordings are transcribed and never stored</li>
+      <li>Entries before 4 am count for the previous day</li>
+      <li>Works in 10 Indian languages and English</li>
+    </ul>
+  </div>
+</footer>
+
+<script src="../kit.js"></script>
+<script>
+  (function () {
+    const { entry, week, ask, letter, prompt } = window.AAJ;
+
+    document.getElementById("entry-title").textContent = entry.title;
+    document.getElementById("entry-date").textContent = entry.date;
+    document.getElementById("entry-mood").textContent = "Mood: " + entry.mood;
+    document.getElementById("entry-transcript").textContent = entry.transcript;
+    document.getElementById("entry-win").textContent = entry.win;
+    document.getElementById("entry-intention").textContent = entry.intention;
+
+    const tagsEl = document.getElementById("entry-tags");
+    entry.tags.forEach((t) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "quote-btn";
+      btn.dataset.quote = t.quote;
+      btn.setAttribute("aria-pressed", "false");
+      btn.innerHTML = `<span>${t.name}</span><span class="quote-kind">${t.kind}</span>`;
+      tagsEl.appendChild(btn);
+    });
+
+    const weekGrid = document.getElementById("week-grid");
+    week.forEach((item) => {
+      const card = document.createElement("article");
+      card.className = "tile";
+      card.dataset.mood = item.mood;
+      card.innerHTML = `
+        <div class="tile-top">
+          <span class="tile-date">${item.d} Dec</span>
+          <span class="tile-day">${item.day}</span>
+        </div>
+        <h3 class="tile-title indic">${item.title}</h3>
+        <div class="tile-mood"><span class="tile-swatch" aria-hidden="true"></span>${item.mood}</div>
+      `;
+      weekGrid.appendChild(card);
+    });
+
+    document.getElementById("ask-q1").textContent = ask.q;
+    document.getElementById("ask-a1").textContent = ask.a;
+    document.getElementById("ask-quote").textContent = "“" + ask.quote + "”";
+    document.getElementById("ask-from").textContent = "From: " + ask.from;
+    document.getElementById("ask-q2").textContent = ask.q2;
+    document.getElementById("ask-a2").textContent = ask.a2;
+
+    document.getElementById("letter-range").textContent = letter.range;
+    const letterBody = document.getElementById("letter-body");
+    letter.text.forEach((p) => {
+      const el = document.createElement("p");
+      el.textContent = p;
+      letterBody.appendChild(el);
+    });
+
+    // Interactive Listen button for Letter
+    const listenBtn = document.getElementById("listen-btn");
+    const listenLabel = document.getElementById("listen-label");
+    const listenFill = document.getElementById("listen-fill");
+    let listenTimer = null, listenStep = 0;
+    listenBtn.addEventListener("click", () => {
+      const paras = [...letterBody.querySelectorAll("p")];
+      if (listenTimer) {
+        clearInterval(listenTimer);
+        listenTimer = null;
+        listenBtn.setAttribute("aria-pressed", "false");
+        listenLabel.textContent = "Listen to letter";
+        paras.forEach((p) => p.classList.remove("is-reading"));
+        return;
+      }
+      listenStep = 0;
+      listenBtn.setAttribute("aria-pressed", "true");
+      listenLabel.textContent = "Pause reading";
+      const tick = () => {
+        const pct = Math.min(100, Math.round(((listenStep + 1) / 30) * 100));
+        listenFill.style.width = pct + "%";
+        const idx = Math.min(paras.length - 1, Math.floor((listenStep / 30) * paras.length));
+        paras.forEach((p, i) => p.classList.toggle("is-reading", i === idx));
+        listenStep++;
+        if (listenStep > 30) {
+          clearInterval(listenTimer);
+          listenTimer = null;
+          listenBtn.setAttribute("aria-pressed", "false");
+          listenLabel.textContent = "Listen again";
+          paras.forEach((p) => p.classList.remove("is-reading"));
+        }
+      };
+      tick();
+      listenTimer = setInterval(tick, 240);
+    });
+
+    // App screens
+    document.getElementById("app-prompt").textContent = prompt.en;
+    const recentEl = document.getElementById("app-recent");
+    week.slice(4).reverse().forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "recent-item";
+      const dotColor = item.mood === "happy" ? "#36574E" : item.mood === "stressed" ? "#8C4A32" : "#9A6B1F";
+      row.innerHTML = `
+        <div>
+          <strong class="indic">${item.title}</strong>
+          <small>${item.day} ${item.d} Dec, ${item.mood}</small>
+        </div>
+        <span class="recent-dot" style="background:${dotColor}" aria-hidden="true"></span>
+      `;
+      recentEl.appendChild(row);
+    });
+
+    // Calendar grid for December (1st is Tue in 2026)
+    const calGrid = document.getElementById("cal-grid");
+    ["S", "M", "T", "W", "T", "F", "S"].forEach((d) => {
+      const h = document.createElement("div");
+      h.className = "cal-dow";
+      h.textContent = d;
+      calGrid.appendChild(h);
+    });
+    const moodByDay = Object.fromEntries(week.map((w) => [w.d, w.mood]));
+    for (let blank = 0; blank < 2; blank++) {
+      calGrid.appendChild(document.createElement("div"));
+    }
+    for (let d = 1; d <= 31; d++) {
+      const c = document.createElement("div");
+      c.className = "cal-cell" + (moodByDay[d] ? " " + moodByDay[d] : "") + (d === 23 ? " selected" : "");
+      c.textContent = d;
+      calGrid.appendChild(c);
+    }
+
+    // Sync hero status text with kit.js recording state
+    const hero = document.querySelector('[data-part="hero"]');
+    const statusEl = document.getElementById("hero-status");
+    const micLabel = document.getElementById("hero-mic-label");
+    new MutationObserver(() => {
+      if (hero.classList.contains("is-recording")) {
+        statusEl.textContent = "Listening across languages";
+        micLabel.textContent = "Stop";
+      } else if (hero.classList.contains("is-done")) {
+        statusEl.textContent = "Transcribed. Audio discarded.";
+        micLabel.textContent = "Speak";
+      }
+    }).observe(hero, { attributes: true, attributeFilter: ["class"] });
+  })();
+</script>
+</body>
+</html>

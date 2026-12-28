@@ -1,0 +1,1016 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bahi Khata</title>
+<meta name="concept" content="A stitched red-cloth ledger opening onto pale duck-egg ruled pages written in royal fountain-pen ink.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Mukta+Vaani:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600&family=Noto+Serif+Gujarati:wght@500;600;700&family=Tiro+Devanagari+Hindi:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --cloth: #9C2222;
+    --cloth-dark: #6D1515;
+    --ledger: #E5F0EC;
+    --paper: #F6FBF9;
+    --ink: #152A54;
+    --ink-soft: #3D527A;
+    --rule: #8CB2A8;
+    --rule-red: #C76A6A;
+    --highlight: #F5E7A8;
+    --serif: "Tiro Devanagari Hindi", "Noto Serif Gujarati", serif;
+    --sans: "Mukta Vaani", "Noto Sans Devanagari", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--ledger);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.6;
+    overflow-x: clip;
+  }
+  .indic { letter-spacing: 0 !important; }
+  button { font-family: inherit; cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--cloth); outline-offset: 3px; }
+
+  .wrap {
+    width: 100%;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding-inline: clamp(18px, 4vw, 52px);
+  }
+
+  /* 1. HERO — Open Bahi Khata spread with red cloth spine */
+  [data-part="hero"] {
+    background: var(--cloth);
+    color: var(--paper);
+    padding-bottom: clamp(44px, 6vw, 80px);
+    position: relative;
+  }
+  .khata-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding-block: 20px;
+    flex-wrap: wrap;
+  }
+  .khata-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--paper);
+    font-family: var(--serif);
+    font-size: 1.9rem;
+    font-weight: 700;
+  }
+  .khata-links {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .khata-links a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 14px;
+    text-decoration: none;
+    color: #F4DFDF;
+    font-weight: 500;
+    border-radius: 4px;
+  }
+  .khata-links a:hover { background: rgba(255, 255, 255, 0.12); color: #FFFFFF; }
+  .khata-links a.open-cta {
+    background: var(--paper);
+    color: var(--cloth-dark);
+    font-weight: 700;
+    padding: 0 20px;
+  }
+
+  .ledger-spread {
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: minmax(0, 0.92fr) 36px minmax(0, 1.08fr);
+    background: var(--paper);
+    color: var(--ink);
+    border: 4px solid var(--cloth-dark);
+    box-shadow: 0 20px 44px rgba(45, 10, 10, 0.28);
+  }
+  .spread-left {
+    padding: clamp(26px, 4vw, 46px);
+    background: var(--ledger);
+    background-image: linear-gradient(transparent 31px, rgba(140, 178, 168, 0.45) 32px);
+    background-size: 100% 32px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .spread-left h1 {
+    font-family: var(--serif);
+    font-size: clamp(2.3rem, 4.4vw, 3.6rem);
+    line-height: 1.12;
+    margin: 0 0 18px;
+    color: var(--ink);
+  }
+  .spread-left p {
+    margin: 0 0 22px;
+    font-size: 1.04rem;
+    color: var(--ink-soft);
+    max-width: 40ch;
+  }
+  .ledger-pledges {
+    margin: 0;
+    padding: 16px 0 0;
+    list-style: none;
+    border-top: 2px solid var(--rule-red);
+    display: grid;
+    gap: 8px;
+    font-size: 0.94rem;
+    font-weight: 500;
+  }
+
+  /* Stitched white-cord spine */
+  .stitched-spine {
+    background: var(--cloth-dark);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-evenly;
+    padding-block: 18px;
+  }
+  .cord-stitch {
+    width: 24px;
+    height: 4px;
+    background: var(--paper);
+    border-radius: 2px;
+    box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+  }
+
+  .spread-right {
+    padding: clamp(26px, 4vw, 46px);
+    background: var(--paper);
+    border-left: 2px solid var(--rule-red);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .mic-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-bottom: 2px solid var(--rule);
+    padding-bottom: 10px;
+  }
+  .mic-head span { font-weight: 600; color: var(--ink-soft); }
+  [data-timer] {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    color: var(--cloth);
+  }
+  .cord-mic-wrap {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  .seal-mic {
+    width: 88px;
+    height: 88px;
+    border-radius: 50%;
+    border: 3px dashed var(--paper);
+    outline: 4px solid var(--cloth);
+    background: var(--cloth);
+    color: var(--paper);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    transition: transform 120ms ease, background 150ms ease;
+  }
+  .seal-mic:hover { background: var(--cloth-dark); }
+  [data-part="hero"].is-recording .seal-mic {
+    transform: scale(calc(1 + var(--level, 0.4) * 0.14));
+    background: var(--ink);
+    outline-color: var(--ink);
+  }
+  .live-folio {
+    min-height: 112px;
+    padding: 16px 18px;
+    background: var(--ledger);
+    border-top: 2px solid var(--rule);
+    border-bottom: 2px solid var(--rule);
+    font-family: var(--serif);
+    font-size: 1.2rem;
+    line-height: 1.6;
+    color: var(--ink);
+  }
+  .live-folio:empty::before {
+    content: "Tap the red seal and speak in your own mix of languages.";
+    color: var(--ink-soft);
+    font-family: var(--sans);
+    font-size: 0.96rem;
+  }
+
+  /* 2. ENTRY — Double-column ledger page */
+  [data-part="entry"] {
+    padding-block: clamp(56px, 8vw, 92px);
+    background: var(--paper);
+    border-bottom: 4px solid var(--cloth);
+  }
+  .page-heading {
+    margin-bottom: clamp(24px, 4vw, 38px);
+  }
+  .page-heading h2 {
+    font-family: var(--serif);
+    font-size: clamp(2rem, 3.4vw, 2.85rem);
+    line-height: 1.14;
+    margin: 0 0 8px;
+  }
+  .page-heading p {
+    margin: 0;
+    color: var(--ink-soft);
+    max-width: 56ch;
+  }
+
+  .khata-table {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.85fr);
+    border: 2px solid var(--ink);
+    background: var(--ledger);
+  }
+  .particulars {
+    padding: clamp(22px, 3.5vw, 38px);
+    border-right: 2px solid var(--rule-red);
+  }
+  .part-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+    border-bottom: 2px solid var(--rule);
+  }
+  .part-top h3 {
+    font-family: var(--serif);
+    font-size: clamp(1.4rem, 2.3vw, 1.85rem);
+    margin: 0;
+  }
+  .ink-transcript {
+    font-family: var(--serif);
+    font-size: clamp(1.12rem, 1.6vw, 1.28rem);
+    line-height: 1.78;
+    margin: 0;
+    color: var(--ink);
+  }
+  .ink-transcript mark {
+    background: var(--highlight);
+    color: var(--ink);
+    padding: 2px 4px;
+    border-bottom: 2px solid var(--cloth);
+  }
+
+  .side-accounts {
+    background: var(--paper);
+    padding: clamp(20px, 3vw, 30px);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .tag-cluster {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .folio-tag {
+    min-height: 44px;
+    padding: 6px 14px;
+    border: 2px solid var(--ink);
+    background: var(--paper);
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 0.92rem;
+    border-radius: 2px;
+  }
+  .folio-tag[aria-pressed="true"] {
+    background: var(--cloth);
+    border-color: var(--cloth);
+    color: var(--paper);
+  }
+  .account-line {
+    padding: 14px 16px;
+    background: var(--ledger);
+    border-left: 4px solid var(--ink);
+  }
+  .account-line.next { border-left-color: var(--cloth); }
+  .account-line strong { display: block; font-size: 0.88rem; color: var(--ink-soft); margin-bottom: 4px; }
+  .account-line p { margin: 0; font-weight: 500; }
+
+  /* 3. WEEK — Stitched 7-row vertical tally ledger */
+  [data-part="week"] {
+    padding-block: clamp(56px, 8vw, 92px);
+    background: var(--ledger);
+    border-bottom: 4px solid var(--cloth);
+  }
+  .tally-sheet {
+    background: var(--paper);
+    border: 2px solid var(--ink);
+  }
+  .tally-row {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr) 150px;
+    align-items: center;
+    gap: 16px;
+    padding: 16px 22px;
+    border-bottom: 1.5px solid var(--rule);
+  }
+  .tally-row:last-child { border-bottom: none; }
+  .tally-date {
+    font-weight: 700;
+    color: var(--cloth);
+    font-size: 0.98rem;
+  }
+  .tally-title {
+    font-family: var(--serif);
+    font-size: 1.2rem;
+    margin: 0;
+  }
+  .tally-mood-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    font-size: 0.9rem;
+    font-weight: 600;
+  }
+  .tally-bar {
+    height: 10px;
+    border-radius: 2px;
+    background: var(--ink);
+  }
+
+  /* 4. ASK — Pinned audit slips */
+  [data-part="ask"] {
+    padding-block: clamp(56px, 8vw, 92px);
+    background: var(--ink);
+    color: var(--paper);
+  }
+  [data-part="ask"] .page-heading h2 { color: var(--paper); }
+  [data-part="ask"] .page-heading p { color: #C5D3EB; }
+
+  .audit-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.8fr);
+    gap: 24px;
+  }
+  .audit-slip {
+    background: var(--paper);
+    color: var(--ink);
+    padding: clamp(22px, 3.2vw, 36px);
+    border-top: 6px solid var(--cloth);
+  }
+  .audit-slip h3 {
+    font-family: var(--serif);
+    font-size: clamp(1.3rem, 2.2vw, 1.7rem);
+    margin: 0 0 12px;
+  }
+  .audit-slip p { margin: 0 0 18px; color: var(--ink-soft); }
+  .audit-cite {
+    background: var(--ledger);
+    padding: 16px 18px;
+    border-left: 4px solid var(--cloth);
+  }
+  .audit-cite blockquote {
+    margin: 0 0 6px;
+    font-family: var(--serif);
+    font-size: 1.2rem;
+    color: var(--ink);
+  }
+  .audit-cite cite { font-style: normal; font-size: 0.88rem; color: var(--ink-soft); font-weight: 600; }
+
+  .audit-empty {
+    background: #223B6D;
+    padding: clamp(22px, 3.2vw, 36px);
+    border-top: 6px solid var(--rule);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .audit-empty h3 { font-family: var(--serif); font-size: 1.45rem; margin: 0 0 14px; }
+  .empty-stamp {
+    font-family: var(--serif);
+    font-size: 1.55rem;
+    color: var(--highlight);
+    margin: 0 0 12px;
+  }
+
+  /* 5. LETTER — Weekly closing sheet */
+  [data-part="letter"] {
+    padding-block: clamp(56px, 8vw, 92px);
+    background: var(--paper);
+    border-bottom: 4px solid var(--cloth);
+  }
+  .closing-sheet {
+    max-width: 820px;
+    margin: 0 auto;
+    background: var(--ledger);
+    border: 2px solid var(--ink);
+    padding: clamp(24px, 4.5vw, 48px);
+    position: relative;
+  }
+  .closing-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    padding-bottom: 18px;
+    margin-bottom: 24px;
+    border-bottom: 2px solid var(--rule-red);
+  }
+  .closing-top h2 {
+    font-family: var(--serif);
+    font-size: clamp(1.8rem, 3vw, 2.4rem);
+    margin: 0;
+  }
+  .khata-listen {
+    min-height: 46px;
+    padding: 0 20px;
+    border: 2px solid var(--cloth);
+    background: var(--cloth);
+    color: var(--paper);
+    font-weight: 700;
+    font-size: 0.95rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 3px;
+  }
+  .khata-listen[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); }
+  .closing-body p {
+    font-family: var(--serif);
+    font-size: clamp(1.12rem, 1.6vw, 1.26rem);
+    line-height: 1.78;
+    margin: 0 0 18px;
+  }
+  .closing-body p:last-child { margin-bottom: 0; }
+  .closing-body p.reading-now { background: var(--highlight); padding: 4px 8px; margin-inline: -8px; }
+
+  /* 6. APP — Calm duck-egg & ink Today + Calendar phones */
+  [data-part="app"] {
+    padding-block: clamp(56px, 8vw, 92px);
+    background: var(--ledger);
+  }
+  .khata-phones {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: clamp(24px, 4vw, 44px);
+  }
+  .k-phone {
+    width: min(390px, 100%);
+    background: var(--paper);
+    border: 3px solid var(--ink);
+    border-radius: 26px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .k-status {
+    display: flex;
+    justify-content: space-between;
+    padding: 12px 20px 6px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--ink-soft);
+  }
+  .k-body { padding: 8px 20px 18px; flex: 1; }
+  .k-body h3 { font-family: var(--serif); font-size: 1.65rem; margin: 2px 0 4px; }
+  .k-prompt {
+    margin: 12px 0 16px;
+    padding: 13px 15px;
+    background: var(--ledger);
+    border-left: 4px solid var(--cloth);
+    font-family: var(--serif);
+    font-size: 1.06rem;
+  }
+  .k-mic-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0 14px;
+  }
+  .k-mic-btn {
+    width: 74px;
+    height: 74px;
+    border-radius: 50%;
+    border: none;
+    background: var(--cloth);
+    color: var(--paper);
+    display: grid;
+    place-items: center;
+    box-shadow: 0 0 0 8px rgba(156, 34, 34, 0.14);
+  }
+  [data-part="app"].is-recording .k-mic-btn { background: var(--ink); }
+  .k-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 8px 0 16px;
+  }
+  .k-act {
+    min-height: 44px;
+    border: 1.5px solid var(--rule);
+    background: var(--paper);
+    color: var(--ink);
+    border-radius: 8px;
+    font-size: 0.84rem;
+    font-weight: 600;
+  }
+  .k-entry {
+    padding: 10px 12px;
+    border-bottom: 1.5px solid var(--rule);
+  }
+  .k-entry:last-child { border-bottom: none; }
+  .k-entry strong { display: block; font-family: var(--serif); font-size: 1.02rem; }
+  .k-entry span { font-size: 0.8rem; color: var(--ink-soft); }
+
+  .k-cal-list {
+    display: flex;
+    flex-direction: column;
+    border-top: 2px solid var(--rule-red);
+  }
+  .k-cal-item {
+    display: grid;
+    grid-template-columns: 54px 1fr;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--rule);
+    align-items: baseline;
+  }
+  .k-cal-item strong { color: var(--cloth); font-size: 0.9rem; }
+  .k-cal-item span { font-family: var(--serif); font-size: 0.98rem; display: block; }
+  .k-cal-item small { font-size: 0.78rem; color: var(--ink-soft); }
+
+  .k-tabs {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: center;
+    padding: 8px 6px 12px;
+    border-top: 1.5px solid var(--rule);
+    background: var(--paper);
+  }
+  .k-tab {
+    min-height: 44px;
+    border: none;
+    background: none;
+    color: var(--ink-soft);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 0.72rem;
+    font-weight: 600;
+  }
+  .k-tab.active { color: var(--cloth); }
+  .k-tab-mic {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--ink);
+    color: var(--paper);
+    display: grid;
+    place-items: center;
+  }
+
+  footer {
+    background: var(--cloth-dark);
+    color: #F4E3E3;
+    padding-block: 34px;
+  }
+  .foot-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 16px 32px;
+    align-items: baseline;
+  }
+  .foot-grid ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 24px;
+    font-size: 0.9rem;
+  }
+
+  @media (max-width: 900px) {
+    .ledger-spread { grid-template-columns: 1fr; }
+    .stitched-spine {
+      flex-direction: row;
+      padding: 10px 18px;
+    }
+    .cord-stitch { width: 4px; height: 20px; }
+    .spread-right { border-left: none; }
+    .khata-table, .audit-grid { grid-template-columns: 1fr; }
+    .particulars { border-right: none; border-bottom: 2px solid var(--rule-red); }
+  }
+  @media (max-width: 600px) {
+    .tally-row { grid-template-columns: 1fr; gap: 6px; }
+    .tally-mood-wrap { justify-content: flex-start; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+
+<section data-part="hero">
+  <div class="wrap">
+    <nav class="khata-nav" aria-label="Primary">
+      <a href="#top" class="khata-brand">
+        <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2" y="2" width="20" height="20" rx="2" fill="#F6FBF9"/>
+          <line x1="8" y1="2" x2="8" y2="22" stroke="#9C2222" stroke-width="2.5"/>
+          <line x1="11" y1="9" x2="19" y2="9" stroke="#152A54" stroke-width="1.8"/>
+          <line x1="11" y1="14" x2="18" y2="14" stroke="#152A54" stroke-width="1.8"/>
+        </svg>
+        Aaj
+      </a>
+      <div class="khata-links">
+        <a href="#ledger-entry">How it works</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#ledger-app" class="open-cta">Open Aaj</a>
+      </div>
+    </nav>
+
+    <div class="ledger-spread">
+      <div class="spread-left">
+        <div>
+          <h1>Keep an honest account of your day, in every language you speak</h1>
+          <p>Aaj listens for a minute in Gujarati, Hindi, Hinglish, or English, writes down your exact words, and never stores the recording.</p>
+        </div>
+        <ul class="ledger-pledges">
+          <li>No account required — open and speak</li>
+          <li>Entries before 4 am are posted to the previous day</li>
+          <li>Sample entries below show a single week</li>
+        </ul>
+      </div>
+
+      <div class="stitched-spine" aria-hidden="true">
+        <span class="cord-stitch"></span>
+        <span class="cord-stitch"></span>
+        <span class="cord-stitch"></span>
+        <span class="cord-stitch"></span>
+        <span class="cord-stitch"></span>
+      </div>
+
+      <div class="spread-right">
+        <div class="mic-head">
+          <span id="khata-state">Today’s page is open</span>
+          <span data-timer>0:00</span>
+        </div>
+
+        <div class="cord-mic-wrap">
+          <button type="button" class="seal-mic" data-mic aria-pressed="false" aria-label="Record sample voice entry">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3"/>
+              <path d="M5 11a7 7 0 0 0 14 0"/>
+              <line x1="12" y1="18" x2="12" y2="22"/>
+            </svg>
+          </button>
+          <div>
+            <strong style="display:block;font-size:1.1rem;" id="khata-mic-head">Tap the seal to talk</strong>
+            <span style="font-size:0.92rem;color:#3D527A;">Watch a live three-language entry write itself on the ruled page.</span>
+          </div>
+        </div>
+
+        <div class="live-folio indic" data-live aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="entry" id="ledger-entry">
+  <div class="wrap">
+    <div class="page-heading">
+      <h2>Every tag is backed by the line you actually spoke</h2>
+      <p>Select a person or theme in the side column to underline the exact phrase inside your transcript.</p>
+    </div>
+
+    <div class="khata-table">
+      <div class="particulars">
+        <div class="part-top">
+          <div>
+            <h3 id="b-title"></h3>
+            <div style="font-size:0.92rem;color:#3D527A;" id="b-date"></div>
+          </div>
+          <span style="font-weight:700;color:#9C2222;" id="b-mood"></span>
+        </div>
+        <p class="ink-transcript indic" data-transcript id="b-transcript"></p>
+      </div>
+
+      <aside class="side-accounts">
+        <div>
+          <strong style="display:block;margin-bottom:10px;font-size:0.92rem;">People and themes cited</strong>
+          <div class="tag-cluster" id="b-tags"></div>
+        </div>
+
+        <div class="account-line">
+          <strong>One win recorded</strong>
+          <p id="b-win" class="indic"></p>
+        </div>
+
+        <div class="account-line next">
+          <strong>Intention carried to tomorrow</strong>
+          <p id="b-intention" class="indic"></p>
+        </div>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<section data-part="week">
+  <div class="wrap">
+    <div class="page-heading">
+      <h2>Seven days tallied in order</h2>
+      <p>Each line carries the script you spoke and the weight of the day beside it.</p>
+    </div>
+
+    <div class="tally-sheet" id="tally-sheet"></div>
+  </div>
+</section>
+
+<section data-part="ask">
+  <div class="wrap">
+    <div class="page-heading">
+      <h2>Check the ledger with a plain question</h2>
+      <p>Answers come with the exact entry and quote. Missing facts stay honestly blank.</p>
+    </div>
+
+    <div class="audit-grid">
+      <div class="audit-slip">
+        <h3 id="bk-q1"></h3>
+        <p id="bk-a1"></p>
+        <div class="audit-cite">
+          <blockquote id="bk-quote" class="indic"></blockquote>
+          <cite id="bk-from" class="indic"></cite>
+        </div>
+      </div>
+
+      <div class="audit-empty">
+        <div>
+          <h3 id="bk-q2"></h3>
+          <p class="empty-stamp" id="bk-a2"></p>
+        </div>
+        <p style="margin:0;color:#C5D3EB;font-size:0.92rem;">Aaj refuses to fill in what you never logged.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section data-part="letter">
+  <div class="wrap">
+    <div class="closing-sheet">
+      <div class="closing-top">
+        <div>
+          <h2>Weekly closing letter</h2>
+          <span style="color:#3D527A;font-weight:600;" id="bk-range"></span>
+        </div>
+        <button type="button" class="khata-listen" id="bk-listen" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg>
+          <span id="bk-listen-text">Listen</span>
+        </button>
+      </div>
+      <div class="closing-body" id="bk-letter"></div>
+    </div>
+  </div>
+</section>
+
+<section data-part="app" id="ledger-app">
+  <div class="wrap">
+    <div class="page-heading">
+      <h2>Your daily pocket khata</h2>
+      <p>Calm, fast, and uncluttered: speak, type, or photograph a handwritten page whenever the day ends.</p>
+    </div>
+
+    <div class="khata-phones">
+      <div class="k-phone" aria-label="Aaj Today screen">
+        <div class="k-status"><span>10:08</span><span>Aaj</span></div>
+        <div class="k-body">
+          <span style="font-size:0.84rem;color:#3D527A;">Monday, 28 December</span>
+          <h3>Shubh sandhya</h3>
+          <div class="k-prompt" id="bk-prompt"></div>
+
+          <div class="k-mic-box">
+            <button type="button" class="k-mic-btn" data-mic aria-pressed="false" aria-label="Start recording">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="9" y="3" width="6" height="11" rx="3"/>
+                <path d="M5 11a7 7 0 0 0 14 0"/>
+                <line x1="12" y1="18" x2="12" y2="22"/>
+              </svg>
+            </button>
+            <div data-live class="indic" style="font-size:0.86rem;text-align:center;min-height:20px;">Speak for a minute in any language</div>
+            <span data-timer style="font-size:0.8rem;color:#3D527A;">0:00</span>
+          </div>
+
+          <div class="k-actions">
+            <button type="button" class="k-act">Prefer typing</button>
+            <button type="button" class="k-act">Photograph a page</button>
+          </div>
+
+          <strong style="display:block;font-size:0.84rem;color:#3D527A;margin-bottom:6px;">Recent entries</strong>
+          <div id="bk-recent"></div>
+        </div>
+
+        <nav class="k-tabs" aria-label="App navigation">
+          <button type="button" class="k-tab active">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/></svg>
+            Today
+          </button>
+          <button type="button" class="k-tab">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>
+            Calendar
+          </button>
+          <button type="button" class="k-tab" aria-label="Record">
+            <span class="k-tab-mic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/></svg></span>
+          </button>
+          <button type="button" class="k-tab">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>
+            Insights
+          </button>
+          <button type="button" class="k-tab">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+            Letter
+          </button>
+        </nav>
+      </div>
+
+      <!-- Second screen: Calendar ledger list -->
+      <div class="k-phone" aria-label="Aaj Calendar ledger screen">
+        <div class="k-status"><span>10:08</span><span>Calendar</span></div>
+        <div class="k-body">
+          <span style="font-size:0.84rem;color:#3D527A;">December register</span>
+          <h3>19 to 25 Dec</h3>
+          <div class="k-cal-list" id="bk-cal-list"></div>
+        </div>
+
+        <nav class="k-tabs" aria-label="App navigation">
+          <button type="button" class="k-tab">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/></svg>
+            Today
+          </button>
+          <button type="button" class="k-tab active">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/></svg>
+            Calendar
+          </button>
+          <button type="button" class="k-tab" aria-label="Record">
+            <span class="k-tab-mic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/></svg></span>
+          </button>
+          <button type="button" class="k-tab">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/></svg>
+            Insights
+          </button>
+          <button type="button" class="k-tab">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+            Letter
+          </button>
+        </nav>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer id="privacy">
+  <div class="wrap foot-grid">
+    <strong style="font-family:var(--serif);font-size:1.5rem;">Aaj</strong>
+    <ul>
+      <li>No account</li>
+      <li>Recording is transcribed and never stored</li>
+      <li>Entries before 4 am count for the previous day</li>
+      <li>Works in 10 Indian languages and English</li>
+    </ul>
+  </div>
+</footer>
+
+<script src="../kit.js"></script>
+<script>
+  (function () {
+    const { entry, week, ask, letter, prompt } = window.AAJ;
+    document.getElementById("b-title").textContent = entry.title;
+    document.getElementById("b-date").textContent = entry.date;
+    document.getElementById("b-mood").textContent = "Mood: " + entry.mood;
+    document.getElementById("b-transcript").textContent = entry.transcript;
+    document.getElementById("b-win").textContent = entry.win;
+    document.getElementById("b-intention").textContent = entry.intention;
+
+    const tagsEl = document.getElementById("b-tags");
+    entry.tags.forEach((t) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "folio-tag";
+      btn.dataset.quote = t.quote;
+      btn.setAttribute("aria-pressed", "false");
+      btn.textContent = t.name;
+      tagsEl.appendChild(btn);
+    });
+
+    const tally = document.getElementById("tally-sheet");
+    week.forEach((w) => {
+      const width = Math.max(18, (w.score + 3) * 14);
+      const col = w.score > 0 ? "#152A54" : w.score < 0 ? "#9C2222" : "#6A7C76";
+      const row = document.createElement("div");
+      row.className = "tally-row";
+      row.innerHTML = `
+        <span class="tally-date">${w.day} ${w.d} Dec</span>
+        <h3 class="tally-title indic">${w.title}</h3>
+        <div class="tally-mood-wrap">
+          <span>${w.mood}</span>
+          <span class="tally-bar" style="width:${width}px;background:${col}" aria-hidden="true"></span>
+        </div>
+      `;
+      tally.appendChild(row);
+    });
+
+    document.getElementById("bk-q1").textContent = ask.q;
+    document.getElementById("bk-a1").textContent = ask.a;
+    document.getElementById("bk-quote").textContent = "“" + ask.quote + "”";
+    document.getElementById("bk-from").textContent = "Entry: " + ask.from;
+    document.getElementById("bk-q2").textContent = ask.q2;
+    document.getElementById("bk-a2").textContent = ask.a2;
+
+    document.getElementById("bk-range").textContent = letter.range;
+    const lb = document.getElementById("bk-letter");
+    letter.text.forEach((t) => {
+      const p = document.createElement("p");
+      p.textContent = t;
+      lb.appendChild(p);
+    });
+
+    const lBtn = document.getElementById("bk-listen");
+    const lTxt = document.getElementById("bk-listen-text");
+    let lt = null, ls = 0;
+    lBtn.addEventListener("click", () => {
+      const ps = [...lb.querySelectorAll("p")];
+      if (lt) {
+        clearInterval(lt); lt = null;
+        lBtn.setAttribute("aria-pressed", "false");
+        lTxt.textContent = "Listen";
+        ps.forEach((p) => p.classList.remove("reading-now"));
+        return;
+      }
+      ls = 0;
+      lBtn.setAttribute("aria-pressed", "true");
+      lTxt.textContent = "Pause";
+      lt = setInterval(() => {
+        const idx = Math.min(ps.length - 1, Math.floor(ls / 6));
+        ps.forEach((p, i) => p.classList.toggle("reading-now", i === idx));
+        ls++;
+        if (ls >= ps.length * 6) {
+          clearInterval(lt); lt = null;
+          lBtn.setAttribute("aria-pressed", "false");
+          lTxt.textContent = "Listen again";
+          ps.forEach((p) => p.classList.remove("reading-now"));
+        }
+      }, 320);
+    });
+
+    document.getElementById("bk-prompt").textContent = prompt.en;
+    const rec = document.getElementById("bk-recent");
+    week.slice(4).reverse().forEach((w) => {
+      const el = document.createElement("div");
+      el.className = "k-entry";
+      el.innerHTML = `<strong class="indic">${w.title}</strong><span>${w.day} ${w.d} Dec, ${w.mood}</span>`;
+      rec.appendChild(el);
+    });
+
+    const cal = document.getElementById("bk-cal-list");
+    week.forEach((w) => {
+      const el = document.createElement("div");
+      el.className = "k-cal-item";
+      el.innerHTML = `<strong>${w.d} ${w.day}</strong><div><span class="indic">${w.title}</span><small>${w.mood}</small></div>`;
+      cal.appendChild(el);
+    });
+
+    const hero = document.querySelector('[data-part="hero"]');
+    new MutationObserver(() => {
+      document.getElementById("khata-state").textContent = hero.classList.contains("is-recording")
+        ? "Writing in live ink" : hero.classList.contains("is-done") ? "Entry posted — audio cleared" : "Today’s page is open";
+      document.getElementById("khata-mic-head").textContent = hero.classList.contains("is-recording")
+        ? "Tap again to finish" : "Tap the seal to talk";
+    }).observe(hero, { attributes: true, attributeFilter: ["class"] });
+  })();
+</script>
+</body>
+</html>

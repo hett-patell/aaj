@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>PCO booth</title>
+<meta name="concept" content="The yellow phone booth on the corner. Pick up the receiver and call your diary; the meter counts your minute.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+Bhai+2:wght@500;600;700;800&family=Baloo+2:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+:root{--y:#ffd21a;--k:#15120a;--r:#dd1f1a;--b:#0a5bd0}
+body{background:var(--y);color:var(--k);font-family:"Baloo 2","Baloo Bhai 2",sans-serif;font-weight:500}
+h1,h2,.logo{font-weight:800;line-height:.98}h1{font-size:clamp(50px,8.4vw,120px)}h2{font-size:clamp(36px,5vw,64px)}.logo{font-size:36px;color:var(--r)}
+.open{background:var(--k);color:var(--y);padding:0 18px;border-radius:8px}
+.svc{background:var(--k);color:var(--y);font-weight:800;font-size:clamp(20px,3.4vw,42px);line-height:1.1}
+.svc .w{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-block:14px}
+.hero .g{display:grid;grid-template-columns:1.35fr 1fr;gap:40px;padding-block:34px 0;align-items:end}
+.hero .g p.s{font-size:21px;max-width:30em;margin:18px 0 44px}
+.booth{background:var(--b);padding:22px 22px 0;border-radius:18px 18px 0 0}
+.booth .gl{background:#cfe6ff;border-radius:8px 8px 0 0;padding:20px 20px 0;display:grid;justify-items:center;gap:14px}
+.led{background:#1b0503;color:#ff5a42;width:100%;border-radius:8px;padding:12px 18px;display:flex;justify-content:space-between;font-weight:700;font-size:34px;line-height:1.1;font-variant-numeric:tabular-nums}.led small{font-size:16px;align-self:center;color:#ffb7a8}
+.phone{width:100%;max-width:300px}.hs{transition:transform .25s;transform-origin:60px 60px}.phone:hover .hs{transform:translateY(-6px)}.is-recording .hs{transform:translate(-8px,-26px) rotate(-14deg)}
+.said{background:#fff;min-height:112px;width:100%;padding:12px 16px;border-radius:8px 8px 0 0}
+.ent{background:#fff;padding-block:84px}.ent .g{display:grid;grid-template-columns:1fr 1fr;gap:50px;margin-top:30px}.ent blockquote{font-size:clamp(20px,2vw,25px);line-height:1.55}
+mark{background:var(--y);border-radius:4px;padding:.05em .1em}
+.tags{display:grid;grid-template-columns:1fr 1fr;gap:12px}.tags button{min-height:84px;border-radius:14px;background:var(--b);color:#fff;font-weight:800;font-size:25px;box-shadow:0 6px 0 #063a88}.tags [aria-pressed=true]{background:var(--r);box-shadow:0 2px 0 #7d0b08;transform:translateY(4px)}
+.wk{background:var(--r);color:#fff;padding-block:84px}.wk ol{margin-top:30px}
+.wk li{display:grid;grid-template-columns:110px 1fr 150px;gap:20px;align-items:center;border-top:4px solid var(--y);padding:10px 0;font-size:clamp(20px,2.6vw,32px);font-weight:700;line-height:1.25}.wk b{font-size:1.35em;font-weight:800;color:var(--y)}.wk span{font-size:19px;font-weight:600}
+.ask{padding-block:84px}.ask .g{display:grid;gap:14px;max-width:900px;margin-top:30px}.bub{padding:18px 26px;border-radius:26px;font-size:21px;max-width:85%;background:#fff}.bub.me{background:var(--k);color:#fff;justify-self:end}
+.let{background:var(--b);color:#fff;padding-block:84px}.let .g{display:grid;grid-template-columns:1fr 1.3fr;gap:50px}.let [data-letter]{font-size:21px;display:grid;gap:16px}.btn{background:var(--y);color:var(--k);min-height:58px;padding:0 28px;border-radius:12px;font-weight:800;font-size:20px;margin-top:24px}
+.app{padding-block:84px}.app h2{text-align:center;margin-bottom:44px}footer{background:var(--k);color:#fff;padding-block:50px}
+.ph{--pb:#fff;--pi:#15120a;--pc:#ffe889;--pa:var(--r);--po:#fff;--pl:#eadb9d;--pr:16px;--pbr:10px;--pm:10px;--ph:800 36px/1.1 "Baloo 2";--pq:700 22px/1.25 "Baloo 2";--pd:800 30px/1 "Baloo 2"}
+@media(max-width:860px){.hero .g,.ent .g,.let .g{grid-template-columns:minmax(0,1fr)}.hero .g p.s{margin-bottom:0}.wk li{grid-template-columns:62px 1fr}.wk span{grid-column:2}}
+</style></head><body id="top">
+<div data-part="hero" class="hero"><nav class="top w"><a href="#top" class="logo">Aaj</a><a href="#entry">How it works</a><a href="#privacy">Privacy</a><a href="#app" class="open">Open Aaj</a></nav>
+<div class="svc"><div class="w"><span>ગુજરાતી</span><span>हिन्दी</span><span>Hinglish</span><span>English</span><span>தமிழ்</span><span>বাংলা</span></div></div>
+<div class="w g"><div><h1>Call your diary. It picks up in every language.</h1><p class="s">One minute, no dialling, no language to choose. Talk the way you’d talk to someone at home, and Aaj keeps your exact words.</p></div>
+<div class="booth"><div class="gl"><div class="led"><small>Your minute</small><span data-timer>0:00</span></div>
+<button type="button" data-mic aria-pressed="false" aria-label="Pick up and speak" class="phone"><svg viewBox="0 0 300 230"><path d="M52 92h196l26 118a12 12 0 0 1-12 14H38a12 12 0 0 1-12-14z" fill="#dd1f1a"/><path d="M26 206h248l1 6a12 12 0 0 1-13 12H38a12 12 0 0 1-13-12z" fill="#9d100d"/><rect x="92" y="72" width="22" height="28" fill="#9d100d"/><rect x="186" y="72" width="22" height="28" fill="#9d100d"/><g fill="#fff"><rect x="98" y="112" width="28" height="20" rx="5"/><rect x="136" y="112" width="28" height="20" rx="5"/><rect x="174" y="112" width="28" height="20" rx="5"/><rect x="96" y="140" width="29" height="20" rx="5"/><rect x="136" y="140" width="28" height="20" rx="5"/><rect x="175" y="140" width="29" height="20" rx="5"/><rect x="94" y="168" width="30" height="20" rx="5"/><rect x="135" y="168" width="30" height="20" rx="5"/><rect x="176" y="168" width="30" height="20" rx="5"/></g><g class="hs"><path d="M20 66C20 14 280 14 280 66v10a10 10 0 0 1-10 10h-50a10 10 0 0 1-10-10V62c-30-10-90-10-120 0v14a10 10 0 0 1-10 10H30a10 10 0 0 1-10-10z" fill="#15120a"/><path d="M38 52C70 26 230 26 262 52" stroke="#6a6350" stroke-width="5" fill="none" stroke-linecap="round"/></g></svg><strong style="font-size:22px">Pick up and speak</strong></button>
+<p class="said" data-live aria-live="polite">Your words appear here as you say them.</p></div></div></div></div>
+<section data-part="entry" id="entry" class="ent"><div class="w"><h2 data-f="entry.title"></h2><p><span data-f="entry.date"></span>, happy</p><div class="g"><blockquote data-transcript data-f="entry.transcript"></blockquote><div><p style="margin-bottom:12px">Press a button. Hear nothing back but your own words.</p><div class="tags" data-tags></div><p style="margin-top:26px"><strong>Small win:</strong> <span data-f="entry.win"></span></p><p><strong>For tomorrow:</strong> <span data-f="entry.intention"></span></p></div></div></div></section>
+<section data-part="week" class="wk"><div class="w"><h2>This week’s calls</h2><ol data-week></ol></div></section>
+<section data-part="ask" class="ask"><div class="w"><h2>Enquiry counter</h2><div class="g"><p class="bub me" data-f="ask.q"></p><div class="bub"><p data-f="ask.a"></p><p style="margin-top:8px;font-weight:700">“<span data-f="ask.quote"></span>”</p></div><p class="bub me" data-f="ask.q2"></p><p class="bub"><span data-f="ask.a2"></span> Aaj says so instead of guessing.</p></div></div></section>
+<section data-part="letter" class="let"><div class="w g"><div><h2>At the end of the week, it calls you back</h2><p style="margin-top:12px" data-f="letter.range"></p><button type="button" class="btn" data-listen>Listen to the letter</button></div><div data-letter></div></div></section>
+<section data-part="app" id="app" class="app"><div class="w"><h2>The booth, in your pocket</h2><div data-phones></div></div></section>
+<footer id="privacy"><div class="w"><ul data-foot></ul></div></footer><script src="../kit.js"></script><script>
+D={greet:"Hello, bolo!",moods:{happy:["#ffd21a","#15120a"],calm:["#0a5bd0","#fff"],mixed:["#ff9d2e","#15120a"],tired:["#d9d4c2","#15120a"],stressed:["#dd1f1a","#fff"]},week:e=>`<li><b>${e.d}</b>${e.title}<span>${e.day}, ${e.mood}</span></li>`};
+</script><script src="base.js"></script></body></html>

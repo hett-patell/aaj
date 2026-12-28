@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Tear-off calendar</title>
+<meta name="concept" content="Aaj means today, so the site is the tear-off calendar on every kitchen wall. You speak onto today's page.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Khand:wght@500;600;700&family=Mukta+Vaani:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+:root{--wall:#0b7f86;--deep:#07585e;--red:#d3202b;--green:#0a6b3b;--ink:#17201f;--pap:#fff}
+body{background:var(--wall);color:#fff;font-family:"Mukta Vaani",sans-serif}
+h1,h2,.num,.logo{font-family:Khand,"Mukta Vaani",sans-serif;font-weight:700;line-height:.95}
+.logo{font-size:36px}.open{background:#fff;color:var(--ink);padding:0 18px}
+h1{font-size:clamp(46px,6.4vw,88px)}h2{font-size:clamp(36px,4.6vw,60px)}
+.hero{display:grid;grid-template-columns:1fr minmax(0,470px);gap:40px 70px;align-items:center;padding-block:20px 90px}
+.hero .txt>p{font-size:20px;max-width:32em;margin-top:20px}
+.block{position:relative;color:var(--ink);padding-top:34px}
+.block:before{content:"";position:absolute;top:0;left:50%;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#9aa 45%,#465);z-index:3;box-shadow:0 5px 0 -2px #0005}
+.board{background:var(--red);color:#fff;padding:14px 20px 16px;display:flex;justify-content:space-between;font:600 25px/1 Khand;border-radius:5px 5px 0 0}
+.stack{position:relative;background:#e8ecea;padding-bottom:12px;box-shadow:0 26px 0 -14px #0003;background:repeating-linear-gradient(#fff 0 2px,#c4cecb 2px 4px)}
+.sheet{background:var(--pap);padding:18px 22px 24px;position:relative;transform-origin:15% 0}
+.sheet .num{font-size:clamp(190px,46vw,290px);line-height:.78;color:var(--green);text-align:center;padding-top:26px;letter-spacing:-.03em}
+.sheet.sun .num{color:var(--red)}
+.side{display:flex;justify-content:space-between;font-size:26px;line-height:1;color:var(--red);font-weight:600}
+.sheet .day{text-align:center;font:700 34px/1 Khand;margin-top:18px}
+.sheet .line{border-top:2px solid var(--green);margin-top:14px;padding-top:12px;min-height:78px;font-size:17px}
+.row{display:flex;gap:12px;margin-top:12px;align-items:center}
+.speak{flex:1;background:var(--red);color:#fff;min-height:58px;display:flex;gap:10px;justify-content:center;align-items:center;font:700 24px/1 Khand}
+.speak svg{width:26px}.is-recording .speak{background:var(--green)}
+.tear{min-height:58px;padding:0 16px;border:2px solid var(--ink);font-weight:600}
+.sheet.go{animation:tear .5s ease-in forwards}@keyframes tear{40%{transform:rotate(7deg)}to{transform:translate(110px,520px) rotate(34deg);opacity:0}}
+.torn{--e:14px;clip-path:polygon(0 9px,4% 2px,9% 10px,15% 4px,22% 11px,29% 3px,37% 9px,44% 1px,52% 10px,60% 4px,68% 11px,75% 2px,83% 9px,90% 3px,96% 10px,100% 4px,100% 100%,0 100%)}
+.ent{background:#fff;color:var(--ink);padding-block:84px}
+.ent .g{display:grid;grid-template-columns:230px 1fr;gap:20px 60px}
+.ent .num{font-size:210px;line-height:.8;color:var(--green)}
+.ent blockquote{font-size:clamp(20px,2.1vw,26px);line-height:1.6;margin-top:20px}
+mark{background:#ffd84a;padding:.1em 0}
+.tags{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}.tags button{min-height:46px;padding:0 20px;border:2px solid var(--green);font-weight:600;color:var(--green)}.tags [aria-pressed=true]{background:var(--green);color:#fff}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:30px;border-top:2px solid var(--green);padding-top:18px}
+.wk{padding-block:90px}.wk ol{display:grid;grid-template-columns:repeat(7,1fr);gap:14px;margin-top:40px;align-items:start}
+.wk li{background:#fff;color:var(--ink);padding:26px 14px 18px;min-height:270px;display:flex;flex-direction:column}
+.wk li:nth-child(even){margin-top:26px}.wk .num{font-size:88px;color:var(--green);line-height:.8}.wk .Sun .num{color:var(--red)}
+.wk strong{margin:16px 0 auto;line-height:1.35;font-weight:600}
+.ask{background:var(--red);padding-block:80px}.ask .g{display:grid;grid-template-columns:1fr 1fr;gap:50px}
+.ask .q{font:600 32px/1.1 Khand;margin-bottom:12px}.ask .c{background:#fff;color:var(--ink);padding:26px 24px 20px;margin-top:18px}
+.let{background:#f7e36a;color:var(--ink);padding-block:84px}.let .g{display:grid;grid-template-columns:1fr 1.4fr;gap:50px}
+.let [data-letter]{display:grid;gap:16px;font-size:20px}.btn{background:var(--ink);color:#fff;min-height:54px;padding:0 26px;margin-top:24px;font-weight:600}
+.app{background:var(--deep);padding-block:84px}.app h2{text-align:center;margin-bottom:44px}
+footer{background:var(--deep);padding-block:0 60px}
+.ph{--pb:#fff;--pi:#17201f;--pc:#eef5f2;--pa:var(--red);--po:#fff;--pl:#cddbd6;--pr:0;--pbr:0;--pm:0;--ph:700 42px/1 Khand;--pq:600 24px/1.15 Khand;--pd:700 34px/1 Khand;--prad:30px}
+.ph header{background:var(--red);color:#fff;padding:14px 20px;margin-bottom:12px;font:600 22px/1 Khand}
+@media(max-width:900px){.hero,.ent .g,.ask .g,.let .g{grid-template-columns:minmax(0,1fr)}.wk ol{grid-template-columns:repeat(2,1fr)}.wk li:nth-child(even){margin-top:0}.wk li{min-height:220px}}
+@media(max-width:500px){.two{grid-template-columns:1fr}}
+</style></head><body id="top">
+<div data-part="hero"><nav class="top w"><a href="#top" class="logo">Aaj</a><a href="#entry">How it works</a><a href="#privacy">Privacy</a><a href="#app" class="open">Open Aaj</a></nav>
+<div class="w hero"><div class="txt"><h1>Say today before you tear it off</h1><p>Talk for a minute in Gujarati, Hindi, English or all three at once. Aaj writes it on today’s page in your own words.</p></div>
+<div class="block"><div class="board"><span id="mo">December</span><span>2026</span></div><div class="stack"><div class="sheet" id="sh"><div class="side"><span id="gu">૨૮</span><span id="hi">२८</span></div><div class="num" id="n">28</div><div class="day" id="dy">Monday</div><p class="line" data-live id="ln">Nothing written yet. Tap and talk.</p><div class="row"><button type="button" class="speak" data-mic aria-pressed="false"><span data-micicon></span>Speak <span data-timer>0:00</span></button><button type="button" class="tear" id="tr">Tear off</button></div></div></div></div></div></div>
+<section data-part="entry" id="entry" class="ent"><div class="w g"><div><div class="num">21</div><p data-f="entry.date"></p><p>Mood: happy</p></div><div><h2 data-f="entry.title"></h2><blockquote data-transcript data-f="entry.transcript"></blockquote><p style="margin-top:22px">Tap a name to see the line you said.</p><div class="tags" data-tags></div><div class="two"><p><strong>Small win</strong><br><span data-f="entry.win"></span></p><p><strong>For tomorrow</strong><br><span data-f="entry.intention"></span></p></div></div></div></section>
+<section data-part="week" class="wk"><div class="w"><h2>The pages you tore off are all still here</h2><ol data-week></ol></div></section>
+<section data-part="ask" class="ask"><div class="w"><h2>Ask an old page</h2><div class="g" style="margin-top:30px"><div><p class="q" data-f="ask.q"></p><p data-f="ask.a"></p><div class="c torn"><p style="font-size:21px" data-f="ask.quote"></p><p>23 December, <span data-f="ask.from"></span></p></div></div><div><p class="q" data-f="ask.q2"></p><p data-f="ask.a2"></p><p style="margin-top:14px">If you never said it, Aaj won’t make it up.</p></div></div></div></section>
+<section data-part="letter" class="let"><div class="w g"><div><h2>Turn the week over and there’s a letter on the back</h2><p style="margin-top:16px" data-f="letter.range"></p><button type="button" class="btn" data-listen>Listen to the letter</button></div><div data-letter></div></div></section>
+<section data-part="app" id="app" class="app"><div class="w"><h2>In your hand</h2><div data-phones></div></div></section>
+<footer id="privacy"><div class="w"><ul data-foot></ul></div></footer><script src="../kit.js"></script><script>
+D={greet:"Today’s page",moods:{happy:["#0a6b3b","#fff"],calm:["#8fd0c0","#17201f"],mixed:["#f7e36a","#17201f"],tired:["#c9d3d0","#17201f"],stressed:["#d3202b","#fff"]},
+week:e=>`<li class="torn ${e.day}"><div class="num">${e.d}</div><strong>${e.title}</strong><span>${e.day}, ${e.mood}</span></li>`,
+ready(){const g=i=>document.getElementById(i),dn=(n,b)=>String(n).replace(/\d/g,c=>String.fromCharCode(b+ +c));let i=7;const full={Mon:"Monday",Tue:"Tuesday",Wed:"Wednesday",Thu:"Thursday",Fri:"Friday",Sat:"Saturday",Sun:"Sunday"};
+g("tr").onclick=()=>{const s=g("sh"),swap=()=>{s.classList.remove("go");i=(i+7)%8;const e=AAJ.week[i]||{d:28,day:"Mon",title:"Nothing written yet. Tap and talk."};g("n").textContent=e.d;g("gu").textContent=dn(e.d,0xAE6);g("hi").textContent=dn(e.d,0x966);g("dy").textContent=full[e.day];g("ln").textContent=e.title;s.classList.toggle("sun",e.day=="Sun")};
+if(matchMedia("(prefers-reduced-motion:reduce)").matches)return swap();s.classList.add("go");setTimeout(swap,480)}}};
+</script><script src="base.js"></script></body></html>

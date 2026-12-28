@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Uttarayan</title>
+<meta name="concept" content="Every day is a kite. You let out string by talking, and the week flies high or low by mood.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mogra&family=Hind+Vadodara:wght@400;500;600;700&family=Hind:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="base.css">
+<style>
+:root{--ink:#1b1340;--mag:#e5197d;--lem:#ffe14a;--grn:#0a9b63;--org:#ff6b1f;--sky:#7fd0f5}
+body{background:#ffe3c4;color:var(--ink);font-family:"Hind Vadodara",Hind,sans-serif}
+h1,h2,.logo{font-family:Mogra,"Hind Vadodara",sans-serif;font-weight:400;line-height:1.05}
+h1{font-size:clamp(42px,6.2vw,84px)}h2{font-size:clamp(32px,4.2vw,54px)}.logo{font-size:34px}
+.sky{background:linear-gradient(#4db9ef,#a9e0f3 55%,#ffe3c4);position:relative;overflow:hidden}
+.hero .c{position:relative;z-index:2;text-align:center;padding-block:50px 0}
+.hero .c>p{font-size:20px;max-width:32em;margin:18px auto 0}
+.hero h1{max-width:12em;margin:auto}
+.kites{position:absolute;inset:0;width:100%;height:100%}
+.k{animation:sway 6s ease-in-out infinite alternate;transform-box:fill-box;transform-origin:50% 100%}.k:nth-of-type(2n){animation-duration:7.5s;animation-direction:alternate-reverse}@keyframes sway{from{transform:rotate(-5deg)}to{transform:rotate(6deg)}}
+.reel{display:grid;justify-items:center;margin-top:34px}.reel button{width:270px}.reel strong{font:400 25px/1 Mogra;display:block;margin-top:6px}
+.reel .spool{transition:transform .1s}.is-recording .spool{animation:roll .35s linear infinite}@keyframes roll{to{stroke-dashoffset:-22}}
+.reel [data-live]{max-width:34em;font-size:21px;font-weight:600;padding:8px 0 40px;min-height:112px}
+.roof{display:block;width:100%;height:70px}
+.ent{background:var(--mag);color:#fff;padding-block:84px}.ent .g{display:grid;grid-template-columns:1fr 330px;gap:60px;align-items:center}
+.ent blockquote{font-size:clamp(20px,2.1vw,26px);line-height:1.6;margin:20px 0 26px}mark{background:var(--lem);color:var(--ink);padding:.08em .15em}
+.tail{position:relative;display:grid;justify-items:center}.tail>svg{width:230px}
+.tags{display:grid;gap:16px;justify-items:center;position:relative;padding-top:12px}.tags:before{content:"";position:absolute;top:-10px;bottom:0;left:50%;border-left:3px solid #fff}
+.tags button{position:relative;min-height:52px;width:200px;background:var(--lem);color:var(--ink);font-weight:700;font-size:19px;clip-path:polygon(0 0,50% 16%,100% 0,100% 100%,50% 84%,0 100%)}.tags button:nth-child(even){background:#fff}.tags [aria-pressed=true]{background:var(--ink)!important;color:#fff}
+.wk{padding-block:84px 0}.fly{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;height:520px;margin-top:30px}
+.fly li{display:flex;flex-direction:column;align-items:center;padding-top:calc((2 - var(--s))*52px);text-align:center;font-size:15px;line-height:1.3}
+.fly svg{width:min(112px,100%);flex:none}.fly strong{margin-top:4px}.fly .st{flex:1;border-left:2px solid var(--ink);opacity:.5;margin-top:8px;min-height:20px}.fly b{padding:8px 0 16px;font-size:17px}
+.ask{background:var(--ink);color:#fff;padding-block:84px}.ask .g{display:grid;grid-template-columns:1.3fr 1fr;gap:60px;margin-top:30px}.ask .q{font:400 28px/1.2 Mogra;color:var(--lem);margin-bottom:12px}.ask .c{font-size:23px;margin-top:16px;border-left:0;font-weight:600}
+.let{background:var(--lem);padding-block:84px}.let .g{display:grid;grid-template-columns:1fr 1.3fr;gap:50px}.let [data-letter]{display:grid;gap:16px;font-size:20px}.btn{background:var(--mag);color:#fff;min-height:56px;padding:0 28px;border-radius:28px;font-weight:700;margin-top:22px}
+.app{background:linear-gradient(#a9e0f3,#4db9ef);padding-block:84px}.app h2{text-align:center;margin-bottom:44px}footer{background:#4db9ef;padding-bottom:60px}
+.ph{--pb:#fffdf8;--pi:#1b1340;--pc:#d3effa;--pa:#d11070;--po:#fff;--pl:#dfe4ec;--pr:26px;--pbr:22px;--pm:12px;--ph:400 34px/1.1 Mogra;--pq:700 21px/1.3 "Hind Vadodara";--pd:400 27px/1 Mogra;--pf:#1b1340}
+@media(max-width:860px){.ent .g,.ask .g,.let .g{grid-template-columns:minmax(0,1fr)}.fly{height:auto;grid-template-columns:1fr;gap:18px}.fly li{flex-direction:row;padding:0 0 0 calc((2 - var(--s))*22px);text-align:left;gap:14px;font-size:17px}.fly svg{width:64px}.fly .st{display:none}.kites .far{display:none}.wk{padding-bottom:60px}}
+@media(max-width:700px){.kites{opacity:.28}}
+</style></head><body id="top">
+<div data-part="hero" class="hero sky">
+<svg class="kites" viewBox="0 0 1280 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><g id="K"><path d="M0-90L74 0 0 90-74 0z"/></g></defs>
+<g fill="none" stroke="#1b1340" stroke-width="1.6" opacity=".55"><path d="M203 362Q290 520 540 500M1070 322Q1000 520 740 500M72 566Q300 640 540 506M1218 566Q980 640 740 506"/></g>
+<g transform="translate(170 235) rotate(-14)"><g class="k"><path d="M0-105L88 0 0 105-88 0z" fill="#e5197d"/><path d="M0-105L88 0H-88z" fill="#ffe14a"/><path d="M-88 0Q0-70 88 0M0-105V105" stroke="#1b1340" stroke-width="3" fill="none"/><path d="M0 105l-24 34h48z" fill="#1b1340"/></g></g>
+<g transform="translate(1100 200) rotate(16)"><g class="k"><path d="M0-112L94 0 0 112-94 0z" fill="#0a9b63"/><path d="M0-112L94 0 0 112z" fill="#fff"/><circle r="30" fill="#ff6b1f"/><path d="M-94 0Q0-74 94 0M0-112V112" stroke="#1b1340" stroke-width="3" fill="none"/><path d="M0 112l-24 34h48z" fill="#ff6b1f"/></g></g>
+<g class="far" transform="translate(80 520) rotate(10) scale(.55)"><g class="k"><use href="#K" fill="#ff6b1f"/><path d="M-74 0H74L0 90z" fill="#1b1340"/></g></g>
+<g class="far" transform="translate(1210 510) rotate(-10) scale(.6)"><g class="k"><use href="#K" fill="#ffe14a"/><path d="M-37-45L37 45 0 90-74 0z" fill="#e5197d"/></g></g></svg>
+<nav class="top w"><a href="#top" class="logo">Aaj</a><a href="#entry">How it works</a><a href="#privacy">Privacy</a><a href="#app" class="open">Open Aaj</a></nav>
+<div class="w c"><h1>Let the day out like kite string</h1><p>Talk for a minute in Gujarati, Hindi, English, or whatever comes. The more you say, the higher today flies.</p>
+<div class="reel"><button type="button" data-mic aria-pressed="false" aria-label="Record today"><svg viewBox="0 0 270 130"><rect x="4" y="56" width="262" height="16" rx="8" fill="#7a3d12"/><rect x="58" y="10" width="154" height="108" rx="16" fill="#e5197d"/><path d="M70 26h130M70 44h130M70 62h130M70 80h130M70 98h130" class="spool" stroke="#ffe14a" stroke-width="7" stroke-dasharray="14 8"/><rect x="48" y="4" width="16" height="120" rx="6" fill="#1b1340"/><rect x="206" y="4" width="16" height="120" rx="6" fill="#1b1340"/><circle cx="135" cy="64" r="36" fill="#fff"/><g fill="none" stroke="#1b1340" stroke-width="5" stroke-linecap="round"><rect x="128" y="42" width="14" height="26" rx="7" fill="#1b1340"/><path d="M119 60a16 16 0 0 0 32 0M135 76v9"/></g></svg><strong>Tap and talk <span data-timer>0:00</span></strong></button><p data-live aria-live="polite"></p></div></div>
+<svg class="roof" viewBox="0 0 1280 70" preserveAspectRatio="none" aria-hidden="true"><path d="M0 70V34h120V14h90v20h160V48h130V26h60V10h70v16h170v18h110V20h140v22h90V8h60v26h80v36z" fill="#e5197d"/></svg></div>
+<section data-part="entry" id="entry" class="ent"><div class="w g"><div><h2 data-f="entry.title"></h2><p><span data-f="entry.date"></span>, happy</p><blockquote data-transcript data-f="entry.transcript"></blockquote><p><strong>Small win:</strong> <span data-f="entry.win"></span></p><p><strong>For tomorrow:</strong> <span data-f="entry.intention"></span></p></div><div class="tail"><p style="margin-bottom:14px;text-align:center">Pull a ribbon to see the line you said</p><svg viewBox="0 0 230 200"><path d="M115 0l100 100-100 100L15 100z" fill="#1b1340"/><path d="M115 0l100 100H15z" fill="#ff6b1f"/><path d="M15 100q100-76 200 0M115 0v200" stroke="#fff" stroke-width="3" fill="none"/></svg><div class="tags" data-tags></div></div></div></section>
+<section data-part="week" class="wk"><div class="w"><h2>Good days fly high. Heavy days stay on the string.</h2><ol class="fly" data-week></ol></div></section>
+<section data-part="ask" class="ask"><div class="w"><h2>Ask which day it was</h2><div class="g"><div><p class="q" data-f="ask.q"></p><p data-f="ask.a"></p><p class="c">“<span data-f="ask.quote"></span>”</p></div><div><p class="q" data-f="ask.q2"></p><p data-f="ask.a2"></p><p>When there’s nothing up there, Aaj tells you so.</p></div></div></div></section>
+<section data-part="letter" class="let"><div class="w g"><div><h2>The week, reeled back in</h2><p data-f="letter.range"></p><button type="button" class="btn" data-listen>Listen to the letter</button></div><div data-letter></div></div></section>
+<section data-part="app" id="app" class="app"><div class="w"><h2>On your terrace, on your phone</h2><div data-phones></div></div></section>
+<footer id="privacy"><div class="w"><ul data-foot></ul></div></footer><script src="../kit.js"></script><script>
+D={greet:"Kem cho?",moods:{happy:["#ffe14a","#1b1340"],calm:["#0a9b63","#fff"],mixed:["#ff9d5c","#1b1340"],tired:["#b9c3d6","#1b1340"],stressed:["#1b1340","#fff"]},week:(e,i)=>{const c=[["#ff6b1f","#fff"],["#1b1340","#7fd0f5"],["#e5197d","#ffe14a"],["#0a9b63","#fff"],["#ffd21a","#e5197d"],["#1b1340","#ff6b1f"],["#0a9b63","#ffe14a"]][i];return `<li style="--s:${e.score}"><svg viewBox="0 0 110 140"><path d="M55 0l52 58-52 58L3 58z" fill="${c[0]}"/><path d="${["M55 0l52 58H3z","M55 0v116L3 58z","M55 28l27 30-27 30-27-30z"][i%3]}" fill="${c[1]}"/><path d="M55 116l-13 22h26z" fill="${c[0]}"/></svg><strong>${e.title}</strong><span>${e.mood}</span><span class="st"></span><b>${e.day} ${e.d}</b></li>`}};
+</script><script src="base.js"></script></body></html>

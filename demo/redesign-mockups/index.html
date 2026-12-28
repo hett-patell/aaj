@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Aaj redesign picker</title>
+<meta name="claude:search" content="A gallery of redesign mockups for Aaj, a voice diary. Browse full page designs, pick a favourite for each of six page parts, preview the parts stacked together, and copy the choices. A mix-and-match design review board.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#161616);--ink:light-dark(#141414,#f3f3f3);--mut:light-dark(#595959,#b4b4b4);--line:light-dark(#d9d9d9,#3b3b3b);--soft:light-dark(#f1f1f1,#242424);--pick:light-dark(#0a3dff,#8ea6ff);--on:light-dark(#fff,#0c1130)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Anek Latin",system-ui,sans-serif;padding-bottom:110px;overflow-x:clip}
+.w{width:min(1320px,100% - 32px);margin-inline:auto}h1{font-size:clamp(32px,4.4vw,50px);line-height:1.05;margin:34px 0 8px;font-stretch:85%}h1+p{margin:0 0 22px;max-width:62ch;color:var(--mut)}
+button{font:inherit;color:inherit;background:none;border:1.5px solid var(--line);min-height:44px;padding:6px 16px;border-radius:8px;cursor:pointer}button:hover{border-color:var(--ink)}:focus-visible{outline:3px solid var(--pick);outline-offset:2px}
+.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.bar{position:sticky;top:0;background:var(--bg);z-index:5;border-bottom:1.5px solid var(--line);padding:10px 0}.bar .w{display:flex;gap:8px;overflow-x:auto}.bar button{flex:none}
+.sub{display:flex;gap:8px 20px;flex-wrap:wrap;align-items:center;margin:20px 0}.sub p{margin:0;color:var(--mut);flex:1 1 300px}.sub div{display:flex;gap:6px;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:28px 22px;align-items:start}
+.c .im{display:block;width:100%;padding:0;border:3px solid var(--line);border-radius:10px;aspect-ratio:8/5;background:var(--soft) 0 0/100% 600%}
+.c.p .im{border-color:var(--pick);box-shadow:0 0 0 3px var(--pick)}.c h2{font-size:20px;margin:10px 0 0;line-height:1.2}.c p{margin:2px 0 10px;color:var(--mut);font-size:16px;line-height:1.35}.c .r{display:flex;gap:8px}.c .pk{flex:1}.c.p .pk{background:var(--pick);color:var(--on);border-color:var(--pick)}
+.dock{position:fixed;bottom:0;left:0;right:0;background:var(--ink);color:var(--bg);z-index:6;padding:12px 0}.dock .w{display:flex;gap:12px;align-items:center;justify-content:space-between}.dock button{border-color:var(--mut);flex:none}.dock .go{background:var(--bg);color:var(--ink)}#sum{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.view{position:fixed;inset:0;background:var(--bg);z-index:10;display:none;flex-direction:column}.view.open{display:flex}.view header{display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1.5px solid var(--line)}.view header strong{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.view .st{flex:1;overflow:auto;background:var(--soft)}.view iframe{display:block;width:100%;border:0;margin:auto;background:#fff}.view .st.one{overflow:hidden}.view .one iframe{height:100%}.phone iframe{max-width:390px}
+.empty{padding:26px 16px;text-align:center;color:var(--mut)}label{display:block;margin:44px 0 6px;font-weight:600}textarea{width:100%;min-height:96px;font:inherit;padding:12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:inherit}
+@media(max-width:560px){#sum{display:none}.dock .w{justify-content:stretch}.dock button{flex:1;padding-inline:6px}}
+</style></head><body>
+<div class="w"><h1>Pick Aaj’s new look</h1><p>Start with Tied days, which blends the tear-off calendar, bandhani and the cassette. The other 25 are still here if you want to swap a part.</p></div>
+<div class="bar"><div class="w" id="tabs" role="group" aria-label="Page part"></div></div>
+<main class="w"><div class="sub"><p id="hint"></p><div id="by" role="group" aria-label="Designer"></div></div><div class="grid" id="grid"></div>
+<label for="notes">Anything to change or combine?</label><textarea id="notes" placeholder="For example: kites hero, but in the emerald colours"></textarea></main>
+<div class="dock"><div class="w"><span id="sum"></span><button id="mix">Preview my mix</button><button class="go" id="copy">Copy my picks</button></div></div>
+<div class="view" id="view" role="dialog" aria-modal="true" aria-label="Preview"><header><strong id="vt"></strong><button id="size">Phone width</button><button id="close">Close</button></header><div class="st" id="st"></div></div>
+<script src="mockups.js"></script>
+<script>{
+const P=[["look","Overall look","Colours, type and mood for the whole site and app. The other tabs swap individual parts."],["hero","Hero","The first screen, with the record button."],["entry","Diary entry","Your words, and tags that point to the line you said."],["week","Week","How seven days are shown."],["ask","Ask your diary","A question, a quoted answer, and an honest no."],["letter","Weekly letter","The letter and its Listen button."],["app","App screens","Today and Calendar on a phone."]];
+const BY={all:"All",claude:"Claude",gemini:"Gemini",muse:"Muse"},$=i=>document.getElementById(i),M=window.MOCKUPS,K="aaj-picks";let S={part:"look",by:"all",picks:{},notes:""};
+try{S={...S,...JSON.parse(localStorage.getItem(K)||"{}")}}catch{}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch{}},esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])),get=id=>M.find(m=>m.id===id),nm=m=>`${m.title} (${BY[m.by]} ${m.id.match(/\d+/)[0]})`;
+const draw=()=>{const p=P.find(x=>x[0]===S.part);
+$("tabs").innerHTML=P.map(x=>`<button data-t="${x[0]}" class="${x[0]===S.part?"on":""}" aria-pressed="${x[0]===S.part}">${x[1]}${get(S.picks[x[0]])?" ✓":""}</button>`).join("");$("hint").textContent=p[2];
+$("by").innerHTML=Object.entries(BY).filter(([k])=>k==="all"||M.some(m=>m.by===k)).map(([k,v])=>`<button data-b="${k}" class="${k===S.by?"on":""}" aria-pressed="${k===S.by}">${v} ${k==="all"?M.length:M.filter(m=>m.by===k).length}</button>`).join("");
+$("grid").innerHTML=M.filter(m=>S.by==="all"||m.by===S.by).map(m=>{const on=S.picks[S.part]===m.id;return`<article class="c ${on?"p":""}"><button class="im" data-o="${m.id}" aria-label="Open ${esc(m.title)} in full" style="background-image:url(thumbs/${m.id}.jpg);background-position-y:${Math.max(0,P.findIndex(x=>x[0]===S.part)-1)*20}%"></button><h2>${esc(nm(m))}</h2><p>${esc(m.concept)}</p><div class="r"><button class="pk" data-p="${m.id}" aria-pressed="${on}">${on?"Picked":"Pick this"}</button><button data-o="${m.id}">Open</button></div></article>`}).join("");
+const n=P.filter(x=>get(S.picks[x[0]])).length;$("sum").textContent=n?P.filter(x=>get(S.picks[x[0]])).map(x=>`${x[1]}: ${get(S.picks[x[0]]).title}`).join(", "):"Nothing picked yet";save()};
+const open=(t,h,one)=>{$("vt").textContent=t;$("st").className="st"+(one?" one":"")+($("size").classList.contains("on")?" phone":"");$("st").innerHTML=h;$("view").classList.add("open");document.body.style.overflow="hidden";$("close").focus()},close=()=>{$("view").classList.remove("open");$("st").innerHTML="";document.body.style.overflow=""};
+document.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+if(d.t){S.part=d.t;draw();const y=document.querySelector("main").offsetTop-70;if(scrollY>y)scrollTo(0,y)}else if(d.b){S.by=d.b;draw()}else if(d.p){if(S.picks[S.part]===d.p)delete S.picks[S.part];else S.picks[S.part]=d.p;const y=scrollY;draw();scrollTo(0,y);document.querySelector(`[data-p="${d.p}"]`)?.focus()}
+else if(d.o){const m=get(d.o);open(nm(m),`<iframe title="${esc(m.title)}" src="${m.file}"></iframe>`,1)}});
+$("mix").onclick=()=>open("Your mix",P.slice(1).map(([k,l])=>{const m=get(S.picks[k])||get(S.picks.look);return m?`<iframe data-k="${k}" title="${l}" style="height:700px" src="${m.file}#only-${k}"></iframe>`:`<p class="empty">${l}: nothing picked yet</p>`}).join(""));
+addEventListener("message",e=>{if(e.data?.aajPart)for(const f of $("st").querySelectorAll("iframe[data-k]"))if(f.contentWindow===e.source)f.style.height=e.data.h+"px"});
+$("close").onclick=close;addEventListener("keydown",e=>{if(e.key==="Escape")close()});
+$("size").onclick=()=>{const on=$("size").classList.toggle("on");$("size").textContent=on?"Full width":"Phone width";$("st").classList.toggle("phone",on)};
+$("notes").value=S.notes;$("notes").oninput=e=>{S.notes=e.target.value;save()};
+$("copy").onclick=async()=>{const t="My Aaj redesign picks\n"+P.map(x=>`${x[1]}: ${get(S.picks[x[0]])?nm(get(S.picks[x[0]])):"no pick"}`).join("\n")+(S.notes?`\nNotes: ${S.notes}`:"");try{await navigator.clipboard.writeText(t);$("copy").textContent="Copied"}catch{$("notes").value=t;$("notes").select();$("copy").textContent="Select and copy above"}setTimeout(()=>$("copy").textContent="Copy my picks",2500)};
+draw()}</script></body></html>

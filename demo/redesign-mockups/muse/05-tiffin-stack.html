@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Tiffin Stack — Aaj</title>
+<meta name="concept" content="A steel tiffin carrier where each spoken day is packed in tiers: words, title and mood, win and tomorrow.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Modak&family=Khand:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0}img,svg{max-width:100%}
+a:focus-visible,button:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+button{font:inherit;cursor:pointer;min-height:44px}
+@media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+[data-part]{padding:28px 20px}
+h2{margin:0 0 10px;line-height:1.1}.sample{font-size:.85rem;opacity:.85}
+.transcript{line-height:1.75;font-size:1.08rem;max-width:68ch}
+.transcript mark{padding:0 3px;border-radius:3px}
+.tags{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 6px}
+.tags button{padding:9px 14px}
+.hint{font-size:.92rem}
+.winrow{display:grid;gap:14px}
+.askgrid,.phones{display:grid;gap:18px}
+.phone{width:min(390px,100%);margin:0 auto;border-radius:28px;overflow:hidden}
+.phone-body{padding:18px}.phone-top{padding:12px 18px;font-weight:700}
+.greet{font-size:1.5rem;margin:4px 0}.prompt{line-height:1.5}
+.appmic{display:flex;align-items:center;gap:10px;justify-content:center;width:100%;padding:14px;border-radius:999px}
+.appopts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.appopts button{flex:1;padding:10px}
+.recent{padding:10px 0;display:grid;gap:2px}.recent span{font-size:.88rem}
+.tabbar{display:flex;justify-content:space-around;align-items:center;padding:10px 6px;font-size:.82rem}
+.cal{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.cal span{padding:10px 6px;text-align:center;display:grid}
+footer{padding:24px 20px 40px;line-height:1.65}
+.listen{min-height:44px;padding:10px 18px}.listen-note{margin-left:10px}
+@media(min-width:760px){.winrow{grid-template-columns:1fr 1fr}.askgrid{grid-template-columns:1fr 1fr}.phones{grid-template-columns:repeat(2,minmax(0,390px));justify-content:center}}
+nav[aria-label="Main"]{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+nav .navlinks{display:flex;gap:16px;margin-left:auto}nav a{text-decoration:none}
+.micbtn{display:inline-flex;align-items:center;gap:12px}
+
+body{font-family:'Khand',sans-serif;background:#F1F5F9;color:#1E293B}
+[data-part="hero"]{background:#334155;color:#fff;padding-top:18px}
+.brand{font-family:'Modak',cursive;font-size:2.2rem;color:#fff;font-weight:400}.open{background:#FACC15;color:#1E293B!important;padding:10px 16px;border-radius:999px;font-weight:700}
+nav a{color:#fff}
+.stack{max-width:680px;margin:24px auto;display:grid;gap:10px}
+.tier{border-radius:18px;padding:18px 20px;text-align:center}
+.tier.t1{background:#FACC15;color:#1E293B}.tier.t2{background:#fff;color:#1E293B}.tier.t3{background:#22C55E;color:#062B16}
+.tier h1{font-family:'Modak',cursive;font-weight:400;font-size:clamp(2rem,6vw,3.6rem);line-height:1.05;margin:6px 0}
+.handle{width:120px;height:22px;border:6px solid #CBD5E1;border-bottom:none;border-radius:60px 60px 0 0;margin:0 auto}
+.micbtn{background:#1E293B;color:#fff;border:none;border-radius:999px;padding:15px 26px}
+.livebox{background:#fff;color:#1E293B;border-radius:12px;padding:14px;min-height:64px;line-height:1.6;text-align:left}
+[data-part="entry"]{background:#fff}.entry-title{font-family:'Modak',cursive;font-weight:400;font-size:2rem}
+.tags button{background:#1E293B;color:#fff;border:none;border-radius:999px}.transcript mark{background:#FACC15}
+.winrow>div{border-radius:16px;padding:16px}.winrow>div:first-child{background:#FEF9C3;border:2px solid #EAB308}.winrow>div:last-child{background:#DCFCE7;border:2px solid #22C55E}
+[data-part="week"]{background:#E2E8F0}.weekgrid{display:grid;gap:10px;max-width:680px}
+.wk{background:#fff;border:3px solid #94A3B8;border-radius:999px;padding:12px 18px;display:grid;grid-template-columns:110px 1fr auto;gap:10px;align-items:center}.wk em{font-style:normal;background:#1E293B;color:#fff;border-radius:999px;padding:3px 10px}
+@media(max-width:640px){.wk{grid-template-columns:90px 1fr;border-radius:18px}.wk em{grid-column:2}}
+[data-part="ask"]{background:#fff}.askcard{border:3px solid #1E293B;border-radius:16px;padding:18px}blockquote{border-left:6px solid #FACC15;background:#FEF9C3;margin:12px 0;padding:10px 12px}
+[data-part="letter"]{background:#334155;color:#fff}.letterbody{max-width:68ch;line-height:1.8}.listen{background:#FACC15;color:#1E293B;border:none;border-radius:999px;padding:12px 20px;font-weight:700}
+.phone{background:#fff;color:#1E293B;border:4px solid #1E293B;box-shadow:8px 8px 0 #94A3B8}.phone-top{background:#1E293B;color:#fff}.appmic{background:#1E293B;color:#fff;border:none}.appopts button{border:2px solid #1E293B;background:#fff;border-radius:999px}.tabbar{background:#F1F5F9}.tabbar .on{background:#1E293B;color:#fff;border-radius:999px;padding:4px 10px}.cal span{border:2px solid #1E293B;border-radius:999px}.cal .on{background:#FACC15}
+footer{background:#1E293B;color:#fff}
+</style></head>
+<body>
+<section data-part="hero">
+<nav aria-label="Main"><a class="brand" href="#">Aaj</a><span class="navlinks"><a href="#how">How it works</a><a href="#privacy">Privacy</a></span><a class="open" href="#app">Open Aaj</a></nav>
+<div class="stack"><div class="handle" aria-hidden="true"></div>
+<div class="tier t1"><p>Packed fresh every day. Nothing reheated.</p><h1>Pack today into words.</h1></div>
+<div class="tier t2"><p>Talk for a minute in any mix of Gujarati, Hindi, Hinglish and English. Aaj packs it neatly: your exact words on top, then a title, a mood, one win and one plan for tomorrow.</p>
+<button type="button" class="micbtn" data-mic aria-pressed="false"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Pack today's tiffin</span><span data-timer>0:00</span></button>
+<div class="livebox"><span data-live>Tap the mic and talk. Your words will appear here as you speak.</span></div></div>
+<div class="tier t3"><p>No account · Recording transcribed, never stored · Before 4 am counts as yesterday</p></div></div>
+</section>
+<section data-part="entry" class="">
+<h2>What you said today</h2>
+<p class="sample">Sample entry · Monday, 21 December · happy</p>
+<h3 class="entry-title">Teen din wala kaam, finally done</h3>
+<p data-transcript class="transcript">Aaj finally woh wala kaam ho gaya jisme teen din se atka tha. Priya ne bola, 'dekha, bas overthink ho raha tha.' Sach mein, solution saamne tha, dimag hi idhar-udhar ghoom raha tha. Shaam ko Rohan ke saath chai pi aur ghar aake bina phone dekhe khana khaya. Chhoti si jeet hai, par mood full fresh ho gaya. Kal subah pehle sabse mushkil kaam, phone baad mein.</p>
+<div class="tags" role="group" aria-label="People and themes">
+<button type="button" data-quote="Priya ne bola" aria-pressed="false">Priya · person</button>
+<button type="button" data-quote="Rohan ke saath chai pi" aria-pressed="false">Rohan · person</button>
+<button type="button" data-quote="woh wala kaam ho gaya" aria-pressed="false">work · theme</button>
+<button type="button" data-quote="bina phone dekhe khana khaya" aria-pressed="false">food · theme</button>
+</div>
+<p class="hint">Tap a name or theme to see the exact line you said.</p>
+<div class="winrow"><div><h4>One win</h4><p>woh wala kaam ho gaya jisme teen din se atka tha</p></div><div><h4>For tomorrow</h4><p>Kal subah pehle sabse mushkil kaam, phone baad mein</p></div></div>
+</section>
+<section data-part="week">
+<h2>Your week, packed</h2>
+<p class="sample">Sample week · 19 to 25 December</p>
+<div class="weekgrid"><div class="wk"><strong>Sat 19 Dec</strong><span class="wk-t">બા નો ફોન, ગરમ દૂધ</span><em>mixed</em></div><div class="wk"><strong>Sun 20 Dec</strong><span class="wk-t">भारी दिन, थोड़ा आराम</span><em>tired</em></div><div class="wk"><strong>Mon 21 Dec</strong><span class="wk-t">Teen din wala kaam, finally done</span><em>happy</em></div><div class="wk"><strong>Tue 22 Dec</strong><span class="wk-t">A day without a headline</span><em>calm</em></div><div class="wk"><strong>Wed 23 Dec</strong><span class="wk-t">ભજીયાં અને જૂની નોટબુક</span><em>happy</em></div><div class="wk"><strong>Thu 24 Dec</strong><span class="wk-t">Restless mann, kal ki list</span><em>stressed</em></div><div class="wk"><strong>Fri 25 Dec</strong><span class="wk-t">हल्का मन, लंबी सैर</span><em>happy</em></div></div>
+</section>
+<section data-part="ask">
+<h2>Ask your diary</h2>
+<div class="askgrid"><div class="askcard"><h3>When did I last meet Rohan?</h3><p>Wednesday, 23 December. You ate bhajiya together in the old lane and talked about childhood.</p><blockquote>રોહન સાથે જૂની ગલીમાં ભજીયાં ખાધાં</blockquote><p class="from">From: ભજીયાં અને જૂની નોટબુક</p></div>
+<div class="askcard"><h3>When did I go to the gym?</h3><p class="noentry">No entry records that.</p><p>Aaj only answers from what you actually said. If it is not in an entry, it says so plainly.</p></div></div>
+</section>
+<section data-part="letter">
+<h2>Your weekly letter</h2>
+<p class="sample">19 to 25 December</p>
+<div class="letterbody"><p>This week you spoke every day, in three languages.</p>
+<p>It began with Baa on the phone telling you to drink warm milk, and home felt far away. Sunday was heavy. By Monday the work you had been stuck on for three days was done, and you had chai with Rohan.</p>
+<p>Thursday was restless until Mummy said “sab ho jayega, pehle khana kha le.” On Friday you took a long walk with Aman and planned a small trip for next month.</p>
+<button type="button" class="listen" id="listenBtn">Listen to this letter</button><span class="listen-note" id="listenNote" role="status"></span></div>
+</section>
+<section data-part="app" id="app">
+<h2>Aaj on your phone</h2>
+<p class="sample">The app itself is calmer than this page. No account needed.</p>
+<div class="phones">
+<div class="phone"><div class="phone-top">Aaj</div><div class="phone-body">
+<p class="greet">Namaste</p><p class="date">Monday, 21 December</p>
+<p class="prompt">“What was the smallest good moment of today?”</p>
+<button type="button" class="appmic" aria-label="Speak for a minute"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Speak for a minute</span></button>
+<div class="appopts"><button type="button">Type instead</button><button type="button">Photograph a page</button></div>
+<h4>Recent entries</h4>
+<div class="recent"><strong>Teen din wala kaam, finally done</strong><span>Mon 21 Dec · happy</span></div>
+<div class="recent"><strong>भारी दिन, थोड़ा आराम</strong><span>Sun 20 Dec · tired</span></div>
+<div class="recent"><strong>બા નો ફોન, ગરમ દૂધ</strong><span>Sat 19 Dec · mixed</span></div>
+</div><nav class="tabbar" aria-label="App"><span class="on">Today</span><span>Calendar</span><span class="tabmic" aria-hidden="true">●</span><span>Insights</span><span>Letter</span></nav></div>
+<div class="phone second"><div class="phone-top">Insights</div><div class="phone-body">
+<p class="greet">December</p><p class="date">Tap a day to read what you said.</p>
+<div class="cal"><span class="">19<small>mixed</small></span><span class="">20<small>tired</small></span><span class="on">21<small>happy</small></span><span class="">22<small>calm</small></span><span class="">23<small>happy</small></span><span class="">24<small>stressed</small></span><span class="">25<small>happy</small></span></div>
+<h4>This week in your words</h4>
+<p class="insight">You spoke every day, in three languages. Work, home and chai came up most. Friday was your lightest day.</p>
+<div class="recent"><strong>People this week</strong><span>Baa · Mummy · Priya · Rohan · Aman</span></div>
+<div class="recent"><strong>One win, kept</strong><span>woh wala kaam ho gaya</span></div>
+</div><nav class="tabbar" aria-label="App second"><span>Today</span><span class="on">Calendar</span><span class="tabmic" aria-hidden="true">●</span><span>Insights</span><span>Letter</span></nav></div>
+</div>
+</section>
+<footer id="privacy"><p>Your recording is transcribed and never stored. No account. Entries before 4 am count for the previous day. Works in 10 Indian languages and English. Sample content on this page is marked as sample.</p><p id="how">How it works: tap the mic, talk for about a minute in any mix of languages, and get back your exact words with a title, mood, people and themes — each backed by a line you really said — plus one win and one intention for tomorrow.</p></footer>
+<script src="../kit.js"></script>
+<script>
+var b=document.getElementById('listenBtn'),n=document.getElementById('listenNote'),on=false;
+b.addEventListener('click',function(){on=!on;b.textContent=on?'Stop listening':'Listen to this letter';n.textContent=on?'Playing your weekly letter…':'';b.setAttribute('aria-pressed',on);});
+</script>
+</body></html>
