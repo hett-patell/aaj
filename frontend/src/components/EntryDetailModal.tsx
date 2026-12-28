@@ -102,7 +102,7 @@ export const EntryDetailModal: React.FC = () => {
       await aajApi.updateEntry(entry.id, { transcript: cleaned, language: detectedLang });
       await refreshEntries();
       setEditing(false);
-      showToast(t("saved") || "Saved changes");
+      showToast(t("editDone") || "Saved changes");
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Could not save changes.");
     } finally {
@@ -120,7 +120,7 @@ export const EntryDetailModal: React.FC = () => {
       await aajApi.deleteEntry(entry.id);
       await refreshEntries();
       closeEntryModal();
-      showToast(t("deleted") || "Entry deleted");
+      showToast(t("deleteDone") || "Entry deleted");
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Could not delete entry.");
     } finally {
@@ -174,6 +174,16 @@ export const EntryDetailModal: React.FC = () => {
               <span className={`w-2 h-2 rounded-full mood-bar-${mood}`} />
               {t(MOODS[mood].labelKey)}
             </span>
+            {entry.source && (
+              <span className="px-2.5 py-1 rounded-full text-xs font-medium capitalize" style={{ backgroundColor: "var(--surface-2)", color: "var(--ink-soft)" }}>
+                {entry.source === "photo" ? "Photo" : entry.source === "dictate" ? "Dictate" : entry.source === "text" ? "Typed" : "Voice"}
+              </span>
+            )}
+            {typeof entry.duration_ms === "number" && entry.duration_ms > 0 && (
+              <span className="px-2.5 py-1 rounded-full text-xs font-medium" style={{ backgroundColor: "var(--surface-2)", color: "var(--ink-soft)" }}>
+                {Math.floor(entry.duration_ms / 60000)}:{String(Math.floor((entry.duration_ms % 60000) / 1000)).padStart(2, "0")}
+              </span>
+            )}
             {entry.is_sample && (
               <span
                 className="px-2.5 py-1 rounded-full text-xs font-medium"
@@ -186,6 +196,9 @@ export const EntryDetailModal: React.FC = () => {
 
           {!editing ? (
             <>
+              {entry.summary && (
+                <p className="text-sm leading-relaxed" style={{ color: "var(--ink-soft)" }}>{entry.summary}</p>
+              )}
               <div
                 className="rounded-xl p-4 sm:p-5 border text-[0.98rem] leading-[1.72] whitespace-pre-wrap"
                 style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)", color: "var(--ink)" }}
@@ -224,6 +237,7 @@ export const EntryDetailModal: React.FC = () => {
                 maxLength={4000}
                 value={editText}
                 onChange={(e) => setEditText(e.target.value)}
+                onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); void handleSaveEdit(e as unknown as React.FormEvent); } }}
                 className="w-full rounded-xl border p-3.5 text-sm leading-relaxed"
                 style={{ backgroundColor: "var(--bg)", borderColor: "var(--border-strong)", color: "var(--ink)" }}
               />

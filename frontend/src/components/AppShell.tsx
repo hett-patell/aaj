@@ -95,7 +95,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 borderColor: "var(--border)",
               }}
             >
-              <img src="/logo-nav.png" alt="Aaj" className="h-7 w-auto object-contain" width={72} height={35} />
+              <img src="/logo-nav.png" alt="Aaj" className="brand-logo h-7 w-auto object-contain" width={72} height={35} />
             </span>
           </button>
 

@@ -49,9 +49,11 @@ def test_pwa_manifest_and_sw():
     for icon in ("icon-192.png", "icon-512.png", "icon-maskable-512.png"):
         data = (ROOT / "web" / icon).read_bytes()
         assert data[:8] == b"\x89PNG\r\n\x1a\n" and len(data) > 500
-    assert "aaj-20261228-v15" in SW
-    for asset in ("boot.js?v=20261228-v15", "styles.css?v=20261228-v15",
-                  "app.js?v=20261228-v15"):
+    import re as _re
+    m = _re.search(r'VERSION = "aaj-([0-9]+-v[0-9]+)"', SW)
+    assert m, "SW VERSION missing"
+    ver = m.group(1)
+    for asset in (f"boot.js?v={ver}", f"styles.css?v={ver}", f"app.js?v={ver}"):
         assert asset in INDEX and asset in SW
     assert 'startsWith("/api/")' in SW  # API never cached
     assert "caches.delete" in SW  # old shells invalidated

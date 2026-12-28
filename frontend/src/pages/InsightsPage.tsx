@@ -267,6 +267,34 @@ export const InsightsPage: React.FC = () => {
         </SpotlightCard>
       </div>
 
+      {/* Weekly insight + languages */}
+      {(topPeople.length > 0 || topThemes.length > 0 || (insights.languages || []).length > 0) && (
+        <div className="grid md:grid-cols-2 gap-5">
+          <section className="rounded-2xl border surface-sheet p-5 sm:p-6 space-y-2">
+            <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>This week, in a sentence</h2>
+            <p className="text-sm leading-relaxed" style={{ color: "var(--ink-soft)" }}>
+              {topPeople[0] ? <>You kept mentioning <strong>{topPeople[0].name}</strong> ({topPeople[0].count}×)</> : "Your days are taking shape"}
+              {topThemes[0] ? <>, and <strong>{topThemes[0].name}</strong> ran through them ({topThemes[0].count}×).</> : "."}
+            </p>
+            {(topPeople[0]?.quote || topThemes[0]?.quote) && (
+              <p className="text-xs italic" style={{ color: "var(--ink-faint)" }}>“{topPeople[0]?.quote || topThemes[0]?.quote}”</p>
+            )}
+          </section>
+          {(insights.languages || []).length > 0 && (
+            <section className="rounded-2xl border surface-sheet p-5 sm:p-6 space-y-3">
+              <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>Languages spoken</h2>
+              <div className="flex flex-wrap gap-2">
+                {(insights.languages || []).map((l) => (
+                  <span key={l.code} className="px-3 py-1.5 rounded-full text-xs font-medium border" style={{ borderColor: "var(--border)", color: "var(--ink-soft)" }}>
+                    {l.code} · {l.count}
+                  </span>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
       {/* Wins Jar Keepsake Widget */}
       {topWins.length > 0 && (
         <section

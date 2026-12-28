@@ -15,8 +15,7 @@
     root.dataset.theme = "light";
   }
   try {
-    var shifted = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
-    var h = shifted.getUTCHours();
+    var h = new Date().getHours();
     root.dataset.time = h >= 4 && h < 12 ? "morning" : h >= 12 && h < 17 ? "afternoon" : h >= 17 && h < 21 ? "evening" : "night";
   } catch (e) {
     root.dataset.time = "morning";
@@ -26,6 +25,25 @@
     if (["en","gu","mr","bn","ta","te","kn","ml","pa","od"].indexOf(lang) < 0) lang = "en";
     root.lang = lang === "od" ? "or" : lang;
     root.dataset.lang = lang;
+    // Lazy-load only the active script's font families (plus Gujarati/Devanagari
+    // diary content is common, so include those two serif/sans pairs).
+    var families = {
+      gu: "Noto+Serif+Gujarati:wght@400;500;600;700&family=Hind+Vadodara:wght@400;500;600;700",
+      mr: "Noto+Serif+Devanagari:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700",
+      bn: "Noto+Sans+Bengali:wght@400;600;700",
+      ta: "Noto+Sans+Tamil:wght@400;600;700",
+      te: "Noto+Sans+Telugu:wght@400;600;700",
+      kn: "Noto+Sans+Kannada:wght@400;600;700",
+      ml: "Noto+Sans+Malayalam:wght@400;600;700",
+      pa: "Noto+Sans+Gurmukhi:wght@400;600;700",
+      od: "Noto+Sans+Oriya:wght@400;600;700"
+    };
+    var extra = families[lang] || families.gu;
+    if (lang !== "gu") extra += "&family=" + families.gu;
+    var link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "https://fonts.googleapis.com/css2?family=" + extra + "&display=swap";
+    document.head.appendChild(link);
   } catch (e) {
     root.lang = "en";
   }

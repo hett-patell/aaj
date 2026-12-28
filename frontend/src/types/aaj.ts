@@ -62,6 +62,7 @@ export interface InsightsResponse {
   top_people?: Array<{ name: string; count: number; quote?: string }>;
   top_themes?: Array<{ name: string; count: number; quote?: string }>;
   top_wins?: Array<{ text: string; date?: string; entry_id?: string }>;
+  languages?: Array<{ code: string; count: number }>;
 }
 
 export interface LetterResponse {

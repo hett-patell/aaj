@@ -29,7 +29,7 @@ export function generateUuid(): string {
   if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
     crypto.getRandomValues(bytes);
   } else {
-    for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
+    throw new Error("Secure random generation is not available in this browser.");
   }
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
@@ -37,17 +37,30 @@ export function generateUuid(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+export const DEVICE_ID_RE = /^[A-Za-z0-9._:-]{32,128}$/;
+const RESERVED_DEVICE_IDS = new Set(["sample", "__caps__"]);
+
+export function isValidDeviceId(id: unknown): id is string {
+  return typeof id === "string" && DEVICE_ID_RE.test(id) && !RESERVED_DEVICE_IDS.has(id);
+}
+
+let memoryDeviceId = "";
+
 export function getDeviceId(): string {
+  if (memoryDeviceId) return memoryDeviceId;
   let id = loadJSON<string>("aaj_device_id", "");
-  if (!id || id.length < 32) {
-    id = generateUuid();
-    saveJSON("aaj_device_id", id);
-  }
+  if (!isValidDeviceId(id)) id = loadJSON<string>("bol_device_id", "");
+  if (!isValidDeviceId(id)) id = generateUuid();
+  memoryDeviceId = id;
+  saveJSON("aaj_device_id", id);
   return id;
 }
 
 export function setDeviceId(next: string): void {
-  saveJSON("aaj_device_id", next.trim());
+  const trimmed = next.trim();
+  if (!isValidDeviceId(trimmed)) throw new Error("Invalid device id");
+  memoryDeviceId = trimmed;
+  saveJSON("aaj_device_id", trimmed);
 }
 
 export function getStoredLang(): UiLang {

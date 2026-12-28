@@ -32,6 +32,7 @@
 
   /* Lacquered Sindoor vermilion reserved strictly for live voice recording */
   --record: #CC462B;
+  --danger: var(--record);
   --record-hover: #B13820;
   --record-soft: rgba(204, 70, 43, 0.14);
   --orb-grad: radial-gradient(circle at 32% 28%, #EC7456 0%, #CC462B 52%, #9C2918 100%);
@@ -98,6 +99,7 @@ html[data-theme="dark"] {
   --accent-ink: #120F0D;
 
   --record: #D8573B;
+  --danger: var(--record);
   --record-hover: #E6694D;
   --record-soft: rgba(216, 87, 59, 0.20);
   --orb-grad: radial-gradient(circle at 32% 28%, #F08064 0%, #D44E32 52%, #8F2516 100%);
@@ -360,11 +362,14 @@ html[data-theme="dark"] .hero-sunlight-wash {
   body > #root {
     display: none !important;
   }
+  .paper-grain-overlay {
+    display: none !important;
+  }
   .print-area {
     display: block !important;
     color: #111;
     background: #fff;
-    font-family: Georgia, serif;
+    font-family: var(--font-serif), var(--font-sans), Georgia, serif;
     padding: 1.5cm;
   }
   .print-doc h1 {
@@ -386,13 +391,15 @@ html[data-theme="dark"] .hero-sunlight-wash {
     font-size: 14pt;
     margin: 0 0 6pt;
   }
-  .print-entry p {
+  .print-entry p, .print-doc p {
     font-size: 11pt;
     line-height: 1.55;
+    white-space: pre-wrap;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .paper-grain-overlay { display: none !important; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
@@ -403,4 +410,10 @@ html[data-theme="dark"] .hero-sunlight-wash {
   .voice-orb-pulse {
     animation: none !important;
   }
+}
+
+/* Theme-aware wordmark ink (ported from legacy web/ PR #10) */
+html[data-theme="light"] .brand-logo,
+html:not([data-theme="light"]):not([data-theme="dark"]) .brand-logo {
+  filter: brightness(0) saturate(100%) invert(25%) sepia(18%) saturate(1050%) hue-rotate(342deg) brightness(88%) contrast(92%);
 }

@@ -20,3 +20,4 @@ recordings/
 .DS_Store
 .venv-test/
 .pytest_cache/
+frontend/tsconfig.tsbuildinfo

@@ -13,14 +13,17 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
-WEB = ROOT / "web"
+WEB = ROOT / "frontend" / "public"
+LEGACY_WEB = ROOT / "web"
 ASSETS = ROOT / "docs" / "assets"
-BRAND_GREEN = (13, 56, 37)  # #0D3825
+BRAND_GREEN = (31, 82, 70)  # #1F5246
 
 
 def _denoise_bg(im: Image.Image, tol: int = 18) -> Image.Image:
     """Snap near-background pixels to exact BRAND_GREEN to prevent compression fringes."""
-    out = im.convert("RGB").copy()
+    rgba = im.convert("RGBA")
+    bg = Image.new("RGBA", rgba.size, BRAND_GREEN + (255,))
+    out = Image.alpha_composite(bg, rgba).convert("RGB").copy()
     px = out.load()
     w, h = out.size
     r0, g0, b0 = BRAND_GREEN
@@ -84,16 +87,19 @@ def build_from_master(source: Path, include_banners: bool = False) -> None:
         square.resize((512, 512), Image.Resampling.LANCZOS).save(WEB / "logo.png", optimize=True)
         print("wrote", WEB / "logo.png")
 
-    for size, name in ((512, "icon-512.png"), (192, "icon-192.png")):
-        square.resize((size, size), Image.Resampling.LANCZOS).save(WEB / name, optimize=True)
-        print("wrote", WEB / name)
+    for out_dir in (WEB, LEGACY_WEB):
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for size, name in ((512, "icon-512.png"), (192, "icon-192.png")):
+            square.resize((size, size), Image.Resampling.LANCZOS).save(out_dir / name, optimize=True)
+            print("wrote", out_dir / name)
 
     # Maskable 512px icon keeps outer 12.5% safe zone in uniform brand green
     maskable = Image.new("RGB", (512, 512), BRAND_GREEN)
     inner = square.resize((384, 384), Image.Resampling.LANCZOS)
     maskable.paste(inner, (64, 64))
-    maskable.save(WEB / "icon-maskable-512.png", optimize=True)
-    print("wrote", WEB / "icon-maskable-512.png")
+    for out_dir in (WEB, LEGACY_WEB):
+        maskable.save(out_dir / "icon-maskable-512.png", optimize=True)
+        print("wrote", out_dir / "icon-maskable-512.png")
 
     if include_banners:
         minx, miny, maxx, maxy = _art_bbox(master)
@@ -102,8 +108,8 @@ def build_from_master(source: Path, include_banners: bool = False) -> None:
         banner = master.crop((
             max(0, minx - pad_x),
             max(0, miny - pad_y),
-            min(master.width, maxx + pad_x),
-            min(master.height, maxy + pad_y),
+            min(master.width, maxx + 1 + pad_x),
+            min(master.height, maxy + 1 + pad_y),
         ))
         ASSETS.mkdir(parents=True, exist_ok=True)
         _rounded_card(banner, width=960, radius=36).save(ASSETS / "aaj-wordmark.png", optimize=True)
@@ -116,12 +122,15 @@ if __name__ == "__main__":
         "--source",
         type=Path,
         default=WEB / "logo.png",
-        help="Path to square Aaj logo PNG (defaults to web/logo.png).",
+        help="Path to square Aaj logo PNG (defaults to frontend/public/logo.png).",
     )
+    parser.add_argument("--out", type=Path, default=None, help="Output dir (default frontend/public).")
     parser.add_argument(
         "--banners",
         action="store_true",
         help="Also regenerate docs/assets/aaj-wordmark.png from source.",
     )
     args = parser.parse_args()
+    if args.out:
+        globals()["WEB"] = args.out
     build_from_master(args.source, include_banners=args.banners)

@@ -73,7 +73,7 @@ export function computeStreak(entries: DiaryEntry[]): number {
 }
 
 export function greetingKey(): "greetMorning" | "greetAfternoon" | "greetEvening" | "greetNight" {
-  const h = istParts().hour;
+  const h = new Date().getHours(); // local hour for greeting; diaryDate stays IST
   if (h >= 4 && h < 12) return "greetMorning";
   if (h >= 12 && h < 17) return "greetAfternoon";
   if (h >= 17 && h < 21) return "greetEvening";
