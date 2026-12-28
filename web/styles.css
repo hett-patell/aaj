@@ -395,6 +395,14 @@ html[data-theme="dark"] .check-row input[type="checkbox"] {
 }
 .brand:hover .brand-pill { border-color: rgba(230, 188, 110, .6); }
 .brand-logo { height: 28px; width: auto; display: block; }
+
+/* Theme-aware wordmark ink: ivory on the dark palette, warm brown on paper. */
+html[data-theme="light"] .brand-logo {
+  filter: brightness(0) saturate(100%) invert(19%) sepia(24%) saturate(1040%) hue-rotate(91deg) brightness(91%) contrast(91%);
+}
+html:not([data-theme="light"]):not([data-theme="dark"]) .brand-logo {
+  filter: brightness(0) saturate(100%) invert(19%) sepia(24%) saturate(1040%) hue-rotate(91deg) brightness(91%) contrast(91%);
+}
 @media (max-width: 430px) {
   .brand-pill { padding: 4px 9px; }
   .brand-logo { height: 25px; }
