@@ -1,0 +1,406 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   Aaj Design System — "Dhoop & Syaahi" (Light) / "Lamplight Study" (Dark)
+   Sunlit Indian cotton paper, deep emerald ink, warm marigold brass, and
+   lacquered sindoor — with subtle time-of-day sunlight shifts.
+   ========================================================================== */
+
+:root {
+  --bg: #F3ECE1;
+  --bg-glow-1: radial-gradient(ellipse 80% 55% at 15% 0%, rgba(232, 185, 118, 0.28), transparent 65%);
+  --bg-glow-2: radial-gradient(ellipse 65% 50% at 92% 95%, rgba(31, 82, 70, 0.08), transparent 65%);
+  --grain-opacity: 0.032;
+
+  --surface: #FCF9F2;
+  --surface-2: #EAE1D3;
+  --surface-well: #EAE1D3;
+  --surface-tint: #F4ECE0;
+  --surface-letter: #FBF6EC;
+
+  --ink: #1E1814;
+  --ink-soft: #564B43;
+  --ink-faint: #84776C;
+  --border: #DFD4C4;
+  --border-strong: #C9B9A2;
+
+  /* Deep Syaahi Emerald Ink as signature accent */
+  --accent: #1F5246;
+  --accent-hover: #173F35;
+  --accent-soft: #E1ECE8;
+  --accent-ink: #FCF9F2;
+
+  /* Lacquered Sindoor vermilion reserved strictly for live voice recording */
+  --record: #CC462B;
+  --record-hover: #B13820;
+  --record-soft: rgba(204, 70, 43, 0.14);
+  --orb-grad: radial-gradient(circle at 32% 28%, #EC7456 0%, #CC462B 52%, #9C2918 100%);
+  --orb-shadow: 0 14px 32px -6px rgba(184, 50, 31, 0.42), 0 4px 10px -2px rgba(30, 24, 20, 0.18);
+  --orb-halo: rgba(198, 130, 40, 0.22);
+
+  /* Marigold brass, Tulsi sage & Jamun plum for mood and warm highlights */
+  --warm: #C68228;
+  --warm-soft: rgba(198, 130, 40, 0.15);
+  --sage: #2E6F56;
+  --sage-soft: rgba(46, 111, 86, 0.14);
+  --heavy: #7B5368;
+  --heavy-soft: rgba(123, 83, 104, 0.14);
+
+  --spotlight-tint: rgba(198, 130, 40, 0.10);
+  --card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --well-inset: inset 0 1px 3px rgba(30, 24, 20, 0.06);
+  --letter-border: #C9B9A2;
+  --letter-inner-border: #E3D8C8;
+
+  --font-serif: "Newsreader", "Noto Serif Gujarati", "Noto Serif Devanagari", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", "Hind Vadodara", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --shadow-subtle: 0 1px 2px rgba(30, 24, 20, 0.05), 0 14px 34px -18px rgba(48, 34, 20, 0.16);
+  --shadow-float: 0 20px 48px -18px rgba(48, 34, 20, 0.22);
+}
+
+/* Subtle time-of-day sunlight shifts (light mode) */
+html[data-time="morning"] {
+  --bg-glow-1: radial-gradient(ellipse 82% 56% at 14% 0%, rgba(240, 196, 120, 0.32), transparent 65%);
+}
+html[data-time="afternoon"] {
+  --bg-glow-1: radial-gradient(ellipse 80% 52% at 24% 0%, rgba(232, 188, 124, 0.24), transparent 65%);
+}
+html[data-time="evening"] {
+  --bg-glow-1: radial-gradient(ellipse 84% 58% at 16% 0%, rgba(224, 152, 92, 0.28), transparent 66%);
+}
+html[data-time="night"] {
+  --bg-glow-1: radial-gradient(ellipse 78% 52% at 50% -4%, rgba(198, 130, 40, 0.18), transparent 64%);
+}
+
+html[data-theme="dark"] {
+  --bg: #120F0D;
+  --bg-glow-1: radial-gradient(ellipse 75% 50% at 50% -5%, rgba(218, 152, 74, 0.16), transparent 65%);
+  --bg-glow-2: radial-gradient(ellipse 55% 45% at 90% 90%, rgba(107, 186, 163, 0.08), transparent 65%);
+  --grain-opacity: 0.04;
+
+  --surface: #1B1714;
+  --surface-2: #251F1B;
+  --surface-well: #251F1B;
+  --surface-tint: #211B16;
+  --surface-letter: #1E1915;
+
+  --ink: #F2EAE0;
+  --ink-soft: #B5A798;
+  --ink-faint: #7E7165;
+  --border: #312922;
+  --border-strong: #4A3E33;
+
+  --accent: #6BBAA3;
+  --accent-hover: #81C9B4;
+  --accent-soft: rgba(107, 186, 163, 0.15);
+  --accent-ink: #120F0D;
+
+  --record: #D8573B;
+  --record-hover: #E6694D;
+  --record-soft: rgba(216, 87, 59, 0.20);
+  --orb-grad: radial-gradient(circle at 32% 28%, #F08064 0%, #D44E32 52%, #8F2516 100%);
+  --orb-shadow: 0 14px 36px -6px rgba(212, 78, 50, 0.48), 0 4px 14px rgba(0, 0, 0, 0.5);
+  --orb-halo: rgba(229, 175, 94, 0.18);
+
+  --warm: #E5AF5E;
+  --warm-soft: rgba(229, 175, 94, 0.17);
+  --sage: #6CC29F;
+  --sage-soft: rgba(108, 194, 159, 0.15);
+  --heavy: #C799B2;
+  --heavy-soft: rgba(199, 153, 178, 0.16);
+
+  --spotlight-tint: rgba(229, 175, 94, 0.13);
+  --card-rim: inset 0 1px 0 rgba(255, 240, 220, 0.06);
+  --well-inset: inset 0 1px 4px rgba(0, 0, 0, 0.32);
+  --letter-border: #4A3E33;
+  --letter-inner-border: #332A23;
+
+  --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.32), 0 14px 34px -14px rgba(0, 0, 0, 0.55);
+  --shadow-float: 0 22px 52px -16px rgba(0, 0, 0, 0.72);
+}
+
+html[data-theme="dark"][data-time="morning"] {
+  --bg-glow-1: radial-gradient(ellipse 75% 50% at 22% -5%, rgba(229, 175, 94, 0.17), transparent 65%);
+}
+html[data-theme="dark"][data-time="evening"] {
+  --bg-glow-1: radial-gradient(ellipse 78% 52% at 20% -5%, rgba(216, 126, 74, 0.18), transparent 65%);
+}
+html[data-theme="dark"][data-time="night"] {
+  --bg-glow-1: radial-gradient(ellipse 72% 48% at 50% -5%, rgba(218, 152, 74, 0.15), transparent 65%);
+}
+
+/* Base typography & sunlit paper wash */
+html {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background-color: var(--bg);
+  background-image: var(--bg-glow-1), var(--bg-glow-2);
+  background-attachment: fixed;
+  color: var(--ink);
+  min-height: 100dvh;
+  margin: 0;
+}
+
+/* Script-aware body font stacks for all 10 Indian languages */
+body.lang-en { font-family: var(--font-sans); }
+body.lang-gu { font-family: "Hind Vadodara", "Plus Jakarta Sans", sans-serif; }
+body.lang-mr { font-family: "Noto Sans Devanagari", "Plus Jakarta Sans", sans-serif; }
+body.lang-bn { font-family: "Noto Sans Bengali", "Plus Jakarta Sans", sans-serif; }
+body.lang-ta { font-family: "Noto Sans Tamil", "Plus Jakarta Sans", sans-serif; }
+body.lang-te { font-family: "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif; }
+body.lang-kn { font-family: "Noto Sans Kannada", "Plus Jakarta Sans", sans-serif; }
+body.lang-ml { font-family: "Noto Sans Malayalam", "Plus Jakarta Sans", sans-serif; }
+body.lang-pa { font-family: "Noto Sans Gurmukhi", "Plus Jakarta Sans", sans-serif; }
+body.lang-od { font-family: "Noto Sans Oriya", "Plus Jakarta Sans", sans-serif; }
+
+.font-serif-editorial {
+  font-family: var(--font-serif);
+}
+
+.font-mono-code {
+  font-family: var(--font-mono);
+}
+
+/* Three-tier cotton paper surface hierarchy */
+.surface-sheet {
+  background-color: var(--surface);
+  border-color: var(--border);
+  box-shadow: var(--card-rim), var(--shadow-subtle);
+}
+
+.surface-well {
+  background-color: var(--surface-well);
+  border-color: var(--border);
+  box-shadow: var(--well-inset);
+}
+
+.surface-tinted {
+  background-color: var(--surface-tint);
+  border-color: var(--border);
+  box-shadow: var(--card-rim), var(--shadow-subtle);
+}
+
+/* Stacked-paper keepsake effect for "On This Day" */
+.stacked-keepsake {
+  position: relative;
+  isolation: isolate;
+}
+.stacked-keepsake::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 1.5rem;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  transform: rotate(-1.15deg) translateY(3px);
+  z-index: -1;
+  box-shadow: var(--shadow-subtle);
+  pointer-events: none;
+}
+
+/* Heirloom letter stationery with double hairline border */
+.letter-stationery {
+  position: relative;
+  background-color: var(--surface-letter);
+  border: 1px solid var(--letter-border);
+  box-shadow: var(--card-rim), var(--shadow-subtle);
+}
+.letter-stationery::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 1.15rem;
+  border: 1px solid var(--letter-inner-border);
+  pointer-events: none;
+}
+
+.letter-dropcap::first-letter {
+  font-family: var(--font-serif);
+  float: left;
+  font-size: 3.1rem;
+  line-height: 0.85;
+  padding-right: 0.45rem;
+  padding-top: 0.18rem;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+/* Fixed inline-SVG cotton paper grain overlay */
+.paper-grain-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 40;
+  opacity: var(--grain-opacity);
+  mix-blend-mode: multiply;
+}
+html[data-theme="dark"] .paper-grain-overlay {
+  mix-blend-mode: screen;
+}
+
+/* Focus visibility */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Skip link */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  padding: 0.6rem 1rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: 0.5rem;
+}
+.skip-link:focus {
+  left: 1rem;
+  top: 1rem;
+}
+
+/* Voice orb animations */
+@keyframes voicePulse {
+  0%, 100% { transform: scale(1); opacity: 0.38; }
+  50% { transform: scale(1.18); opacity: 0.08; }
+}
+@keyframes idleHalo {
+  0%, 100% { transform: scale(1); opacity: 0.45; }
+  50% { transform: scale(1.07); opacity: 0.18; }
+}
+
+.voice-orb-pulse {
+  animation: voicePulse 1.8s ease-in-out infinite;
+}
+.voice-orb-idle-halo {
+  animation: idleHalo 4.2s ease-in-out infinite;
+}
+
+/* ClickSpark ray animation */
+@keyframes sparkBurst {
+  0% {
+    transform: translate(-50%, -50%) rotate(var(--spark-rot)) scaleX(0.35);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--spark-dx)), calc(-50% + var(--spark-dy))) rotate(var(--spark-rot)) scaleX(1);
+    opacity: 0;
+  }
+}
+.click-spark-ray {
+  position: absolute;
+  width: 10px;
+  height: 2px;
+  border-radius: 999px;
+  animation: sparkBurst 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Subtle warm hero wash for LandingPage */
+.hero-sunlight-wash {
+  background:
+    radial-gradient(ellipse 68% 58% at 18% 18%, rgba(232, 185, 118, 0.28), transparent 68%),
+    radial-gradient(ellipse 56% 50% at 84% 26%, rgba(217, 138, 84, 0.16), transparent 66%),
+    radial-gradient(ellipse 60% 45% at 52% 96%, rgba(31, 82, 70, 0.08), transparent 65%);
+}
+html[data-theme="dark"] .hero-sunlight-wash {
+  background:
+    radial-gradient(ellipse 68% 58% at 22% 16%, rgba(229, 175, 94, 0.16), transparent 68%),
+    radial-gradient(ellipse 56% 50% at 84% 28%, rgba(212, 78, 50, 0.10), transparent 66%),
+    radial-gradient(ellipse 60% 45% at 52% 96%, rgba(107, 186, 163, 0.09), transparent 65%);
+}
+
+/* Person chip & highlight mark */
+.person-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  background: var(--accent-soft);
+  color: var(--accent);
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+.person-chip:hover {
+  filter: brightness(0.96);
+}
+
+.quote-highlight {
+  background: var(--warm-soft);
+  color: var(--ink);
+  border-bottom: 2px solid var(--warm);
+  padding: 0.05rem 0.2rem;
+  border-radius: 0.2rem;
+}
+
+/* Mood bar & swatch colors */
+.mood-bar-good { background-color: var(--sage); }
+.mood-bar-calm { background-color: var(--accent); }
+.mood-bar-mixed { background-color: var(--warm); }
+.mood-bar-heavy { background-color: var(--heavy); }
+
+/* Print layout */
+.print-area {
+  display: none;
+}
+
+@media print {
+  body > #root {
+    display: none !important;
+  }
+  .print-area {
+    display: block !important;
+    color: #111;
+    background: #fff;
+    font-family: Georgia, serif;
+    padding: 1.5cm;
+  }
+  .print-doc h1 {
+    font-size: 22pt;
+    margin-bottom: 16pt;
+    border-bottom: 1px solid #ccc;
+    padding-bottom: 8pt;
+  }
+  .print-entry {
+    margin-bottom: 18pt;
+    page-break-inside: avoid;
+  }
+  .print-meta {
+    font-size: 9pt;
+    color: #555;
+    margin-bottom: 4pt;
+  }
+  .print-entry h2 {
+    font-size: 14pt;
+    margin: 0 0 6pt;
+  }
+  .print-entry p {
+    font-size: 11pt;
+    line-height: 1.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .voice-orb-idle-halo,
+  .voice-orb-pulse {
+    animation: none !important;
+  }
+}

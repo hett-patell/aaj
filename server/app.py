@@ -62,7 +62,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -148,13 +148,41 @@ if _cors_raw:
         CORSMiddleware,
         allow_origins=[o.strip() for o in _cors_raw.split(",") if o.strip()],
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["X-Device-Id", "Content-Type"],
+        allow_headers=["X-Device-Id", "X-Sarvam-Api-Key", "Content-Type"],
     )
+
+
+def _extract_byok_key(request: Request) -> str | None:
+    raw = request.headers.get("x-sarvam-api-key")
+    if raw is None:
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    if len(cleaned) < 8 or len(cleaned) > 256:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid Sarvam AI API key format.",
+        )
+    if any(ord(ch) <= 32 or ord(ch) >= 127 for ch in cleaned):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid Sarvam AI API key format.",
+        )
+    return cleaned
 
 
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next):
-    response = await call_next(request)
+    try:
+        byok_key = _extract_byok_key(request)
+    except HTTPException as exc:
+        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+    key_token = sarvam_client.set_request_api_key(byok_key)
+    try:
+        response = await call_next(request)
+    finally:
+        sarvam_client.reset_request_api_key(key_token)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     if request.url.path.startswith("/api/") or request.url.path == "/health":
         response.headers.setdefault("Cache-Control", "no-store")
@@ -416,7 +444,10 @@ def client_ip(request: Request) -> str:
 
 def check_and_count(request: Request, units: int = 1) -> None:
     """Atomically enforce per-IP + global daily live-call caps in SQLite; raise 429.
-    ``units`` lets a pricier operation (Document AI photo = 2) count more."""
+    ``units`` lets a pricier operation (Document AI photo = 2) count more.
+    Requests carrying a user-supplied BYOK key bypass the host's demo budget."""
+    if sarvam_client.using_request_key():
+        return
     today = ist_now().date().isoformat()
     ip_bucket = f"live:{client_ip(request)}"
     global_bucket = "live:__global__"
@@ -1382,6 +1413,9 @@ def health() -> dict:
         "app": "Aaj",
         "products": list(sarvam_client.PRODUCTS),
         "key_configured": sarvam_client.key_configured(),
+        "server_key_configured": sarvam_client.server_key_configured(),
+        "byok_enabled": True,
+        "byok_active": sarvam_client.using_request_key(),
         "entries_loaded": entries_loaded,
         "diary_date": diary_today().isoformat(),
         "caps": {
@@ -1398,6 +1432,15 @@ def health() -> dict:
             "voice_agents": (os.environ.get("AAJ_VOICE_AGENT_CALL_ENABLED","0").strip()=="1" and all(os.environ.get(k,"").strip() for k in ("AAJ_VOICE_AGENT_ORG_ID","AAJ_VOICE_AGENT_WORKSPACE_ID","AAJ_VOICE_AGENT_CALL_TEMPLATE_JSON","AAJ_VOICE_AGENT_SECRET","AAJ_VOICE_AGENT_CALL_TOKEN","AAJ_VOICE_AGENT_ALLOWED_PHONES"))),
         },
     }
+
+
+@app.post("/api/key/verify")
+async def verify_sarvam_key(x_device_id: str | None = Header(None)) -> dict:
+    device_id_header(x_device_id)
+    if not sarvam_client.key_configured():
+        return {"ok": False, "detail": "No Sarvam AI API key configured."}
+    ok, detail = await sarvam_client.verify_api_key()
+    return {"ok": ok, "detail": detail, "byok_active": sarvam_client.using_request_key()}
 
 
 @app.get("/api/prompts")
@@ -2903,9 +2946,20 @@ async def voice_agent_webhook(request: Request) -> dict:
 
 # ---------------------------------------------------------------------------
 # Static web frontend (mounted last so API routes win)
+# Prefers the compiled React app in frontend/dist, falling back to web/.
 # ---------------------------------------------------------------------------
-_web_dir = ROOT_DIR / "web"
+_react_dist = ROOT_DIR / "frontend" / "dist"
+_web_dir = _react_dist if (_react_dist.is_dir() and (_react_dist / "index.html").is_file()) else (ROOT_DIR / "web")
+
 if _web_dir.is_dir() and (_web_dir / "index.html").is_file():
+    @app.get("/landing", include_in_schema=False)
+    @app.get("/landing.html", include_in_schema=False)
+    def landing_page() -> FileResponse:
+        if _web_dir == _react_dist:
+            return FileResponse(_web_dir / "index.html")
+        legacy_landing = _web_dir / "landing.html"
+        return FileResponse(legacy_landing if legacy_landing.is_file() else (_web_dir / "index.html"))
+
     app.mount("/", StaticFiles(directory=str(_web_dir), html=True), name="web")
 else:
     @app.get("/")
