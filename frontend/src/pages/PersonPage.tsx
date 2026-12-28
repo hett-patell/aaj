@@ -11,6 +11,8 @@ export const PersonPage: React.FC = () => {
   const [merging, setMerging] = useState(false);
 
   const mentions = personMentions(entries, personName);
+  const ownMentions = mentions.filter((m) => !m.entry.is_sample);
+  const sampleMentionCount = mentions.length - ownMentions.length;
 
   const handleMerge = async (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -18,11 +20,16 @@ export const PersonPage: React.FC = () => {
     if (!target || target.toLowerCase() === personName.toLowerCase()) return;
     setMerging(true);
     try {
-      await aajApi.mergePeople(personName, target);
+      const res = await aajApi.mergePeople(personName, target);
+      const count = res.updated_entries ?? res.updated ?? 0;
       await refreshEntries();
-      showToast(t("mergeDone", { from: personName, to: target }));
-      navigate("person", target);
-      setMergeTarget("");
+      if (count > 0) {
+        showToast(t("mergeDone", { from: personName, to: target }));
+        navigate("person", target);
+        setMergeTarget("");
+      } else {
+        showToast("No own entries matched this name to merge.");
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : t("personMergeErr"));
     } finally {
@@ -48,11 +55,15 @@ export const PersonPage: React.FC = () => {
             {personName || "Person"}
           </h1>
           <p className="text-sm mt-1" style={{ color: "var(--ink-soft)" }}>
-            {mentions.length} {mentions.length === 1 ? "moment" : "moments"} in your diary
+            {hasOnlySamples
+              ? `${mentions.length} ${mentions.length === 1 ? "moment" : "moments"} (${t("sampleTag")})`
+              : `${ownMentions.length} ${ownMentions.length === 1 ? "moment" : "moments"} in your diary${
+                  sampleMentionCount > 0 ? ` · ${sampleMentionCount} sample` : ""
+                }`}
           </p>
         </div>
 
-        {!hasOnlySamples && mentions.length > 0 && (
+        {!hasOnlySamples && ownMentions.length > 0 && (
           <form onSubmit={handleMerge} className="flex items-center gap-2">
             <input
               type="text"
@@ -98,9 +109,19 @@ export const PersonPage: React.FC = () => {
                 className="w-full text-left rounded-2xl border p-4 sm:p-5 transition-colors cursor-pointer"
                 style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
               >
-                <p className="text-xs font-medium mb-1" style={{ color: "var(--ink-faint)" }}>
-                  {fmtDate(entry.entry_date, lang)}
-                </p>
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <p className="text-xs font-medium" style={{ color: "var(--ink-faint)" }}>
+                    {fmtDate(entry.entry_date, lang)}
+                  </p>
+                  {entry.is_sample && (
+                    <span
+                      className="px-2 py-0.5 rounded-full text-[11px] font-medium"
+                      style={{ backgroundColor: "var(--warm-soft)", color: "var(--warm)" }}
+                    >
+                      {t("sampleTag")}
+                    </span>
+                  )}
+                </div>
                 <h2 className="font-serif-editorial text-lg font-medium mb-1.5" style={{ color: "var(--ink)" }}>
                   {entry.title || fmtDate(entry.entry_date, lang)}
                 </h2>

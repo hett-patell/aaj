@@ -1,4 +1,4 @@
-export type MoodKey = "good" | "calm" | "mixed" | "heavy";
+export type MoodKey = "happy" | "calm" | "mixed" | "tired" | "stressed" | "sad";
 
 export interface GroundedTag {
   name: string;

@@ -3,20 +3,32 @@ import type { UiLang } from "../data/i18n";
 import { LOCAL_LETTER } from "../data/prompts";
 import { computeStreak, daysAgo, diaryDate } from "./dates";
 
+export const MOOD_ORDER: readonly MoodKey[] = ["happy", "calm", "mixed", "tired", "stressed", "sad"] as const;
+
 export const MOODS: Record<MoodKey, { score: number; labelKey: string }> = {
-  good: { score: 0.7, labelKey: "moodGood" },
-  calm: { score: 0.4, labelKey: "moodCalm" },
-  mixed: { score: 0.0, labelKey: "moodMixed" },
-  heavy: { score: -0.6, labelKey: "moodHeavy" },
+  happy: { score: 2, labelKey: "mood_happy" },
+  calm: { score: 1, labelKey: "mood_calm" },
+  mixed: { score: 0, labelKey: "mood_mixed" },
+  tired: { score: -1, labelKey: "mood_tired" },
+  stressed: { score: -1, labelKey: "mood_stressed" },
+  sad: { score: -2, labelKey: "mood_sad" },
 };
 
-export function moodOf(entry: DiaryEntry): MoodKey {
-  if (entry.mood && entry.mood in MOODS) return entry.mood;
-  const s = typeof entry.mood_score === "number" ? entry.mood_score : 0;
-  if (s >= 0.45) return "good";
-  if (s >= 0.1) return "calm";
-  if (s <= -0.25) return "heavy";
+function moodFromScore(score: number): MoodKey {
+  if (score >= 1.5) return "happy";
+  if (score >= 0.5) return "calm";
+  if (score <= -1.5) return "sad";
+  if (score <= -0.5) return "tired";
   return "mixed";
+}
+
+export function moodOf(entry: DiaryEntry): MoodKey {
+  const raw = entry.mood as string | undefined;
+  if (raw && raw in MOODS) return raw as MoodKey;
+  if (raw === "good") return "happy";
+  if (raw === "heavy") return "sad";
+  const s = typeof entry.mood_score === "number" ? entry.mood_score : 0;
+  return moodFromScore(s);
 }
 
 export function normTags(list?: Array<string | GroundedTag | { text: string; quote?: string }>): GroundedTag[] {
@@ -68,27 +80,33 @@ export function onThisDayPick(entries: DiaryEntry[]): DiaryEntry | null {
   return sorted.find((e) => { const d = daysAgo(e.entry_date); return d >= 1 && d < 7; }) || null;
 }
 
-export function computeLocalInsights(entries: DiaryEntry[]): InsightsResponse {
+export function computeLocalInsights(entries: DiaryEntry[], days = 30): InsightsResponse {
   const own = entries.filter((e) => !e.is_sample);
   const pool = own.length ? own : entries;
-  const peopleCount = new Map<string, { count: number; quote?: string }>();
-  const themeCount = new Map<string, { count: number; quote?: string }>();
-  const byDate = new Map<string, { sum: number; count: number; mood: MoodKey }>();
+  const cutoff = diaryDate(-(Math.max(1, days) - 1));
+  const windowed = pool.filter((e) => !e.entry_date || e.entry_date >= cutoff);
+
+  const peopleCount = new Map<string, { display: string; count: number; quote?: string }>();
+  const themeCount = new Map<string, { display: string; count: number; quote?: string }>();
+  const byDate = new Map<string, { sum: number; count: number; moods: Map<MoodKey, number> }>();
   const top_wins: Array<{ text: string; date?: string; entry_id?: string }> = [];
 
-  for (const e of pool) {
+  for (const e of windowed) {
     const m = moodOf(e);
     const score = typeof e.mood_score === "number" ? e.mood_score : MOODS[m].score;
-    const prev = byDate.get(e.entry_date) || { sum: 0, count: 0, mood: m };
-    byDate.set(e.entry_date, { sum: prev.sum + score, count: prev.count + 1, mood: m });
+    const prev = byDate.get(e.entry_date) || { sum: 0, count: 0, moods: new Map<MoodKey, number>() };
+    prev.moods.set(m, (prev.moods.get(m) || 0) + 1);
+    byDate.set(e.entry_date, { sum: prev.sum + score, count: prev.count + 1, moods: prev.moods });
 
     for (const p of normTags(e.people)) {
-      const cur = peopleCount.get(p.name) || { count: 0, quote: p.quote };
-      peopleCount.set(p.name, { count: cur.count + 1, quote: cur.quote || p.quote });
+      const key = p.name.toLowerCase();
+      const cur = peopleCount.get(key) || { display: p.name, count: 0, quote: p.quote };
+      peopleCount.set(key, { display: cur.display, count: cur.count + 1, quote: cur.quote || p.quote });
     }
     for (const t of normTags(e.themes)) {
-      const cur = themeCount.get(t.name) || { count: 0, quote: t.quote };
-      themeCount.set(t.name, { count: cur.count + 1, quote: cur.quote || t.quote });
+      const key = t.name.toLowerCase();
+      const cur = themeCount.get(key) || { display: t.name, count: 0, quote: t.quote };
+      themeCount.set(key, { display: cur.display, count: cur.count + 1, quote: cur.quote || t.quote });
     }
     for (const w of normTags(e.wins)) {
       if (top_wins.length < 8) {
@@ -99,26 +117,34 @@ export function computeLocalInsights(entries: DiaryEntry[]): InsightsResponse {
 
   const mood_series = Array.from(byDate.entries())
     .sort((a, b) => a[0].localeCompare(b[0]))
-    .slice(-14)
-    .map(([date, v]) => ({
-      date,
-      mood_score: v.sum / v.count,
-      mood: v.mood,
-      count: v.count,
-    }));
+    .slice(-days)
+    .map(([date, v]) => {
+      const avg = v.sum / v.count;
+      const counts = Array.from(v.moods.entries()).sort((a, b) => b[1] - a[1]);
+      const mood =
+        counts.length > 1 && counts[0][1] === counts[1][1]
+          ? moodFromScore(avg)
+          : counts[0][0];
+      return {
+        date,
+        mood_score: avg,
+        mood,
+        count: v.count,
+      };
+    });
 
-  const top_people = Array.from(peopleCount.entries())
-    .sort((a, b) => b[1].count - a[1].count)
+  const top_people = Array.from(peopleCount.values())
+    .sort((a, b) => b.count - a.count)
     .slice(0, 8)
-    .map(([name, v]) => ({ name, count: v.count, quote: v.quote }));
+    .map((v) => ({ name: v.display, count: v.count, quote: v.quote }));
 
-  const top_themes = Array.from(themeCount.entries())
-    .sort((a, b) => b[1].count - a[1].count)
+  const top_themes = Array.from(themeCount.values())
+    .sort((a, b) => b.count - a.count)
     .slice(0, 8)
-    .map(([name, v]) => ({ name, count: v.count, quote: v.quote }));
+    .map((v) => ({ name: v.display, count: v.count, quote: v.quote }));
 
   const langCount = new Map<string, number>();
-  for (const e of pool) {
+  for (const e of windowed) {
     const code = e.language || "unknown";
     langCount.set(code, (langCount.get(code) || 0) + 1);
   }
@@ -126,12 +152,25 @@ export function computeLocalInsights(entries: DiaryEntry[]): InsightsResponse {
     .sort((a, b) => b[1] - a[1])
     .map(([code, count]) => ({ code, count }));
 
+  let streak = computeStreak(entries);
+  if (own.length === 0) {
+    const dates = new Set(windowed.map((e) => e.entry_date));
+    if (dates.size > 0) {
+      let offset = dates.has(diaryDate(0)) ? 0 : -1;
+      streak = 0;
+      while (dates.has(diaryDate(offset))) {
+        streak++;
+        offset--;
+      }
+    }
+  }
+
   return {
-    days: 30,
+    days,
     languages,
-    entry_count: pool.length,
+    entry_count: windowed.length,
     own_entry_count: own.length,
-    streak: computeStreak(entries),
+    streak,
     mood_series,
     top_people,
     top_themes,
@@ -180,11 +219,13 @@ export function buildLocalLetter(entries: DiaryEntry[], lang: UiLang): { letter:
 }
 
 export function runLocalAsk(entries: DiaryEntry[], question: string): AskResponse {
+  const own = entries.filter((e) => !e.is_sample);
+  const pool = own.length ? own : entries;
   const words = question
     .toLowerCase()
     .split(/\s+/)
     .filter((w) => w.length > 2);
-  const matches = entries.filter((e) => {
+  const matches = pool.filter((e) => {
     const hay = [
       e.title,
       e.transcript,

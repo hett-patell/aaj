@@ -197,3 +197,61 @@ def test_real_seed_entries_span_recent_week():
     else:
         dates = sorted(e["entry_date"] for e in entries if e.get("entry_date"))
         assert dates, "seed entries have neither days_ago nor entry_date"
+
+
+def test_insights_quotes_and_days_filter(client):
+    from datetime import timedelta
+    from server import app as app_mod
+
+    headers = {"X-Device-Id": "22222222-3333-4444-8555-666666666666"}
+    today = app_mod.diary_today()
+    gen = client.get("/api/entries/generation", headers=headers).json()["generation"]
+    for offset, text in [
+        (5, "Met Aarav earlier in the week and felt calm."),
+        (0, "Called Baa today and felt very happy."),
+    ]:
+        r = client.post(
+            "/api/entries/text",
+            headers=headers,
+            json={
+                "transcript": text,
+                "language": "en-IN",
+                "explicit_date": (today - timedelta(days=offset)).isoformat(),
+                "delete_generation": gen,
+            },
+        )
+        assert r.status_code == 200, r.text
+
+    res_all = client.get("/api/insights?include_sample=0", headers=headers).json()
+    assert res_all["total"] == 2
+    by_name = {p["name"]: p for p in res_all["people"]}
+    assert by_name["Baa"].get("quote") and "Baa" in by_name["Baa"]["quote"]
+
+    res_day = client.get("/api/insights?days=1&include_sample=0", headers=headers).json()
+    assert res_day["total"] == 1
+    assert {p["name"] for p in res_day["people"]} == {"Baa"}
+
+
+def test_batch1_frontend_invariants():
+    src = ROOT / "frontend" / "src"
+    types_ts = (src / "types" / "aaj.ts").read_text(encoding="utf-8")
+    for mood in ("happy", "calm", "mixed", "tired", "stressed", "sad"):
+        assert f'"{mood}"' in types_ts
+
+    insights_tsx = (src / "pages" / "InsightsPage.tsx").read_text(encoding="utf-8")
+    assert "Math.max(-2, Math.min(2, item.mood_score))" in insights_tsx
+    assert "contentClassName=" in insights_tsx
+
+    privacy_tsx = (src / "components" / "PrivacyModal.tsx").read_text(encoding="utf-8")
+    assert 't("privacyBody")' in privacy_tsx
+    assert "Your voice is transcribed into text" not in privacy_tsx
+    assert "dangerouslySetInnerHTML" not in privacy_tsx
+
+    ctx_tsx = (src / "context" / "AajContext.tsx").read_text(encoding="utf-8")
+    assert "aaj_privacy_accepted" in ctx_tsx and "aaj_privacy_ok" in ctx_tsx
+    assert "aaj_sample_cleared" in ctx_tsx
+    assert "hasSamples" in ctx_tsx
+
+    settings_tsx = (src / "pages" / "SettingsPage.tsx").read_text(encoding="utf-8")
+    assert r"/^[\x21-\x7E]{8,256}$/" in settings_tsx
+    assert "hasSamples" in settings_tsx

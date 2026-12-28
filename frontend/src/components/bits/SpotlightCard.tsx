@@ -3,6 +3,7 @@ import React, { useRef, useState } from "react";
 interface SpotlightCardProps {
   children: React.ReactNode;
   className?: string;
+  contentClassName?: string;
   style?: React.CSSProperties;
 }
 
@@ -13,6 +14,7 @@ interface SpotlightCardProps {
 export const SpotlightCard: React.FC<SpotlightCardProps> = ({
   children,
   className = "",
+  contentClassName = "",
   style,
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -43,7 +45,7 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
           background: `radial-gradient(360px circle at ${pos.x}px ${pos.y}px, var(--spotlight-tint), transparent 72%)`,
         }}
       />
-      <div className="relative z-[1]">{children}</div>
+      <div className={`relative z-[1] ${contentClassName}`}>{children}</div>
     </div>
   );
 };

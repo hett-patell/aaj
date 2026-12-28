@@ -45,6 +45,7 @@ export const VoiceRecorderStage: React.FC = () => {
     lang,
     t,
     entries,
+    hasOnlySamples,
     prompts,
     promptIdx,
     nextPrompt,
@@ -105,8 +106,9 @@ export const VoiceRecorderStage: React.FC = () => {
 
   // 7-day rhythm strip (trailing 7 diary days ending today)
   const rhythmDays = useMemo(() => {
+    const pool = hasOnlySamples ? entries : entries.filter((e) => !e.is_sample);
     const byDate = new Map<string, (typeof entries)[number]>();
-    for (const e of entries) {
+    for (const e of pool) {
       if (!byDate.has(e.entry_date)) byDate.set(e.entry_date, e);
     }
     return Array.from({ length: 7 }, (_, i) => {
@@ -122,7 +124,7 @@ export const VoiceRecorderStage: React.FC = () => {
         mood,
       };
     });
-  }, [entries, lang]);
+  }, [entries, hasOnlySamples, lang]);
 
   const uploadAudioBlob = async (blob: Blob, durationMs: number, mimeType: string) => {
     if (durationMs < MIN_REC_MS || blob.size < MIN_BLOB_BYTES) {
@@ -333,34 +335,36 @@ export const VoiceRecorderStage: React.FC = () => {
 
   const handleDub = async () => {
     if (!dubFile || !dubConsent) return;
-    setDubBusy(true);
-    setDubMsg("Uploading recording for dubbing…");
-    setDubUrl(null);
-    try {
-      const form = new FormData();
-      form.append("audio", dubFile, dubFile.name);
-      form.append("source_lang", dubSrc);
-      form.append("target_lang", dubDst);
-      form.append("consent", "true");
-      const start = await aajApi.dubStart(form);
-      setDubMsg("Dubbing in progress…");
-      for (let i = 0; i < 30; i++) {
-        await new Promise((r) => window.setTimeout(r, 2500));
-        const status = await aajApi.dubStatus(start.job_id);
-        if (status.status === "completed" && status.download_url) {
-          setDubUrl(status.download_url);
-          setDubMsg("Ready to listen or download.");
-          break;
+    ensurePrivacy(async () => {
+      setDubBusy(true);
+      setDubMsg("Uploading recording for dubbing…");
+      setDubUrl(null);
+      try {
+        const form = new FormData();
+        form.append("audio", dubFile, dubFile.name);
+        form.append("source_lang", dubSrc);
+        form.append("target_lang", dubDst);
+        form.append("consent", "true");
+        const start = await aajApi.dubStart(form);
+        setDubMsg("Dubbing in progress…");
+        for (let i = 0; i < 30; i++) {
+          await new Promise((r) => window.setTimeout(r, 2500));
+          const status = await aajApi.dubStatus(start.job_id);
+          if (status.status === "completed" && status.download_url) {
+            setDubUrl(status.download_url);
+            setDubMsg("Ready to listen or download.");
+            break;
+          }
+          if (status.status === "failed") {
+            throw new Error(status.error || "Dubbing failed.");
+          }
         }
-        if (status.status === "failed") {
-          throw new Error(status.error || "Dubbing failed.");
-        }
+      } catch (err) {
+        setDubMsg(err instanceof Error ? err.message : "Could not dub recording.");
+      } finally {
+        setDubBusy(false);
       }
-    } catch (err) {
-      setDubMsg(err instanceof Error ? err.message : "Could not dub recording.");
-    } finally {
-      setDubBusy(false);
-    }
+    });
   };
 
   // SVG progress circle math

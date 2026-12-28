@@ -44,6 +44,10 @@
   --warm-soft: rgba(198, 130, 40, 0.15);
   --sage: #2E6F56;
   --sage-soft: rgba(46, 111, 86, 0.14);
+  --tired: #8A6B52;
+  --tired-soft: rgba(138, 107, 82, 0.14);
+  --stressed: #B8523A;
+  --stressed-soft: rgba(184, 82, 58, 0.14);
   --heavy: #7B5368;
   --heavy-soft: rgba(123, 83, 104, 0.14);
 
@@ -110,6 +114,10 @@ html[data-theme="dark"] {
   --warm-soft: rgba(229, 175, 94, 0.17);
   --sage: #6CC29F;
   --sage-soft: rgba(108, 194, 159, 0.15);
+  --tired: #C7A489;
+  --tired-soft: rgba(199, 164, 137, 0.16);
+  --stressed: #E07A62;
+  --stressed-soft: rgba(224, 122, 98, 0.16);
   --heavy: #C799B2;
   --heavy-soft: rgba(199, 153, 178, 0.16);
 
@@ -348,10 +356,12 @@ html[data-theme="dark"] .hero-sunlight-wash {
 }
 
 /* Mood bar & swatch colors */
-.mood-bar-good { background-color: var(--sage); }
+.mood-bar-happy, .mood-bar-good { background-color: var(--sage); }
 .mood-bar-calm { background-color: var(--accent); }
 .mood-bar-mixed { background-color: var(--warm); }
-.mood-bar-heavy { background-color: var(--heavy); }
+.mood-bar-tired { background-color: var(--tired); }
+.mood-bar-stressed { background-color: var(--stressed); }
+.mood-bar-sad, .mood-bar-heavy { background-color: var(--heavy); }
 
 /* Print layout */
 .print-area {

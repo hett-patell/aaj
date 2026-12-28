@@ -13,10 +13,12 @@ interface EntryCardProps {
 }
 
 const MOOD_PILL_STYLE: Record<MoodKey, { bg: string; color: string; dot: string }> = {
-  good: { bg: "var(--sage-soft)", color: "var(--sage)", dot: "var(--sage)" },
+  happy: { bg: "var(--sage-soft)", color: "var(--sage)", dot: "var(--sage)" },
   calm: { bg: "var(--accent-soft)", color: "var(--accent)", dot: "var(--accent)" },
   mixed: { bg: "var(--warm-soft)", color: "var(--warm)", dot: "var(--warm)" },
-  heavy: { bg: "var(--heavy-soft)", color: "var(--heavy)", dot: "var(--heavy)" },
+  tired: { bg: "var(--tired-soft)", color: "var(--tired)", dot: "var(--tired)" },
+  stressed: { bg: "var(--stressed-soft)", color: "var(--stressed)", dot: "var(--stressed)" },
+  sad: { bg: "var(--heavy-soft)", color: "var(--heavy)", dot: "var(--heavy)" },
 };
 
 export const EntryCard: React.FC<EntryCardProps> = ({ entry, compact = false, highlightDate = false }) => {

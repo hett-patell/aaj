@@ -46,6 +46,9 @@ export const SettingsPage: React.FC = () => {
     navigate,
     health,
     hasSarvamKey,
+    hasSamples,
+    clearSamples,
+    ensurePrivacy,
     saveSarvamKey,
     removeSarvamKey,
     refreshAll,
@@ -93,7 +96,7 @@ export const SettingsPage: React.FC = () => {
       setKeyStatus({ ok: false, msg: t("byokErrEmpty") });
       return;
     }
-    if (cleaned.length < 8 || cleaned.length > 256 || /\s/.test(cleaned)) {
+    if (!/^[\x21-\x7E]{8,256}$/.test(cleaned)) {
       setKeyStatus({ ok: false, msg: t("byokErrInvalid") });
       return;
     }
@@ -104,19 +107,23 @@ export const SettingsPage: React.FC = () => {
 
   const handleVerifySarvamKey = async () => {
     const candidate = sarvamKeyInput.trim();
-    if (!candidate && !health?.server_key_configured) {
+    if (!candidate) {
       setKeyStatus({ ok: false, msg: t("byokErrEmpty") });
+      return;
+    }
+    if (!/^[\x21-\x7E]{8,256}$/.test(candidate)) {
+      setKeyStatus({ ok: false, msg: t("byokErrInvalid") });
       return;
     }
     setVerifyingKey(true);
     setKeyStatus(null);
     try {
-      const res = await aajApi.verifyApiKey(candidate || undefined);
+      const res = await aajApi.verifyApiKey(candidate);
       setKeyStatus({
         ok: res.ok,
         msg: res.detail || (res.ok ? t("byokVerifiedMsg") : t("byokRejectedMsg")),
       });
-      if (res.ok && candidate) {
+      if (res.ok) {
         await saveSarvamKey(candidate);
         showToast(t("byokVerifiedToast"));
       }
@@ -175,20 +182,22 @@ export const SettingsPage: React.FC = () => {
     showToast(`Letter voice set to ${v}`);
   };
 
-  const handlePreviewVoice = async (v: string) => {
-    setPreviewingVoice(v);
-    try {
-      const apiLang = LANG_INFO[lang]?.api || "en-IN";
-      const res = await aajApi.voicePreview({ voice: v, language: apiLang });
-      if (previewAudioRef.current && res.audio_base64) {
-        previewAudioRef.current.src = chunkSrc(res.audio_base64);
-        await previewAudioRef.current.play();
+  const handlePreviewVoice = (v: string) => {
+    ensurePrivacy(async () => {
+      setPreviewingVoice(v);
+      try {
+        const apiLang = LANG_INFO[lang]?.api || "en-IN";
+        const res = await aajApi.voicePreview({ voice: v, language: apiLang });
+        if (previewAudioRef.current && res.audio_base64) {
+          previewAudioRef.current.src = chunkSrc(res.audio_base64);
+          await previewAudioRef.current.play();
+        }
+      } catch {
+        showToast("Voice preview unavailable right now.");
+      } finally {
+        setPreviewingVoice(null);
       }
-    } catch {
-      showToast("Voice preview unavailable right now.");
-    } finally {
-      setPreviewingVoice(null);
-    }
+    });
   };
 
   const handleToggleReminder = async () => {
@@ -660,10 +669,25 @@ export const SettingsPage: React.FC = () => {
       <section className="rounded-2xl border p-5 sm:p-6 space-y-2" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
         <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>Demo</h2>
         <p className="text-sm" style={{ color: "var(--ink-soft)" }}>Restore the sample week for a demo reset. Your own entries are untouched.</p>
-        <button type="button" className="px-4 py-2 rounded-full text-sm font-semibold border cursor-pointer" style={{ borderColor: "var(--border)", color: "var(--ink)" }}
-          onClick={async () => { try { localStorage.removeItem("aaj_sample_cleared"); } catch { /* ignore */ } await refreshAll(true); showToast("Sample entries restored"); }}>
-          Restore sample entries
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="px-4 py-2 rounded-full text-sm font-semibold border cursor-pointer" style={{ borderColor: "var(--border)", color: "var(--ink)" }}
+            onClick={async () => { try { localStorage.removeItem("aaj_sample_cleared"); } catch { /* ignore */ } await refreshAll(true); showToast("Sample entries restored"); }}>
+            Restore sample entries
+          </button>
+          {hasSamples && (
+            <button type="button" className="px-4 py-2 rounded-full text-sm font-medium border cursor-pointer" style={{ borderColor: "var(--border)", color: "var(--ink-soft)" }}
+              onClick={async () => {
+                try {
+                  await clearSamples();
+                  showToast(t("sampleCleared"));
+                } catch {
+                  showToast("Could not clear sample entries");
+                }
+              }}>
+              {t("clearSample")}
+            </button>
+          )}
+        </div>
       </section>
 
       {/* Danger zone */}

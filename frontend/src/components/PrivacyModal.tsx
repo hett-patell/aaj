@@ -2,6 +2,34 @@ import React from "react";
 import { Mail, MessageSquareQuote, Mic } from "lucide-react";
 import { useAaj } from "../context/AajContext";
 
+function renderStrongSegments(text: string): React.ReactNode[] {
+  const parts: React.ReactNode[] = [];
+  const re = /<strong>([\s\S]*?)<\/strong>/g;
+  let last = 0;
+  let match: RegExpExecArray | null;
+  let idx = 0;
+  while ((match = re.exec(text)) !== null) {
+    if (match.index > last) parts.push(text.slice(last, match.index));
+    parts.push(<strong key={`s-${idx++}`}>{match[1]}</strong>);
+    last = re.lastIndex;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}
+
+function renderPrivacyBody(html: string): React.ReactNode {
+  const paragraphs: string[] = [];
+  const pRe = /<p>([\s\S]*?)<\/p>/g;
+  let match: RegExpExecArray | null;
+  while ((match = pRe.exec(html)) !== null) {
+    paragraphs.push(match[1]);
+  }
+  if (!paragraphs.length) {
+    return <p>{renderStrongSegments(html)}</p>;
+  }
+  return paragraphs.map((p, i) => <p key={`p-${i}`}>{renderStrongSegments(p)}</p>);
+}
+
 export const PrivacyModal: React.FC = () => {
   const { privacyOpen, closePrivacyModal, t } = useAaj();
   if (!privacyOpen) return null;
@@ -79,12 +107,7 @@ export const PrivacyModal: React.FC = () => {
           className="text-sm leading-relaxed rounded-xl p-4 border space-y-2"
           style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)", color: "var(--ink-soft)" }}
         >
-          <p>
-            Your voice is transcribed into text and never stored as audio. Handwritten photos are read for text and discarded immediately.
-          </p>
-          <p>
-            No sign-up or email is required. You can export your diary or erase everything at any time from Settings.
-          </p>
+          {renderPrivacyBody(t("privacyBody"))}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 pt-1">

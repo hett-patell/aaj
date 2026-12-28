@@ -13,7 +13,7 @@ export function embeddedSamples(): DiaryEntry[] {
       summary: "સવારે બા સાથે વાત થઈ, કામ પતાવી સાંજે વોક પર ગયો.",
       language: "gu-IN",
       mood: "mixed",
-      mood_score: 0.25,
+      mood_score: 0,
       people: [{ name: "બા", quote: "બા નો ફોન આવ્યો" }],
       themes: [
         { name: "ઘર", quote: "ઘર યાદ આવ્યું" },
@@ -33,7 +33,7 @@ export function embeddedSamples(): DiaryEntry[] {
       summary: "Started with a headache, felt lighter after evening chai with Rohan.",
       language: "hi-IN",
       mood: "calm",
-      mood_score: 0.4,
+      mood_score: 1,
       people: [{ name: "Rohan", quote: "Rohan ke saath cutting chai pi" }],
       themes: [{ name: "rest", quote: "20 minute bina phone ke baitha" }],
       wins: [{ text: "20 minutes off phone", quote: "20 minute bina phone ke baitha" }],
