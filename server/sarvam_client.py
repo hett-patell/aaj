@@ -36,6 +36,7 @@ from contextvars import ContextVar, Token
 import ipaddress
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -153,6 +154,18 @@ async def _http_client():
 
 _REQUEST_API_KEY: ContextVar[str | None] = ContextVar(
     "aaj_request_api_key", default=None)
+_TTS_BYPASS_CACHE: ContextVar[bool] = ContextVar(
+    "aaj_tts_bypass_cache", default=False)
+_LAST_NON_RETRYABLE_STATUS: ContextVar[int | None] = ContextVar(
+    "aaj_last_non_retryable_status", default=None)
+
+
+def set_tts_bypass_cache(flag: bool) -> Token:
+    return _TTS_BYPASS_CACHE.set(bool(flag))
+
+
+def reset_tts_bypass_cache(token: Token) -> None:
+    _TTS_BYPASS_CACHE.reset(token)
 
 
 def set_request_api_key(key: str | None) -> Token:
@@ -279,9 +292,9 @@ async def _to_wav16k(audio_bytes: bytes, loudnorm: bool = True) -> bytes | None:
     if loudnorm:
         args += ["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"]
     args += ["-f", "wav", "pipe:1"]
-    rc, out, err = await _ffmpeg(args, stdin=audio_bytes, timeout=20)
+    rc, out, _err = await _ffmpeg(args, stdin=audio_bytes, timeout=20)
     if rc != 0 or len(out) < 1000:
-        log.warning("stt transcode rc=%s out=%s err=%s", rc, len(out), err[:200])
+        log.warning("stt transcode rc=%s out=%s", rc, len(out))
         return None
     return out
 
@@ -317,9 +330,10 @@ def join_transcripts(texts: list[str]) -> str:
             joined = text; continue
         prev, cur = joined.split(), text.split()
         drop = 0
-        for n in range(min(6, len(prev), len(cur)), 0, -1):
-            if [w.casefold().strip(".,!?।") for w in prev[-n:]] == \
-                    [w.casefold().strip(".,!?।") for w in cur[:n]]:
+        for n in range(min(6, len(prev), len(cur)), 1, -1):
+            p_norm = [w.casefold().strip(".,!?।") for w in prev[-n:]]
+            c_norm = [w.casefold().strip(".,!?।") for w in cur[:n]]
+            if all(p_norm) and p_norm == c_norm:
                 drop = n; break
         joined = joined + (" " + " ".join(cur[drop:]) if cur[drop:] else "")
     return joined.strip()
@@ -375,7 +389,7 @@ async def _split_wav(wav: bytes) -> list[bytes]:
              "-segment_time", str(SEGMENT_SECONDS), "-c", "copy",
              str(Path(tmp) / "seg%03d.wav")], timeout=30)
         if rc != 0:
-            log.warning("stt segment rc=%s err=%s", rc, err[:200])
+            log.warning("stt segment rc=%s", rc)
             return []
         segments = [p.read_bytes() for p in sorted(Path(tmp).glob("seg*.wav"))
                     if p.stat().st_size > 1000]
@@ -400,7 +414,9 @@ async def _saaras_once(key, audio_bytes, filename, content_type, mode,
     log.info("stt mode=%s lang=%s file=%s bytes=%s status=%s",
              mode, language_code, filename, len(audio_bytes), resp.status_code)
     if resp.status_code >= 400:
-        log.warning("stt error body=%s", resp.text[:300])
+        if resp.status_code in (401, 403, 429):
+            _LAST_NON_RETRYABLE_STATUS.set(resp.status_code)
+        log.warning("stt error status=%s bytes=%s", resp.status_code, len(resp.content))
         return None
     try:
         payload = resp.json()
@@ -437,8 +453,9 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
     key = get_api_key()
     if not key or not audio_bytes:
         return None
+    safe_ctype = re.sub(r"[\r\n\t]", " ", str(content_type or ""))[:64]
     log.info("stt attempt file=%s type=%s bytes=%s",
-             filename, content_type, len(audio_bytes))
+             filename, safe_ctype, len(audio_bytes))
 
     if _looks_like_playlist(audio_bytes):
         log.warning("stt blocked playlist-like upload bytes=%s", len(audio_bytes))
@@ -491,6 +508,7 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
     async def _transcribe_piece(blob: bytes, name: str, ctype: str,
                                 cur_ladder: list[tuple[str, str]]):
         for mode, lang in cur_ladder:
+            _LAST_NON_RETRYABLE_STATUS.set(None)
             try:
                 got = await _saaras_once(key, blob, name, ctype, mode, lang, keyterms)
             except Exception as exc:
@@ -499,13 +517,18 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
                 got = None
             if got:
                 return got, (mode, lang)
+            if _LAST_NON_RETRYABLE_STATUS.get() in (401, 403, 429):
+                break
         log.warning("stt segment failed bytes=%s", len(blob))
         return None, None
 
-    speech_indices = [
-        i for i, (blob, _name, _ctype) in enumerate(pieces)
-        if len(pieces) == 1 or not _piece_is_silent(blob)
-    ]
+    if len(pieces) == 1:
+        speech_indices = [0]
+    else:
+        speech_indices = []
+        for i, (blob, _name, _ctype) in enumerate(pieces):
+            if not await asyncio.to_thread(_piece_is_silent, blob):
+                speech_indices.append(i)
     if not speech_indices:
         return {"transcript": "", "language": None, "segments": 0,
                 "silence": True}
@@ -588,7 +611,6 @@ async def chat_json(system: str, user: str, max_tokens: int = 900) -> dict | Non
     key = get_api_key()
     if not key:
         return None
-    content = None
     for model in (CHAT_MODEL, CHAT_FALLBACK_MODEL):
         try:
             async with _http_client() as client:
@@ -609,20 +631,21 @@ async def chat_json(system: str, user: str, max_tokens: int = 900) -> dict | Non
                     },
                     timeout=_CHAT_TIMEOUT,
                 )
+                if resp.status_code in (401, 403, 429):
+                    log.warning("chat failed model=%s status=%s", model, resp.status_code)
+                    return None
                 resp.raise_for_status()
                 payload = resp.json()
             content = payload["choices"][0]["message"]["content"]
             if isinstance(content, str) and content.strip():
-                break
-            content = None
+                text = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip())
+                parsed = _extract_json_object(text)
+                if parsed is not None:
+                    return parsed
         except Exception as exc:
             log.warning("chat failed model=%s err=%s", model,
                         type(exc).__name__)
-            content = None
-    if not isinstance(content, str):
-        return None
-    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", content.strip())
-    return _extract_json_object(text)
+    return None
 
 
 # --------------------------------------------------------------------------
@@ -655,9 +678,11 @@ def chunk_text(text: str, limit: int = TTS_CHUNK_CHARS) -> list[str]:
         if cut < limit // 3:
             cut = rest.rfind(" ", 0, limit)
         if cut <= 0:
-            cut = limit
-        chunks.append(rest[:cut + 1].strip())
-        rest = rest[cut + 1:].strip()
+            chunks.append(rest[:limit].strip())
+            rest = rest[limit:].strip()
+        else:
+            chunks.append(rest[:cut + 1].strip())
+            rest = rest[cut + 1:].strip()
     if rest:
         chunks.append(rest)
     return [c for c in chunks if c]
@@ -673,9 +698,10 @@ async def speak_bulbul(text: str, language_code: str = "en-IN",
     if speaker not in BULBUL_V3_SPEAKERS:
         speaker = BULBUL_SPEAKER
     audios: list[str] = []
+    bypass_cache = _TTS_BYPASS_CACHE.get()
     for chunk in chunk_text(text):
         cache_key = (chunk, language_code, speaker)
-        if cache_key in _TTS_CACHE:
+        if not bypass_cache and cache_key in _TTS_CACHE:
             _TTS_CACHE.move_to_end(cache_key)
             audios.append(_TTS_CACHE[cache_key])
             continue
@@ -704,16 +730,17 @@ async def speak_bulbul(text: str, language_code: str = "en-IN",
                 audio = payload["audio"]
         if not audio:
             return audios
-        _TTS_CACHE[cache_key] = audio
-        _TTS_CACHE.move_to_end(cache_key)
-        while len(_TTS_CACHE) > _TTS_CACHE_MAX:
-            _TTS_CACHE.popitem(last=False)
+        if not bypass_cache:
+            _TTS_CACHE[cache_key] = audio
+            _TTS_CACHE.move_to_end(cache_key)
+            while len(_TTS_CACHE) > _TTS_CACHE_MAX:
+                _TTS_CACHE.popitem(last=False)
         audios.append(audio)
     return audios
 
 
 # --------------------------------------------------------------------------
-# Mayura translate
+# Mayura translate (1,000-char REST limit per request -> chunk <= 950 chars)
 # --------------------------------------------------------------------------
 async def translate_mayura(text: str, source_language_code: str,
                            target_language_code: str) -> tuple[str, str]:
@@ -721,28 +748,38 @@ async def translate_mayura(text: str, source_language_code: str,
     key = get_api_key()
     if not key or not text.strip():
         return "", "fallback"
+    pieces = chunk_text(text[:4000], limit=950)
+    if not pieces:
+        return "", "fallback"
+    translated_parts: list[str] = []
     try:
         async with _http_client() as client:
-            resp = await client.post(
-                f"{BASE_URL}/translate",
-                headers=_headers(key),
-                json={"input": text[:4000],
-                      "source_language_code": source_language_code,
-                      "target_language_code": target_language_code,
-                      "model": MAYURA_MODEL},
-                timeout=_TEXT_TIMEOUT,
-            )
-            resp.raise_for_status()
-            payload = resp.json()
+            for piece in pieces:
+                resp = await client.post(
+                    f"{BASE_URL}/translate",
+                    headers=_headers(key),
+                    json={"input": piece,
+                          "source_language_code": source_language_code,
+                          "target_language_code": target_language_code,
+                          "model": MAYURA_MODEL},
+                    timeout=_TEXT_TIMEOUT,
+                )
+                resp.raise_for_status()
+                payload = resp.json()
+                got = ""
+                if isinstance(payload, dict):
+                    for field in ("translated_text", "translation", "output", "text"):
+                        value = payload.get(field)
+                        if isinstance(value, str) and value.strip():
+                            got = value.strip()
+                            break
+                if not got:
+                    return "", "fallback"
+                translated_parts.append(got)
     except Exception as exc:
         log.warning("translate failed err=%s", type(exc).__name__)
         return "", "fallback"
-    if isinstance(payload, dict):
-        for field in ("translated_text", "translation", "output", "text"):
-            value = payload.get(field)
-            if isinstance(value, str) and value.strip():
-                return value.strip(), MAYURA_MODEL
-    return "", "fallback"
+    return " ".join(translated_parts), MAYURA_MODEL
 
 
 def clear_tts_cache() -> None:
@@ -810,7 +847,7 @@ def extract_docai_text(payload) -> tuple[str, str | None, bool]:
                 text = block.get("text")
                 if not isinstance(text, str) or not text.strip():
                     continue
-                if "<" in text and ">" in text:  # table blocks are HTML
+                if tag == "table" or re.search(r"</?(?:table|tr|td|th|tbody|thead)\b", text, re.I):
                     text = _html_unescape(re.sub(r"<[^>]+>", " ", text))
                 text = "\n".join(line.strip() for line in text.splitlines()
                                  if line.strip())
@@ -848,12 +885,13 @@ async def docai_parse(image_bytes: bytes, filename: str = "page.jpg",
                 log.warning("docai submit status=%s", resp.status_code)
                 return {"text": "", "error": "unavailable"}
             job_id = resp.json().get("job_id")
-            if not isinstance(job_id, str) or not _JOB_ID_RE.match(job_id):
+            if not isinstance(job_id, str) or not _JOB_ID_RE.fullmatch(job_id):
                 log.warning("docai submit returned no usable job_id")
                 return {"text": "", "error": "unavailable"}
             job_path = f"{BASE_URL}/doc-ai/v1/job/{_url_quote(job_id, safe='')}"
             deadline = time.monotonic() + max_wait
             status = "pending"
+            poll_errors = 0
             while True:
                 if status in _DOCAI_TERMINAL:
                     break
@@ -866,8 +904,12 @@ async def docai_parse(image_bytes: bytes, filename: str = "page.jpg",
                                          headers=_headers(key, json_body=False),
                                          timeout=_DOCAI_TIMEOUT)
                 if sresp.status_code >= 400:
+                    if (sresp.status_code == 429 or sresp.status_code >= 500) and poll_errors < 2:
+                        poll_errors += 1
+                        continue
                     log.warning("docai status http=%s", sresp.status_code)
                     return {"text": "", "error": "unavailable"}
+                poll_errors = 0
                 status = str(sresp.json().get("status") or "").strip().lower()
             if status in ("failed", "rejected"):
                 log.warning("docai job %s", status)
@@ -957,6 +999,11 @@ async def dictate_clean(audio_bytes: bytes, filename: str = "entry.webm",
     if await asyncio.to_thread(wav_rms_db, plain) < -50:
         return {"error": "silence"}
     wav = await _to_wav16k(audio_bytes) or plain
+    if wav_duration_seconds(wav) > DICTATE_MAX_SECONDS:
+        if dur <= DICTATE_MAX_SECONDS:
+            wav = plain
+        else:
+            return {"error": "too_long"}
     vocabulary = sanitize_vocabulary(vocabulary_names)
     data = {"model": DICTATE_MODEL, "language_code": "auto",
             "mode": "codemix",
@@ -1099,11 +1146,7 @@ async def prism_decide(transcript: str) -> dict | None:
     theme = _prism_choice(answers, "theme", PRISM_THEME_CRITERIA)
     if mood is None and theme is None:
         return None
-    log.info("prism mood=%s p=%.2f theme=%s p=%.2f",
-             mood["choice"] if mood else "-",
-             mood["probability"] if mood else 0.0,
-             theme["choice"] if theme else "-",
-             theme["probability"] if theme else 0.0)
+    log.debug("prism completed")
     return {"mood": mood, "theme": theme}
 
 
@@ -1133,7 +1176,8 @@ async def embed_texts(texts: list[str]) -> list[list[float]] | None:
         for item in sorted(data, key=lambda d: d.get("index", 0)):
             vec = item.get("embedding")
             if not isinstance(vec, list) or not vec or \
-                    not all(isinstance(x, (int, float)) for x in vec):
+                    not all(isinstance(x, (int, float)) and not isinstance(x, bool)
+                            and math.isfinite(x) for x in vec):
                 return None
             vectors.append([float(x) for x in vec])
         return vectors if len(vectors) == len(clean) else None
@@ -1176,9 +1220,10 @@ async def dub_create(src_lang: str, target_lang: str) -> dict | None:
             log.warning("dub create status %s", resp.status_code)
             return None
         data = _dub_data(resp.json())
-        if data.get("job_id") and data.get("upload_url"):
-            return {"job_id": str(data["job_id"]),
-                    "upload_url": str(data["upload_url"])}
+        job_id = data.get("job_id")
+        upload_url = data.get("upload_url")
+        if isinstance(job_id, str) and _JOB_ID_RE.fullmatch(job_id) and isinstance(upload_url, str) and upload_url:
+            return {"job_id": job_id, "upload_url": upload_url}
         return None
     except Exception:
         log.warning("dub create failed", exc_info=False)
@@ -1191,22 +1236,35 @@ _ALLOWED_STORAGE_HOST_SUFFIXES = (
     ".s3.amazonaws.com",
     ".r2.cloudflarestorage.com",
 )
+_SAFE_HOST_RE = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+)
+_REGIONAL_S3_RE = re.compile(
+    r"^(?:[a-z0-9-]+\.)*s3(?:[.-][a-z0-9-]+)?\.amazonaws\.com$"
+)
 
 
 def _is_safe_storage_url(url: str) -> bool:
     """Validate signed storage URLs returned by Content Studio against SSRF."""
     if not isinstance(url, str) or not url.startswith("https://"):
         return False
+    if any(c in url for c in ("\\", "\r", "\n", "\t", " ")) or any(
+        ord(c) < 32 or ord(c) == 127 for c in url
+    ):
+        return False
     try:
         parsed = urlparse(url)
+        port = parsed.port
     except ValueError:
+        return False
+    if "@" in (parsed.netloc or ""):
         return False
     if parsed.scheme != "https" or parsed.username or parsed.password:
         return False
-    if parsed.port not in (None, 443):
+    if port not in (None, 443):
         return False
     host = (parsed.hostname or "").rstrip(".").lower()
-    if not host:
+    if not host or not _SAFE_HOST_RE.fullmatch(host):
         return False
     try:
         ipaddress.ip_address(host)
@@ -1215,7 +1273,11 @@ def _is_safe_storage_url(url: str) -> bool:
         pass
     if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
         return False
-    return host == "sarvam.ai" or host.endswith(_ALLOWED_STORAGE_HOST_SUFFIXES)
+    if host in ("sarvam.ai", "storage.googleapis.com"):
+        return True
+    if _REGIONAL_S3_RE.fullmatch(host):
+        return True
+    return host.endswith(_ALLOWED_STORAGE_HOST_SUFFIXES)
 
 
 async def dub_upload(upload_url: str, audio: bytes, content_type: str) -> bool:
@@ -1223,12 +1285,15 @@ async def dub_upload(upload_url: str, audio: bytes, content_type: str) -> bool:
     if not _is_safe_storage_url(upload_url):
         log.warning("dub upload rejected unsafe upload_url")
         return False
+    headers = {"Content-Type": content_type or "audio/wav"}
+    host = (urlparse(upload_url).hostname or "").rstrip(".").lower()
+    if host.endswith(".blob.core.windows.net"):
+        headers["x-ms-blob-type"] = "BlockBlob"
     try:
         async with _http_client() as client:
             resp = await client.put(
                 upload_url, content=audio,
-                headers={"Content-Type": content_type or "audio/wav",
-                         "x-ms-blob-type": "BlockBlob"},
+                headers=headers,
                 follow_redirects=False,
                 timeout=_DUB_TIMEOUT)
         return resp.status_code in (200, 201)
@@ -1238,7 +1303,7 @@ async def dub_upload(upload_url: str, audio: bytes, content_type: str) -> bool:
 
 async def dub_start(job_id: str) -> bool:
     key = get_api_key()
-    if not key:
+    if not key or not _JOB_ID_RE.fullmatch(job_id or ""):
         return False
     try:
         async with _http_client() as client:
@@ -1251,7 +1316,7 @@ async def dub_start(job_id: str) -> bool:
 
 async def dub_status(job_id: str) -> dict | None:
     key = get_api_key()
-    if not key:
+    if not key or not _JOB_ID_RE.fullmatch(job_id or ""):
         return None
     jid = _url_quote(job_id, safe="")
     try:
@@ -1259,14 +1324,18 @@ async def dub_status(job_id: str) -> dict | None:
             live = await client.get(
                 f"{BASE_URL}/dubbing/jobs/{jid}/live-status",
                 headers=_headers(key, json_body=False), timeout=_DUB_TIMEOUT)
+            if live.status_code != 200:
+                return None
+            live_data = _dub_data(live.json())
+            status_val = str(live_data.get("status") or "unknown")
+            out = {"status": status_val,
+                   "progress": live_data.get("progress"),
+                   "downloads": []}
+            if status_val.lower() not in ("completed", "partially_completed"):
+                return out
             exports = await client.get(
                 f"{BASE_URL}/dubbing/jobs/{jid}/export-status",
                 headers=_headers(key, json_body=False), timeout=_DUB_TIMEOUT)
-        if live.status_code != 200:
-            return None
-        out = {"status": str(_dub_data(live.json()).get("status") or "unknown"),
-               "progress": _dub_data(live.json()).get("progress"),
-               "downloads": []}
         if exports.status_code == 200:
             raw = exports.json()
             items = raw.get("data") if isinstance(raw, dict) else raw
@@ -1292,7 +1361,8 @@ async def dub_status(job_id: str) -> dict | None:
 # --------------------------------------------------------------------------
 async def voice_agent_call(org_id: str, workspace_id: str,
                            payload: dict) -> dict | None:
-    key = get_api_key()
+    # Always use the operator's server key for operator-owned Voice Agent org/workspace.
+    key = server_api_key()
     if not key:
         return None
     url = (f"https://apps.sarvam.ai/api/outbounds/v1/orgs/"
@@ -1311,7 +1381,13 @@ async def voice_agent_call(org_id: str, workspace_id: str,
             if 400 <= resp.status_code < 500:
                 return {"_aaj_rejected": True, "status_code": resp.status_code}
             return None
-        data = resp.json()
+        raw_content = getattr(resp, "content", None)
+        if raw_content is not None and not raw_content.strip():
+            return {"ok": True}
+        try:
+            data = resp.json()
+        except ValueError:
+            return {"ok": True} if resp.status_code == 202 else None
         return data if isinstance(data, dict) else {"ok": True}
     except Exception:
         log.warning("voice agent call failed", exc_info=False)
