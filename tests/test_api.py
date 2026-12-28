@@ -688,3 +688,28 @@ def test_audio_silence_creates_no_entry(client, device_a, monkeypatch):
     assert resp.status_code == 422
     assert client.get("/api/entries?include_sample=0",
                       headers=device_a).json()["entries"] == []
+
+
+def test_ask_gives_the_model_a_spelled_out_day_for_each_entry(client, device_a, monkeypatch):
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key-not-real")
+    today = app_mod.diary_today()
+    for days in (0, 1, 4):
+        make_entry(client, device_a, "Chai with Priya this morning.",
+                   explicit_date=(today - timedelta(days=days)).isoformat())
+    prompts = []
+
+    async def fake_chat(system, user, max_tokens=900):
+        if "search filter" in system:
+            return {"person": "Priya", "interaction": None,
+                    "date_from": None, "date_to": None, "mode": "all"}
+        prompts.append(user)
+        return {"found": True, "answer": "You had chai with Priya."}
+
+    monkeypatch.setattr(sarvam_client, "chat_json", fake_chat)
+    client.post("/api/ask", json={"question": "Priya?", "include_sample": 0},
+                headers=device_a)
+    older = today - timedelta(days=4)
+    assert f"[{today.day} {today:%B} {today.year}, today]" in prompts[0]
+    assert ", yesterday]" in prompts[0]
+    assert f"[{older.day} {older:%B} {older.year}, 4 days ago]" in prompts[0]
+    assert today.isoformat() not in prompts[0]
