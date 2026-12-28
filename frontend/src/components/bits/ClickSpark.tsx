@@ -48,8 +48,10 @@ export const ClickSpark: React.FC<ClickSparkProps> = ({
       }
       const rect = containerRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
+      // A click from Enter or Space has no pointer position: burst from the middle.
+      const fromKeyboard = e.detail === 0;
+      const x = fromKeyboard ? rect.width / 2 : e.clientX - rect.left;
+      const y = fromKeyboard ? rect.height / 2 : e.clientY - rect.top;
       const batchId = seqRef.current++;
       const next: Spark[] = Array.from({ length: sparkCount }, (_, i) => ({
         id: batchId * 100 + i,

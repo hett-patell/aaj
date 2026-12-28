@@ -20,7 +20,7 @@
 
   --ink: #1E1814;
   --ink-soft: #564B43;
-  --ink-faint: #84776C;
+  --ink-faint: #655A50;
   --border: #DFD4C4;
   --border-strong: #C9B9A2;
 
@@ -31,8 +31,8 @@
   --accent-ink: #FCF9F2;
 
   /* Lacquered Sindoor vermilion reserved strictly for live voice recording */
-  --record: #CC462B;
-  --danger: var(--record);
+  --record: #CC462B; /* fills, with white on top */
+  --danger: #A8341D; /* red text on paper */
   --record-hover: #B13820;
   --record-soft: rgba(204, 70, 43, 0.14);
   --orb-grad: radial-gradient(circle at 32% 28%, #EC7456 0%, #CC462B 52%, #9C2918 100%);
@@ -40,13 +40,17 @@
   --orb-halo: rgba(198, 130, 40, 0.22);
 
   /* Marigold brass, Tulsi sage & Jamun plum for mood and warm highlights */
+  /* The base tones are for dots, rules and bars; use the -text ones for words. */
   --warm: #C68228;
+  --warm-text: #824E0C;
   --warm-soft: rgba(198, 130, 40, 0.15);
-  --sage: #2E6F56;
+  --sage: #28634C;
   --sage-soft: rgba(46, 111, 86, 0.14);
   --tired: #8A6B52;
+  --tired-text: #6B5039;
   --tired-soft: rgba(138, 107, 82, 0.14);
   --stressed: #B8523A;
+  --stressed-text: #933A25;
   --stressed-soft: rgba(184, 82, 58, 0.14);
   --heavy: #7B5368;
   --heavy-soft: rgba(123, 83, 104, 0.14);
@@ -57,7 +61,9 @@
   --letter-border: #C9B9A2;
   --letter-inner-border: #E3D8C8;
 
-  --font-serif: "Newsreader", "Noto Serif Gujarati", "Noto Serif Devanagari", Georgia, serif;
+  --font-serif: "Newsreader", "Noto Serif Gujarati", "Noto Serif Devanagari",
+    "Noto Sans Bengali", "Noto Sans Tamil", "Noto Sans Telugu",
+    "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Gurmukhi", "Noto Sans Oriya", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", "Hind Vadodara", "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
@@ -93,7 +99,7 @@ html[data-theme="dark"] {
 
   --ink: #F2EAE0;
   --ink-soft: #B5A798;
-  --ink-faint: #7E7165;
+  --ink-faint: #9E9082;
   --border: #312922;
   --border-strong: #4A3E33;
 
@@ -102,21 +108,24 @@ html[data-theme="dark"] {
   --accent-soft: rgba(107, 186, 163, 0.15);
   --accent-ink: #120F0D;
 
-  --record: #D8573B;
-  --danger: var(--record);
-  --record-hover: #E6694D;
+  --record: #C24126;
+  --danger: #EE7F66;
+  --record-hover: #A93620;
   --record-soft: rgba(216, 87, 59, 0.20);
   --orb-grad: radial-gradient(circle at 32% 28%, #F08064 0%, #D44E32 52%, #8F2516 100%);
   --orb-shadow: 0 14px 36px -6px rgba(212, 78, 50, 0.48), 0 4px 14px rgba(0, 0, 0, 0.5);
   --orb-halo: rgba(229, 175, 94, 0.18);
 
   --warm: #E5AF5E;
+  --warm-text: #F0C070;
   --warm-soft: rgba(229, 175, 94, 0.17);
   --sage: #6CC29F;
   --sage-soft: rgba(108, 194, 159, 0.15);
   --tired: #C7A489;
+  --tired-text: #C7A489;
   --tired-soft: rgba(199, 164, 137, 0.16);
   --stressed: #E07A62;
+  --stressed-text: #EC937E;
   --stressed-soft: rgba(224, 122, 98, 0.16);
   --heavy: #C799B2;
   --heavy-soft: rgba(199, 153, 178, 0.16);
@@ -151,26 +160,35 @@ html {
 }
 
 body {
-  background-color: var(--bg);
-  background-image: var(--bg-glow-1), var(--bg-glow-2);
-  background-attachment: fixed;
   color: var(--ink);
   min-height: 100dvh;
   margin: 0;
 }
 
-/* Script-aware body font stacks for all 10 Indian languages */
-body.lang-en { font-family: var(--font-sans); }
-body.lang-gu { font-family: "Hind Vadodara", "Plus Jakarta Sans", sans-serif; }
-body.lang-mr { font-family: "Noto Sans Devanagari", "Plus Jakarta Sans", sans-serif; }
-body.lang-bn { font-family: "Noto Sans Bengali", "Plus Jakarta Sans", sans-serif; }
-body.lang-ta { font-family: "Noto Sans Tamil", "Plus Jakarta Sans", sans-serif; }
-body.lang-te { font-family: "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif; }
-body.lang-kn { font-family: "Noto Sans Kannada", "Plus Jakarta Sans", sans-serif; }
-body.lang-ml { font-family: "Noto Sans Malayalam", "Plus Jakarta Sans", sans-serif; }
-body.lang-pa { font-family: "Noto Sans Gurmukhi", "Plus Jakarta Sans", sans-serif; }
-body.lang-od { font-family: "Noto Sans Oriya", "Plus Jakarta Sans", sans-serif; }
+/* A fixed layer instead of background-attachment: fixed, which stutters on iOS Safari. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--bg-glow-1), var(--bg-glow-2);
+}
 
+/* Script-aware font stacks. boot.js sets data-lang before first paint, so nothing reflows. */
+html[data-lang="gu"] { --font-sans: "Hind Vadodara", "Plus Jakarta Sans", sans-serif; }
+html[data-lang="hi"],
+html[data-lang="mr"] { --font-sans: "Noto Sans Devanagari", "Plus Jakarta Sans", sans-serif; }
+html[data-lang="bn"] { --font-sans: "Noto Sans Bengali", "Plus Jakarta Sans", sans-serif; }
+html[data-lang="ta"] { --font-sans: "Noto Sans Tamil", "Plus Jakarta Sans", sans-serif; }
+html[data-lang="te"] { --font-sans: "Noto Sans Telugu", "Plus Jakarta Sans", sans-serif; }
+html[data-lang="kn"] { --font-sans: "Noto Sans Kannada", "Plus Jakarta Sans", sans-serif; }
+html[data-lang="ml"] { --font-sans: "Noto Sans Malayalam", "Plus Jakarta Sans", sans-serif; }
+html[data-lang="pa"] { --font-sans: "Noto Sans Gurmukhi", "Plus Jakarta Sans", sans-serif; }
+html[data-lang="od"] { --font-sans: "Noto Sans Oriya", "Plus Jakarta Sans", sans-serif; }
+
+/* Component styles live in a layer so Tailwind utilities (hover:border-…) can override them. */
+@layer components {
 .font-serif-editorial {
   font-family: var(--font-serif);
 }
@@ -241,6 +259,8 @@ body.lang-od { font-family: "Noto Sans Oriya", "Plus Jakarta Sans", sans-serif; 
   padding-top: 0.18rem;
   color: var(--accent);
   font-weight: 500;
+}
+
 }
 
 /* Fixed inline-SVG cotton paper grain overlay */
@@ -330,6 +350,7 @@ html[data-theme="dark"] .hero-sunlight-wash {
     radial-gradient(ellipse 60% 45% at 52% 96%, rgba(107, 186, 163, 0.09), transparent 65%);
 }
 
+@layer components {
 /* Person chip & highlight mark */
 .person-chip {
   display: inline-flex;
@@ -354,6 +375,7 @@ html[data-theme="dark"] .hero-sunlight-wash {
   padding: 0.05rem 0.2rem;
   border-radius: 0.2rem;
 }
+}
 
 /* Mood bar & swatch colors */
 .mood-bar-happy, .mood-bar-good { background-color: var(--sage); }
@@ -369,6 +391,9 @@ html[data-theme="dark"] .hero-sunlight-wash {
 }
 
 @media print {
+  body::before {
+    display: none !important;
+  }
   body > #root {
     display: none !important;
   }
@@ -421,5 +446,3 @@ html[data-theme="dark"] .hero-sunlight-wash {
     animation: none !important;
   }
 }
-
-/* Theme-aware wordmark ink (ported from legacy web/ PR #10) */

@@ -61,15 +61,9 @@ export function detectScriptLang(text: string, devanagariLang?: string): string 
   return LANG_INFO[best[0]]?.api || "en-IN";
 }
 
+/** Whether to ask "Hindi or Marathi?". Uses the same count as detectScriptLang, so the answer always applies. */
 export function isDevanagariDominant(text: string): boolean {
-  let dev = 0;
-  let other = 0;
-  for (const ch of text || "") {
-    const c = ch.charCodeAt(0);
-    if (c >= 0x0900 && c <= 0x097f) dev++;
-    else if (c >= 0x0980 && c <= 0x0d7f) other++;
-  }
-  return dev > 0 && dev >= other;
+  return detectScriptLang(text) === "hi-IN";
 }
 
 export function typedEntryLanguage(text: string, devanagariChoice: string): string {

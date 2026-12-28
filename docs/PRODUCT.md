@@ -30,9 +30,11 @@ is captured as a structured entry — verbatim transcript, detected language, ti
 summary, mood, people, themes, one win, one intention. Typing is a first-class
 fallback, not the main road.
 
-Design is **apna** — warm and familiar rather than clinical: cream, deep green
-and terracotta, Fraunces serif headlines, bottom tab bar with the mic in the
-centre where a thumb already rests. Full Gujarati/English interface, persisted.
+Design is **apna** — warm and familiar rather than clinical: sunlit cotton paper,
+deep emerald ink and marigold brass, with sindoor red kept for recording; a
+lamplight dark theme; Newsreader serif headlines; and a bottom dock with the mic
+in the centre where a thumb already rests. The interface is available in English
+and 10 Indian languages, and the choice is remembered.
 The diary should feel like a notebook from home, not a health dashboard.
 
 ### Core loop
@@ -80,8 +82,8 @@ a mirror of the week you described, not advice from a stranger.
 
 ### Sample week
 
-First launch is never empty: seven labelled **Sample** entries across the last
-seven days — Gujarati script, Hindi Devanagari, Hinglish Roman, English; moods
+First launch is never empty: 15 labelled **Sample** entries across the last
+two weeks — Gujarati script, Hindi Devanagari, Hinglish Roman, English; moods
 from stressed to happy; recurring people (Baa, Mummy, Rohan) and themes (family,
 work, food) so Insights and the letter demonstrate themselves. Samples are marked
 everywhere, excluded from the user's own answers unless included deliberately,

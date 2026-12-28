@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from "react";
+import React, { Fragment, useMemo, useRef } from "react";
 import { motion, useInView } from "motion/react";
 
 interface BlurTextProps {
@@ -28,21 +28,24 @@ export const BlurText: React.FC<BlurTextProps> = ({
   const yOffset = direction === "top" ? -10 : 10;
 
   return (
-    <span ref={ref} className={`inline-flex flex-wrap gap-x-[0.28em] ${className}`}>
+    <span ref={ref} className={`inline-block ${className}`}>
       {words.map((word, idx) => (
-        <motion.span
-          key={`${word}-${idx}`}
-          initial={{ opacity: 0, y: yOffset, filter: "blur(6px)" }}
-          animate={inView ? { opacity: 1, y: 0, filter: "blur(0px)" } : undefined}
-          transition={{
-            duration: stepDuration,
-            delay: (idx * delay) / 1000,
-            ease: [0.22, 1, 0.36, 1],
-          }}
-          className="inline-block will-change-[transform,filter,opacity]"
-        >
-          {word}
-        </motion.span>
+        // Real spaces between words, so copying and screen readers get "Good morning".
+        <Fragment key={`${word}-${idx}`}>
+          {idx > 0 && " "}
+          <motion.span
+            initial={{ opacity: 0, y: yOffset, filter: "blur(6px)" }}
+            animate={inView ? { opacity: 1, y: 0, filter: "blur(0px)" } : undefined}
+            transition={{
+              duration: stepDuration,
+              delay: (idx * delay) / 1000,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+            className="inline-block will-change-[transform,filter,opacity]"
+          >
+            {word}
+          </motion.span>
+        </Fragment>
       ))}
     </span>
   );

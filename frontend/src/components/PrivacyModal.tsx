@@ -1,6 +1,7 @@
-import React from "react";
+import React, { useRef } from "react";
 import { Mail, MessageSquareQuote, Mic } from "lucide-react";
 import { useAaj } from "../context/AajContext";
+import { useDialogA11y } from "../hooks/useDialogA11y";
 
 function renderStrongSegments(text: string): React.ReactNode[] {
   const parts: React.ReactNode[] = [];
@@ -32,21 +33,31 @@ function renderPrivacyBody(html: string): React.ReactNode {
 
 export const PrivacyModal: React.FC = () => {
   const { privacyOpen, closePrivacyModal, t } = useAaj();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogA11y(privacyOpen, () => closePrivacyModal(false), dialogRef);
   if (!privacyOpen) return null;
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
       style={{ backgroundColor: "rgba(15, 20, 28, 0.56)", backdropFilter: "blur(4px)" }}
+      onClick={(ev) => {
+        if (ev.target === ev.currentTarget) closePrivacyModal(false);
+      }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="privacyModalTitle"
         className="w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-2xl border p-6 sm:p-7 shadow-2xl space-y-5"
-        style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
+        style={{ outline: "none", backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
       >
         <div>
+          <p className="text-xs font-medium mb-1" style={{ color: "var(--accent)" }}>
+            {t("privacyEyebrow")}
+          </p>
           <h2 id="privacyModalTitle" className="font-serif-editorial text-2xl font-medium" style={{ color: "var(--ink)" }}>
             {t("privacyTitle")}
           </h2>

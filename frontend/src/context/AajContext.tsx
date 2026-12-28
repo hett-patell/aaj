@@ -1,7 +1,7 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { DiaryEntry, HealthResponse, ScreenName, ThemePref } from "../types/aaj";
 import type { UiLang } from "../data/i18n";
-import { translate } from "../data/i18n";
+import { loadLang, translate } from "../data/i18n";
 import type { PromptItem } from "../data/prompts";
 import { PROMPTS_EXTRA } from "../data/prompts";
 import { embeddedSamples } from "../data/samples";
@@ -13,7 +13,6 @@ import {
   getLocalEntries,
   getSarvamApiKey,
   getStoredLang,
-  getStoredTheme,
   hasPendingLocalWipe,
   rememberGeneration,
   saveJSON,
@@ -24,8 +23,11 @@ import {
 } from "../utils/storage";
 import { idbAll, idbClear, idbDelete, idbPut, type PendingAudioRecord } from "../utils/idb";
 import { MIN_BLOB_BYTES, MIN_REC_MS, type RecordingResult } from "../utils/audio";
-import { diaryDate, greetingKey } from "../utils/dates";
+import { diaryDate } from "../utils/dates";
 import { clearPrintArea } from "../utils/print";
+import { canInstall, promptInstall, startServiceWorker, subscribeInstall } from "../utils/pwa";
+import { checkReminder } from "../utils/reminder";
+import { useTheme } from "../hooks/useTheme";
 
 export interface ToastItem {
   id: number;
@@ -89,6 +91,9 @@ interface AajContextValue {
   recordingSignal: number;
   consumePendingMic: () => boolean;
   triggerGlobalMic: () => void;
+  /** True once the browser has offered to install the app. */
+  installAvailable: boolean;
+  promptInstall: () => Promise<void>;
 }
 
 const AajContext = createContext<AajContextValue | null>(null);
@@ -117,7 +122,12 @@ function parseHash(): { screen: ScreenName; person: string } {
   if (!raw) return { screen: "today", person: "" };
   const [head, ...rest] = raw.split("/");
   if (head === "person") {
-    return { screen: "person", person: decodeURIComponent(rest.join("/") || "") };
+    const name = rest.join("/");
+    try {
+      return { screen: "person", person: decodeURIComponent(name) };
+    } catch {
+      return { screen: "person", person: name }; // malformed link: show it as typed
+    }
   }
   const valid: ScreenName[] = ["today", "calendar", "insights", "letter", "person", "settings"];
   if (valid.includes(head as ScreenName)) {
@@ -128,10 +138,8 @@ function parseHash(): { screen: ScreenName; person: string } {
 
 export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [lang, setLangState] = useState<UiLang>(getStoredLang);
-  const [themePref, setThemePref] = useState<ThemePref>(getStoredTheme);
-  const [systemDark, setSystemDark] = useState<boolean>(
-    () => typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches
-  );
+  const { themePref, resolvedTheme, cycleTheme } = useTheme();
+  const installAvailable = useSyncExternalStore(subscribeInstall, canInstall);
   const initialHash = useMemo(parseHash, []);
   const [route, setRoute] = useState<ScreenName>(initialHash.screen);
   const [personName, setPersonName] = useState<string>(initialHash.person);
@@ -158,10 +166,14 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const inFlightAudioRef = useRef<Set<string>>(new Set());
   const generationDeclinedRef = useRef(false);
 
-  const resolvedTheme: "light" | "dark" =
-    themePref === "dark" || (themePref === "auto" && systemDark) ? "dark" : "light";
-
   const t = useCallback((key: string, vars?: Record<string, string | number>) => translate(lang, key, vars), [lang]);
+  // For background work: same strings, but a language switch must not restart a sync or refetch.
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  const tNow = useCallback(
+    (key: string, vars?: Record<string, string | number>) => translate(langRef.current, key, vars),
+    []
+  );
 
   const showToast = useCallback((message: string) => {
     const id = toastSeqRef.current++;
@@ -171,60 +183,28 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }, 3400);
   }, []);
 
-  // Theme sync with documentElement & meta theme-color (Dhoop & Syaahi)
-  useEffect(() => {
-    const root = document.documentElement;
-    root.dataset.theme = resolvedTheme;
-    root.dataset.themePref = themePref;
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", resolvedTheme === "dark" ? "#120F0D" : "#F3ECE1");
-    saveJSON("aaj_theme", themePref);
-  }, [resolvedTheme, themePref]);
-
-  // Subtle time-of-day sunlight shift synced with IST greeting window
-  useEffect(() => {
-    const applyTime = () => {
-      const map = {
-        greetMorning: "morning",
-        greetAfternoon: "afternoon",
-        greetEvening: "evening",
-        greetNight: "night",
-      } as const;
-      document.documentElement.dataset.time = map[greetingKey()];
-    };
-    applyTime();
-    const id = window.setInterval(applyTime, 10 * 60 * 1000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  useEffect(() => {
-    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
-    if (!mq) return;
-    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
-    mq.addEventListener?.("change", onChange);
-    return () => mq.removeEventListener?.("change", onChange);
-  }, []);
-
-  // Language sync with documentElement & body script class
   useEffect(() => {
     const root = document.documentElement;
     root.lang = lang === "od" ? "or" : lang;
     root.dataset.lang = lang;
-    document.body.className = document.body.className
-      .split(/\s+/)
-      .filter((c) => c && !c.startsWith("lang-"))
-      .concat(`lang-${lang}`)
-      .join(" ");
+    document.title = translate(lang, "docTitle");
+    (window as { aajLoadFonts?: (code: string) => void }).aajLoadFonts?.(lang);
     saveJSON("aaj_lang", lang);
   }, [lang]);
 
-  const setLang = useCallback((next: UiLang) => {
-    setLangState(next);
-  }, []);
-
-  const cycleTheme = useCallback(() => {
-    setThemePref((prev) => (prev === "auto" ? "dark" : prev === "dark" ? "light" : "auto"));
-  }, []);
+  const wantedLangRef = useRef(lang);
+  const setLang = useCallback(
+    (next: UiLang) => {
+      wantedLangRef.current = next;
+      loadLang(next)
+        .then(() => {
+          // Ignore a slow download if another language was picked meanwhile.
+          if (wantedLangRef.current === next) setLangState(next);
+        })
+        .catch(() => showToast(tNow("genericError")));
+    },
+    [showToast, tNow]
+  );
 
   // Hash routing
   useEffect(() => {
@@ -317,7 +297,7 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (onlyId || !generationDeclinedRef.current) {
             const generation = await fetchGeneration();
             if (epoch !== wipeEpochRef.current) return;
-            if (window.confirm(t("offlineGenerationConfirm"))) {
+            if (window.confirm(tNow("offlineGenerationConfirm"))) {
               const ids = new Set(queue.map((e) => e.id));
               saveLocalEntries(
                 getLocalEntries().map((e) =>
@@ -354,7 +334,7 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             if (isTransientError(err)) return; // connection trouble: try everything again later
             failed = true;
             patch(item.id, client_id, {
-              _syncError: errorMessage(err, t("syncFailedTag")),
+              _syncError: errorMessage(err, tNow("syncFailedTag")),
               // 409: the diary was cleared since. Only an explicit retry may re-stamp it.
               ...(err instanceof ApiError && err.status === 409
                 ? { delete_generation: undefined }
@@ -362,12 +342,12 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             });
           }
         }
-        if (failed) showToast(t("syncFailedToast"));
+        if (failed) showToast(tNow("syncFailedToast"));
       } catch {
         // offline; the queue is untouched
       }
     },
-    [fetchGeneration, showToast, t]
+    [fetchGeneration, showToast, tNow]
   );
 
   /** One sync at a time: mount and "online" can fire together and must not double-upload. */
@@ -435,23 +415,34 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const refreshAll = useCallback(
     async (announce = false) => {
       await Promise.all([refreshEntries(), loadHealthAndPrompts(), refreshPendingAudioCount()]);
-      if (announce) showToast(t("refreshed") || "Updated");
+      if (announce) showToast(tNow("refreshed"));
     },
-    [refreshEntries, loadHealthAndPrompts, refreshPendingAudioCount, showToast, t]
+    [refreshEntries, loadHealthAndPrompts, refreshPendingAudioCount, showToast, tNow]
   );
 
-  // Initial load + Service Worker registration + online listener
+  // Initial load + online listener. refreshAll never changes, so this runs once.
   useEffect(() => {
-    refreshAll(false);
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    }
-    const onOnline = () => {
-      refreshAll(false);
-    };
+    void refreshAll(false);
+    const onOnline = () => void refreshAll(false);
     window.addEventListener("online", onOnline);
     return () => window.removeEventListener("online", onOnline);
   }, [refreshAll]);
+
+  useEffect(startServiceWorker, []);
+
+  // Nightly reminder, while the app is open or installed and running
+  const reminderStateRef = useRef({ entries, loadingEntries });
+  reminderStateRef.current = { entries, loadingEntries };
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const state = reminderStateRef.current;
+      if (state.loadingEntries) return;
+      const today = diaryDate(0);
+      const spokeToday = state.entries.some((e) => !e.is_sample && e.entry_date === today);
+      void checkReminder(spokeToday, tNow("reminderNotifTitle"), tNow("reminderNotifBody"));
+    }, 30_000);
+    return () => window.clearInterval(id);
+  }, [tNow]);
 
   const nextPrompt = useCallback(() => {
     setPromptIdx((prev) => (prompts.length ? (prev + 1) % prompts.length : 0));
@@ -640,7 +631,7 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       retryingRef.current = false;
       await refreshPendingAudioCount();
       if (uploaded > 0) {
-        showToast(`Uploaded ${uploaded} saved recording${uploaded > 1 ? "s" : ""}.`);
+        showToast(`${t("synced")} (${uploaded})`);
         await refreshEntries();
       }
       if (problem) showToast(problem);
@@ -843,6 +834,8 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     recordingSignal,
     consumePendingMic,
     triggerGlobalMic,
+    installAvailable,
+    promptInstall,
   };
 
   return <AajContext.Provider value={value}>{children}</AajContext.Provider>;

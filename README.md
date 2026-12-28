@@ -52,7 +52,7 @@ Aaj turns that thought into a diary entry with your original transcript, a title
 | **People & themes** | See who and what keeps appearing. Every extracted person or theme is backed by the exact words you said. |
 | **Ask your diary** | Ask questions about your own past. Answers link back to matching entries instead of inventing memories. |
 | **Weekly letter** | A short letter written from the current week's entries, with language and voice choices and read-aloud. |
-| **10 Indian languages + English** | Interface in 10 languages — English plus Gujarati, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Punjabi and Odia; weekly letter, voice preview and entry translation also in Hindi, completing the 10 Indian languages of the full Bulbul/Mayura set (11 with English). Newer UI translations are drafts pending native-speaker review (labelled in the app); transcripts always stay verbatim. |
+| **10 Indian languages + English** | Interface, weekly letter, voice preview and entry translation in all 11: English, Gujarati, Hindi, Marathi, Bengali, Tamil, Telugu, Kannada, Malayalam, Punjabi and Odia. Newer UI translations are drafts pending native-speaker review (labelled in the app); transcripts always stay verbatim. |
 | **On this day** | Let older moments resurface, with clear labels for sample content. |
 | **Take it with you** | Installable PWA, offline typed-entry queue, reminders, and JSON / Markdown / PDF export. |
 
@@ -145,7 +145,7 @@ Set `AAJ_PREVIEW_SECRET` to a stable random string in production (especially whe
 
 ## Honest status: handwritten pages
 
-Document AI handwriting support is implemented against Sarvam's documented API and covered by mocked tests (job submit/poll/results, caps, type/size guards, delete-generation race, editable preview). It has **not yet been verified against a real handwritten Gujarati/Hindi/English diary page** — that gate still needs a real page photographed and checked (>90% words correct, names/dates intact) before accuracy claims are made. The preview-and-edit step exists precisely so misread words are caught before saving. The page-language picker currently offers Gujarati, Hindi and English only.
+Document AI handwriting support is implemented against Sarvam's documented API and covered by mocked tests (job submit/poll/results, caps, type/size guards, delete-generation race, editable preview). It has **not yet been verified against a real handwritten Gujarati/Hindi/English diary page** — that gate still needs a real page photographed and checked (>90% words correct, names/dates intact) before accuracy claims are made. The preview-and-edit step exists precisely so misread words are caught before saving. The page-language picker offers all 11 languages, but none has been measured on real handwriting yet.
 
 ## Reliability is part of the product
 

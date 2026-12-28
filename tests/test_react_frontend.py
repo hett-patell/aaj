@@ -4,6 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "frontend" / "dist"
+UI_LANGS = ("en", "gu", "hi", "mr", "bn", "ta", "te", "kn", "ml", "pa", "od")
 
 
 def test_react_dist_served_for_root_and_landing(client):
@@ -51,9 +52,12 @@ def test_react_source_contains_all_screens_and_i18n():
     ):
         assert (src / rel).is_file(), f"Missing React source file: {rel}"
 
-    i18n = (src / "data" / "i18n.ts").read_text(encoding="utf-8")
-    for code in ("en", "gu", "mr", "bn", "ta", "te", "kn", "ml", "pa", "od"):
-        assert f"  {code}: {{" in i18n, f"Missing UI language {code} in React i18n"
+    boot = (ROOT / "frontend" / "public" / "boot.js").read_text(encoding="utf-8")
+    shell = (src / "components" / "AppShell.tsx").read_text(encoding="utf-8")
+    for code in UI_LANGS:
+        assert (src / "data" / "i18n" / f"{code}.ts").is_file(), f"Missing UI language {code}"
+        assert f'"{code}"' in boot, f"boot.js ignores a saved {code}"
+        assert f'value: "{code}"' in shell, f"{code} is not in the language menu"
 
 
 def test_all_frontend_api_routes_wired_and_working(client):
@@ -153,23 +157,22 @@ def test_all_frontend_api_routes_wired_and_working(client):
 def test_every_t_key_exists_in_all_languages():
     import re
     src = ROOT / "frontend" / "src"
-    i18n = (src / "data" / "i18n.ts").read_text(encoding="utf-8")
-    # Split dictionaries by language block start
-    langs = ["gu", "en", "mr", "bn", "ta", "te", "kn", "ml", "pa", "od"]
     blocks = {}
-    for i, code in enumerate(langs):
-        start = i18n.index(f"\n  {code}: {{")
-        end = i18n.index(f"\n  {langs[i+1]}: {{", start) if i + 1 < len(langs) else i18n.index("\n};", start)
-        blocks[code] = set(re.findall(r'(?<![\w"])(\w+): "', i18n[start:end]))
+    for code in UI_LANGS:
+        text = (src / "data" / "i18n" / f"{code}.ts").read_text(encoding="utf-8")
+        blocks[code] = dict(re.findall(r'(?<![\w"])(\w+): "((?:[^"\\]|\\.)*)"', text))
+        assert set(blocks[code]) == set(blocks["en"]), f"{code} keys differ from English"
+        for key, english in blocks["en"].items():
+            assert sorted(re.findall(r"\{\w+\}", blocks[code][key])) == sorted(
+                re.findall(r"\{\w+\}", english)
+            ), f"{code}.{key} placeholders differ from English"
     used = set()
     for path in src.rglob("*.tsx"):
         used |= set(re.findall(r'\bt\("(\w+)"', path.read_text(encoding="utf-8")))
     for path in src.rglob("*.ts"):
-        if path.name == "i18n.ts":
-            continue
         used |= set(re.findall(r'\bt\("(\w+)"', path.read_text(encoding="utf-8")))
     # Dynamic keys (mood labelKey etc.) are not literal t() calls.
-    missing = {code: sorted(used - keys) for code, keys in blocks.items() if used - keys}
+    missing = {code: sorted(used - set(keys)) for code, keys in blocks.items() if used - set(keys)}
     assert not missing, f"Missing i18n keys: {missing}"
 
 
@@ -302,3 +305,60 @@ def test_lost_reply_retry_is_idempotent_and_keeps_original_day(client):
 
     client.delete("/api/entries", headers=headers)
     assert client.post("/api/entries/text", headers=headers, json=payload).status_code == 409
+
+
+def test_batch3_service_worker_is_stamped_with_this_build():
+    """Every built file is precached, and nothing the worker lists is missing."""
+    import json
+    import re
+    sw = (DIST / "sw.js").read_text(encoding="utf-8")
+    assert re.search(r'VERSION = "aaj-[0-9]+-v[0-9]+-[0-9a-f]{8}"', sw)
+    listed = json.loads(re.search(r"BUILD_ASSETS = (\[.*?\]);", sw, re.S).group(1))
+    assert sorted(listed) == sorted(f"./assets/{p.name}" for p in (DIST / "assets").iterdir())
+
+
+def _tokens(css, selector):
+    import re
+    start = css.index(selector + " {")
+    return dict(re.findall(r"(--[\w-]+):\s*(#[0-9A-Fa-f]{6}|rgba?\([^)]*\))", css[start:css.index("\n}", start)]))
+
+
+def test_batch3_text_colours_meet_wcag_aa():
+    import re
+    css = (ROOT / "frontend" / "src" / "styles" / "app.css").read_text(encoding="utf-8")
+    light = _tokens(css, ":root")
+    dark = {**light, **_tokens(css, 'html[data-theme="dark"]')}
+
+    def rgba(value):
+        if value.startswith("#"):
+            return [int(value[i:i + 2], 16) for i in (1, 3, 5)] + [1.0]
+        return [float(x) for x in re.findall(r"[\d.]+", value)]
+
+    def over(top, below):
+        return [top[i] * top[3] + below[i] * (1 - top[3]) for i in range(3)] + [1.0]
+
+    def luminance(c):
+        lin = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in (x / 255 for x in c[:3])]
+        return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+
+    def ratio(a, b):
+        hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
+        return (hi + 0.05) / (lo + 0.05)
+
+    failures = []
+    for theme, tok in (("light", light), ("dark", dark)):
+        col = {k: rgba(v) for k, v in tok.items()}
+        for bg in ("--bg", "--surface", "--surface-well", "--surface-tint"):
+            for fg in ("--ink", "--ink-soft", "--ink-faint", "--accent", "--danger"):
+                if ratio(col[fg], col[bg]) < 4.5:
+                    failures.append((theme, fg, bg))
+        for bg in ("--bg", "--surface", "--surface-tint"):
+            for fg, pill in (
+                ("--warm-text", "--warm-soft"), ("--sage", "--sage-soft"), ("--accent", "--accent-soft"),
+                ("--tired-text", "--tired-soft"), ("--stressed-text", "--stressed-soft"), ("--heavy", "--heavy-soft"),
+            ):
+                if ratio(col[fg], over(col[pill], col[bg])) < 4.5:
+                    failures.append((theme, fg, pill, bg))
+        if ratio(rgba("#FFFFFF"), col["--record"]) < 4.5:
+            failures.append((theme, "white on --record"))
+    assert not failures, failures

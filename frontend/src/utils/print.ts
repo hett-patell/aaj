@@ -41,7 +41,7 @@ export function printDiaryEntries(entries: DiaryEntry[], lang: UiLang): void {
       const people = normTags(e.people).map((p) => p.name).join(", ");
       return `<article class="print-entry">
         <div class="print-meta">${esc(fmtDate(e.entry_date, lang))}</div>
-        <h2>${esc(e.title || e.entry_date)}</h2>
+        <h2>${esc(e.title || fmtDate(e.entry_date, lang))}</h2>
         <p>${esc(e.transcript)}</p>
         ${people ? `<p class="print-people">${esc(translate(lang, "detailPeople"))}: ${esc(people)}</p>` : ""}
       </article>`;
