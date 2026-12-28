@@ -116,8 +116,12 @@ A diary earns use by being plain about where words go:
   email or phone number is collected.
 - **Transcript kept, recording not** — entries store text and analysis; there is
   no audio field.
-- **Key server-side only**; daily live-call caps and a kill switch protect the
-  public demo without locking anyone out of their own entries.
+- **Bring Your Own Key (BYOK) or server-side key** — users can paste their own
+  Sarvam AI key in Settings (`X-Sarvam-Api-Key`, stored only in browser
+  `localStorage`, forwarded per request over HTTPS, and never logged or saved in
+  SQLite). When a host configures a shared server-side `SARVAM_API_KEY`, daily
+  live-call caps and a kill switch protect the public demo without locking anyone
+  out of their own entries.
 - **Export (JSON/Markdown), per-entry delete, delete-all** are product features,
   not support flows.
 

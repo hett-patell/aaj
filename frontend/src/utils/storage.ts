@@ -1,0 +1,123 @@
+import type { DiaryEntry, ThemePref } from "../types/aaj";
+import type { UiLang } from "../data/i18n";
+import { UI_LANGS } from "../data/i18n";
+
+export const PENDING_WIPE_KEY = "aaj_pending_local_wipe";
+
+export function loadJSON<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveJSON(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function generateUuid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export function getDeviceId(): string {
+  let id = loadJSON<string>("aaj_device_id", "");
+  if (!id || id.length < 32) {
+    id = generateUuid();
+    saveJSON("aaj_device_id", id);
+  }
+  return id;
+}
+
+export function setDeviceId(next: string): void {
+  saveJSON("aaj_device_id", next.trim());
+}
+
+export function getStoredLang(): UiLang {
+  const saved = loadJSON<string>("aaj_lang", loadJSON<string>("bol_lang", "en"));
+  return (UI_LANGS as string[]).includes(saved) ? (saved as UiLang) : "en";
+}
+
+export function getStoredTheme(): ThemePref {
+  const t = loadJSON<string>("aaj_theme", "auto");
+  return t === "light" || t === "dark" ? t : "auto";
+}
+
+export function getLocalEntries(): DiaryEntry[] {
+  return loadJSON<DiaryEntry[]>("aaj_local_entries", []);
+}
+
+export function saveLocalEntries(list: DiaryEntry[]): void {
+  saveJSON("aaj_local_entries", list);
+}
+
+export function setPendingLocalWipe(on: boolean): void {
+  if (on) saveJSON(PENDING_WIPE_KEY, true);
+  else {
+    try {
+      localStorage.removeItem(PENDING_WIPE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export function hasPendingLocalWipe(): boolean {
+  return Boolean(loadJSON<boolean>(PENDING_WIPE_KEY, false));
+}
+
+export const VOICES = ["priya", "ishita", "ritu", "kavya", "ratan", "shubh"] as const;
+
+export function getChosenVoice(): string {
+  const v = loadJSON<string>("aaj_voice", "priya");
+  return (VOICES as readonly string[]).includes(v) ? v : "priya";
+}
+
+export function setChosenVoice(voice: string): void {
+  saveJSON("aaj_voice", voice);
+}
+
+const USER_SARVAM_STORAGE = "aaj_sarvam_api_key";
+
+export function getSarvamApiKey(): string {
+  try {
+    return (localStorage.getItem(USER_SARVAM_STORAGE) || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+export function setSarvamApiKey(key: string): void {
+  const cleaned = key.trim();
+  try {
+    if (cleaned) localStorage.setItem(USER_SARVAM_STORAGE, cleaned);
+    else localStorage.removeItem(USER_SARVAM_STORAGE);
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearSarvamApiKey(): void {
+  try {
+    localStorage.removeItem(USER_SARVAM_STORAGE);
+  } catch {
+    // ignore
+  }
+}

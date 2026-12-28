@@ -1,0 +1,666 @@
+import React, { useEffect, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  Bell,
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Mic,
+  Play,
+  Printer,
+  ShieldCheck,
+  Trash2,
+  Volume2,
+} from "lucide-react";
+import { useAaj } from "../context/AajContext";
+import { aajApi } from "../api/client";
+import {
+  getChosenVoice,
+  getDeviceId,
+  getSarvamApiKey,
+  loadJSON,
+  saveJSON,
+  setChosenVoice,
+  setDeviceId,
+  VOICES,
+} from "../utils/storage";
+import { chunkSrc, pickRecorderMime } from "../utils/audio";
+import { isSoundEnabled, playSaveChime, setSoundEnabled } from "../utils/sounds";
+import { printDiaryEntries } from "../utils/print";
+import { LANG_INFO } from "../data/languages";
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+}
+
+export const SettingsPage: React.FC = () => {
+  const {
+    entries,
+    lang,
+    t,
+    navigate,
+    health,
+    hasSarvamKey,
+    saveSarvamKey,
+    removeSarvamKey,
+    refreshAll,
+    deleteAllLocalAndRemote,
+    showToast,
+  } = useAaj();
+
+  const [sarvamKeyInput, setSarvamKeyInput] = useState(getSarvamApiKey);
+  const [showSarvamKey, setShowSarvamKey] = useState(false);
+  const [verifyingKey, setVerifyingKey] = useState(false);
+  const [keyStatus, setKeyStatus] = useState<{ ok: boolean; msg: string } | null>(null);
+
+  const [voice, setVoice] = useState(getChosenVoice);
+  const [previewingVoice, setPreviewingVoice] = useState<string | null>(null);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const [reminderOn, setReminderOn] = useState(() => loadJSON<boolean>("aaj_reminder_on", false));
+  const [reminderTime, setReminderTime] = useState(() => loadJSON<string>("aaj_reminder_time", "21:30"));
+  const [reminderMsg, setReminderMsg] = useState("");
+  const [soundsOn, setSoundsOn] = useState(isSoundEnabled);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+
+  const [deviceCode, setDeviceCode] = useState(getDeviceId);
+  const [copied, setCopied] = useState(false);
+  const [restoreInput, setRestoreInput] = useState("");
+  const [restoreMsg, setRestoreMsg] = useState("");
+
+  const [deleteArmed, setDeleteArmed] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
+  }, []);
+
+  const handleSaveSarvamKey = async () => {
+    const cleaned = sarvamKeyInput.trim();
+    if (!cleaned) {
+      setKeyStatus({ ok: false, msg: t("byokErrEmpty") });
+      return;
+    }
+    if (cleaned.length < 8 || cleaned.length > 256 || /\s/.test(cleaned)) {
+      setKeyStatus({ ok: false, msg: t("byokErrInvalid") });
+      return;
+    }
+    await saveSarvamKey(cleaned);
+    setKeyStatus({ ok: true, msg: t("byokSavedMsg") });
+    showToast(t("byokSavedToast"));
+  };
+
+  const handleVerifySarvamKey = async () => {
+    const candidate = sarvamKeyInput.trim();
+    if (!candidate && !health?.server_key_configured) {
+      setKeyStatus({ ok: false, msg: t("byokErrEmpty") });
+      return;
+    }
+    setVerifyingKey(true);
+    setKeyStatus(null);
+    try {
+      const res = await aajApi.verifyApiKey(candidate || undefined);
+      setKeyStatus({
+        ok: res.ok,
+        msg: res.detail || (res.ok ? t("byokVerifiedMsg") : t("byokRejectedMsg")),
+      });
+      if (res.ok && candidate) {
+        await saveSarvamKey(candidate);
+        showToast(t("byokVerifiedToast"));
+      }
+    } catch (err) {
+      setKeyStatus({
+        ok: false,
+        msg: err instanceof Error ? err.message : t("byokVerifyErr"),
+      });
+    } finally {
+      setVerifyingKey(false);
+    }
+  };
+
+  const handleClearSarvamKey = async () => {
+    setSarvamKeyInput("");
+    await removeSarvamKey();
+    setKeyStatus({ ok: true, msg: t("byokRemovedMsg") });
+    showToast(t("byokRemovedToast"));
+  };
+
+  const handleExport = async (format: "md" | "json") => {
+    try {
+      const blob = await aajApi.exportBlob(format);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = format === "md" ? "aaj-diary.md" : "aaj-diary.json";
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(`Exported ${format.toUpperCase()}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Export failed.");
+    }
+  };
+
+  const handleSelectVoice = (v: string) => {
+    setVoice(v);
+    setChosenVoice(v);
+    showToast(`Letter voice set to ${v}`);
+  };
+
+  const handlePreviewVoice = async (v: string) => {
+    setPreviewingVoice(v);
+    try {
+      const apiLang = LANG_INFO[lang]?.api || "en-IN";
+      const res = await aajApi.voicePreview({ voice: v, language: apiLang });
+      if (previewAudioRef.current && res.audio_base64) {
+        previewAudioRef.current.src = chunkSrc(res.audio_base64);
+        await previewAudioRef.current.play();
+      }
+    } catch {
+      showToast("Voice preview unavailable right now.");
+    } finally {
+      setPreviewingVoice(null);
+    }
+  };
+
+  const handleToggleReminder = async () => {
+    if (reminderOn) {
+      setReminderOn(false);
+      saveJSON("aaj_reminder_on", false);
+      setReminderMsg("Reminder turned off.");
+      return;
+    }
+    if (typeof Notification !== "undefined" && Notification.permission === "default") {
+      try {
+        await Notification.requestPermission();
+      } catch {
+        // ignore
+      }
+    }
+    setReminderOn(true);
+    saveJSON("aaj_reminder_on", true);
+    saveJSON("aaj_reminder_time", reminderTime);
+    setReminderMsg(`Daily reminder set for ${reminderTime}.`);
+  };
+
+  const handleCopyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(deviceCode);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      showToast("Select and copy the code manually.");
+    }
+  };
+
+  const handleRestoreCode = async () => {
+    const trimmed = restoreInput.trim();
+    if (trimmed.length < 12) {
+      setRestoreMsg("Please paste a valid recovery code.");
+      return;
+    }
+    setDeviceId(trimmed);
+    setDeviceCode(trimmed);
+    setRestoreInput("");
+    setRestoreMsg("Diary restored. Loading entries…");
+    await refreshAll(true);
+  };
+
+  const handleDeleteAll = async () => {
+    if (!deleteArmed) {
+      setDeleteArmed(true);
+      return;
+    }
+    setDeleting(true);
+    try {
+      await deleteAllLocalAndRemote();
+      setDeleteArmed(false);
+      showToast("All your entries were deleted.");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not delete entries.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const mimeSupported = pickRecorderMime() || "Browser default";
+  const hasMicApi = Boolean(typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="font-serif-editorial text-3xl font-normal" style={{ color: "var(--ink)" }}>
+          {t("settingsTitle")}
+        </h1>
+        <button
+          type="button"
+          onClick={() => navigate("today")}
+          className="inline-flex items-center gap-1.5 text-sm font-medium cursor-pointer hover:underline"
+          style={{ color: "var(--accent)" }}
+        >
+          <ArrowLeft className="w-4 h-4" />
+          Back to Today
+        </button>
+      </div>
+
+      {/* Sarvam AI API Key (BYOK) */}
+      <section
+        className="rounded-2xl border p-5 sm:p-6 space-y-4"
+        style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <KeyRound className="w-4 h-4" style={{ color: "var(--accent)" }} />
+            <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
+              {t("byokTitle")}
+            </h2>
+          </div>
+          <span
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium"
+            style={
+              hasSarvamKey
+                ? { backgroundColor: "var(--accent-soft)", color: "var(--accent)" }
+                : health?.server_key_configured
+                ? { backgroundColor: "var(--surface-2)", color: "var(--ink-soft)" }
+                : { backgroundColor: "var(--warm-soft)", color: "var(--warm)" }
+            }
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            {hasSarvamKey
+              ? t("byokStatusOwn")
+              : health?.server_key_configured
+              ? t("byokStatusServer")
+              : t("byokStatusNeeded")}
+          </span>
+        </div>
+
+        <p className="text-sm leading-relaxed" style={{ color: "var(--ink-soft)" }}>
+          {t("byokBody")}
+        </p>
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="relative flex-1">
+            <input
+              id="sarvamApiKeyInput"
+              type={showSarvamKey ? "text" : "password"}
+              value={sarvamKeyInput}
+              onChange={(e) => {
+                setSarvamKeyInput(e.target.value);
+                if (keyStatus) setKeyStatus(null);
+              }}
+              placeholder={t("byokInputPh")}
+              autoComplete="off"
+              spellCheck={false}
+              aria-label={t("byokInputAria")}
+              className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border text-sm font-mono"
+              style={{
+                backgroundColor: "var(--bg)",
+                borderColor: "var(--border)",
+                color: "var(--ink)",
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => setShowSarvamKey((s) => !s)}
+              aria-label={showSarvamKey ? t("byokHideAria") : t("byokShowAria")}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg cursor-pointer"
+              style={{ color: "var(--ink-faint)" }}
+            >
+              {showSarvamKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={handleSaveSarvamKey}
+            className="px-4 py-2.5 rounded-xl text-sm font-semibold cursor-pointer shrink-0"
+            style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+          >
+            {t("byokSave")}
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={verifyingKey}
+              onClick={handleVerifySarvamKey}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer disabled:opacity-50"
+              style={{ borderColor: "var(--border)", color: "var(--ink)" }}
+            >
+              {verifyingKey ? t("byokChecking") : t("byokTest")}
+            </button>
+            {hasSarvamKey && (
+              <button
+                type="button"
+                onClick={handleClearSarvamKey}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer"
+                style={{ borderColor: "var(--border)", color: "var(--danger)" }}
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {t("byokRemove")}
+              </button>
+            )}
+          </div>
+          <a
+            href="https://dashboard.sarvam.ai/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
+            style={{ color: "var(--accent)" }}
+          >
+            {t("byokGetKey")}
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
+        </div>
+
+        {keyStatus && (
+          <p
+            role="status"
+            className="text-xs font-medium"
+            style={{ color: keyStatus.ok ? "var(--accent)" : "var(--danger)" }}
+          >
+            {keyStatus.msg}
+          </p>
+        )}
+      </section>
+
+      {/* Export */}
+      <section className="rounded-2xl border p-5 sm:p-6 space-y-4" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
+        <div>
+          <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
+            {t("exportTitle")}
+          </h2>
+          <p className="text-sm mt-1" style={{ color: "var(--ink-soft)" }}>
+            {t("exportBody")}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
+          <button
+            type="button"
+            onClick={() => handleExport("md")}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold cursor-pointer"
+            style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+          >
+            <Download className="w-4 h-4" />
+            {t("exportMd")}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleExport("json")}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium border cursor-pointer"
+            style={{ borderColor: "var(--border)", color: "var(--ink)" }}
+          >
+            <Download className="w-4 h-4" />
+            {t("exportJson")}
+          </button>
+          <button
+            type="button"
+            onClick={() => printDiaryEntries(entries, lang)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium border cursor-pointer"
+            style={{ borderColor: "var(--border)", color: "var(--ink)" }}
+          >
+            <Printer className="w-4 h-4" />
+            {t("exportPdf")}
+          </button>
+        </div>
+      </section>
+
+      {/* Tactile sound cues (opt-in) */}
+      <section className="rounded-2xl border surface-sheet p-5 sm:p-6 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
+              Tactile sound cues
+            </h2>
+            <p className="text-sm mt-1" style={{ color: "var(--ink-soft)" }}>
+              Play a soft paper tap when recording starts and a gentle warm chime when your entry saves.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => playSaveChime(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer"
+              style={{ borderColor: "var(--border)", color: "var(--ink-soft)" }}
+            >
+              <Play className="w-3 h-3" />
+              Preview
+            </button>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={soundsOn}
+              onClick={() => {
+                const next = !soundsOn;
+                setSoundsOn(next);
+                setSoundEnabled(next);
+                if (next) playSaveChime(true);
+                showToast(next ? "Tactile sounds enabled" : "Tactile sounds muted");
+              }}
+              className="px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors"
+              style={{
+                backgroundColor: soundsOn ? "var(--accent)" : "var(--surface-well)",
+                color: soundsOn ? "var(--accent-ink)" : "var(--ink-soft)",
+              }}
+            >
+              {soundsOn ? "On" : "Off"}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Letter voice */}
+      <section className="rounded-2xl border p-5 sm:p-6 space-y-4" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
+        <div className="flex items-center gap-2">
+          <Volume2 className="w-4 h-4" style={{ color: "var(--accent)" }} />
+          <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
+            {t("voiceTitle")}
+          </h2>
+        </div>
+        <p className="text-sm" style={{ color: "var(--ink-soft)" }}>
+          {t("voiceBody")}
+        </p>
+
+        <div className="grid sm:grid-cols-3 gap-2.5" role="radiogroup" aria-label={t("voiceTitle")}>
+          {VOICES.map((v) => {
+            const active = voice === v;
+            return (
+              <div
+                key={v}
+                className="rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-2"
+                style={{
+                  backgroundColor: active ? "var(--accent-soft)" : "var(--bg)",
+                  borderColor: active ? "var(--accent)" : "var(--border)",
+                }}
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => handleSelectVoice(v)}
+                  className="text-sm font-medium capitalize cursor-pointer text-left flex-1"
+                  style={{ color: active ? "var(--accent)" : "var(--ink)" }}
+                >
+                  {v}
+                </button>
+                <button
+                  type="button"
+                  disabled={previewingVoice === v}
+                  onClick={() => handlePreviewVoice(v)}
+                  aria-label={`Preview ${v}`}
+                  className="w-7 h-7 rounded-full inline-flex items-center justify-center border cursor-pointer"
+                  style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink-soft)" }}
+                >
+                  <Play className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <audio ref={previewAudioRef} preload="none" />
+      </section>
+
+      {/* Nightly reminder & PWA install */}
+      <section className="rounded-2xl border p-5 sm:p-6 space-y-4" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
+        <div className="flex items-center gap-2">
+          <Bell className="w-4 h-4" style={{ color: "var(--accent)" }} />
+          <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
+            {t("reminderTitle")}
+          </h2>
+        </div>
+        <p className="text-sm" style={{ color: "var(--ink-soft)" }}>
+          {t("reminderBody")}
+        </p>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <input
+            type="time"
+            value={reminderTime}
+            onChange={(e) => {
+              setReminderTime(e.target.value);
+              saveJSON("aaj_reminder_time", e.target.value);
+            }}
+            aria-label={t("reminderTimeAria")}
+            className="h-10 px-3 rounded-xl border text-sm"
+            style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)", color: "var(--ink)" }}
+          />
+          <button
+            type="button"
+            onClick={handleToggleReminder}
+            className="h-10 px-4 rounded-full text-sm font-semibold border cursor-pointer"
+            style={{
+              backgroundColor: reminderOn ? "var(--accent)" : "var(--bg)",
+              borderColor: reminderOn ? "var(--accent)" : "var(--border)",
+              color: reminderOn ? "var(--accent-ink)" : "var(--ink)",
+            }}
+          >
+            {reminderOn ? "Turn off" : t("reminderEnable")}
+          </button>
+          {installPrompt && (
+            <button
+              type="button"
+              onClick={async () => {
+                await installPrompt.prompt();
+                setInstallPrompt(null);
+              }}
+              className="h-10 px-4 rounded-full text-sm font-medium border cursor-pointer"
+              style={{ borderColor: "var(--border)", color: "var(--accent)" }}
+            >
+              {t("installBtn")}
+            </button>
+          )}
+        </div>
+        {reminderMsg && (
+          <p className="text-xs" style={{ color: "var(--ink-soft)" }}>
+            {reminderMsg}
+          </p>
+        )}
+      </section>
+
+      {/* Recovery code */}
+      <section className="rounded-2xl border p-5 sm:p-6 space-y-4" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
+        <div className="flex items-center gap-2">
+          <KeyRound className="w-4 h-4" style={{ color: "var(--accent)" }} />
+          <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
+            {t("recoveryTitle")}
+          </h2>
+        </div>
+        <p className="text-sm leading-relaxed" style={{ color: "var(--ink-soft)" }}>
+          {t("recoveryBody")}
+        </p>
+
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+          <input
+            type="text"
+            readOnly
+            value={deviceCode}
+            aria-label={t("recoveryTitle")}
+            className="flex-1 h-10 px-3 rounded-xl border text-xs font-mono-code"
+            style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)", color: "var(--ink)" }}
+          />
+          <button
+            type="button"
+            onClick={handleCopyCode}
+            className="h-10 px-4 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 border cursor-pointer"
+            style={{ borderColor: "var(--border)", color: "var(--ink)" }}
+          >
+            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            {copied ? "Copied" : t("recoveryCopy")}
+          </button>
+        </div>
+
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+          <input
+            type="text"
+            value={restoreInput}
+            onChange={(e) => setRestoreInput(e.target.value)}
+            placeholder={t("recoveryImportPh")}
+            className="flex-1 h-10 px-3 rounded-xl border text-xs font-mono-code"
+            style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)", color: "var(--ink)" }}
+          />
+          <button
+            type="button"
+            onClick={handleRestoreCode}
+            className="h-10 px-4 rounded-xl text-xs font-semibold border cursor-pointer"
+            style={{ borderColor: "var(--border)", color: "var(--accent)" }}
+          >
+            {t("recoveryRestore")}
+          </button>
+        </div>
+        {restoreMsg && (
+          <p className="text-xs" style={{ color: "var(--ink-soft)" }}>
+            {restoreMsg}
+          </p>
+        )}
+      </section>
+
+      {/* Danger zone */}
+      <section className="rounded-2xl border p-5 sm:p-6 space-y-3" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
+        <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--record)" }}>
+          {t("dangerTitle")}
+        </h2>
+        <p className="text-sm" style={{ color: "var(--ink-soft)" }}>
+          {t("dangerBody")}
+        </p>
+        <button
+          type="button"
+          disabled={deleting}
+          onClick={handleDeleteAll}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold border cursor-pointer"
+          style={{
+            borderColor: "var(--record)",
+            backgroundColor: deleteArmed ? "var(--record)" : "transparent",
+            color: deleteArmed ? "#FFFFFF" : "var(--record)",
+          }}
+        >
+          <Trash2 className="w-4 h-4" />
+          {deleting ? "Deleting…" : deleteArmed ? "Tap again to delete everything" : t("deleteAll")}
+        </button>
+      </section>
+
+      {/* Mic diagnostics */}
+      <details className="rounded-2xl border p-5" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
+        <summary className="text-sm font-medium cursor-pointer flex items-center gap-2" style={{ color: "var(--ink-soft)" }}>
+          <Mic className="w-4 h-4" />
+          Mic check
+        </summary>
+        <dl className="mt-3 grid grid-cols-2 gap-2 text-xs" style={{ color: "var(--ink-soft)" }}>
+          <dt className="font-medium">Microphone API</dt>
+          <dd>{hasMicApi ? "Available" : "Unavailable"}</dd>
+          <dt className="font-medium">Preferred format</dt>
+          <dd>{mimeSupported}</dd>
+          <dt className="font-medium">Secure context</dt>
+          <dd>{typeof window !== "undefined" && window.isSecureContext ? "Yes" : "No"}</dd>
+        </dl>
+      </details>
+    </div>
+  );
+};

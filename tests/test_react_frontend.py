@@ -1,0 +1,147 @@
+"""Smoke and integrity checks for the React frontend served by FastAPI."""
+
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DIST = ROOT / "frontend" / "dist"
+
+
+def test_react_dist_served_for_root_and_landing(client):
+    assert (DIST / "index.html").is_file(), "Run `cd frontend && npm run build`"
+
+    res_root = client.get("/")
+    assert res_root.status_code == 200
+    assert '<div id="root"></div>' in res_root.text
+    assert "/assets/" in res_root.text
+    assert "Content-Security-Policy" in res_root.headers
+    assert "script-src 'self'" in res_root.headers["Content-Security-Policy"]
+
+    res_landing = client.get("/landing")
+    assert res_landing.status_code == 200
+    assert '<div id="root"></div>' in res_landing.text
+
+    res_boot = client.get("/boot.js")
+    assert res_boot.status_code == 200
+    assert "aaj_theme" in res_boot.text
+
+    res_sw = client.get("/sw.js")
+    assert res_sw.status_code == 200
+    assert 'startsWith("/api/")' in res_sw.text
+    assert "caches.delete" in res_sw.text
+
+
+def test_react_source_contains_all_screens_and_i18n():
+    src = ROOT / "frontend" / "src"
+    for rel in (
+        "App.tsx",
+        "context/AajContext.tsx",
+        "components/AppShell.tsx",
+        "components/VoiceRecorderStage.tsx",
+        "components/EntryCard.tsx",
+        "components/EntryDetailModal.tsx",
+        "components/PrivacyModal.tsx",
+        "pages/TodayPage.tsx",
+        "pages/CalendarPage.tsx",
+        "pages/InsightsPage.tsx",
+        "pages/PersonPage.tsx",
+        "pages/LetterPage.tsx",
+        "pages/SettingsPage.tsx",
+        "pages/LandingPage.tsx",
+        "data/i18n.ts",
+    ):
+        assert (src / rel).is_file(), f"Missing React source file: {rel}"
+
+    i18n = (src / "data" / "i18n.ts").read_text(encoding="utf-8")
+    for code in ("en", "gu", "mr", "bn", "ta", "te", "kn", "ml", "pa", "od"):
+        assert f"  {code}: {{" in i18n, f"Missing UI language {code} in React i18n"
+
+
+def test_all_frontend_api_routes_wired_and_working(client):
+    """Verify every route used by frontend/src/api/client.ts works with exact wire keys."""
+    headers = {"X-Device-Id": "11111111-2222-4333-8444-555555555555"}
+
+    # Core read & sample routes
+    assert client.get("/health").status_code == 200
+    assert client.get("/api/prompts", headers=headers).status_code == 200
+    assert client.get("/api/voices", headers=headers).status_code == 200
+
+    res_clear = client.post("/api/sample/clear", headers=headers)
+    assert res_clear.status_code == 200
+    assert res_clear.json()["ok"] is True
+
+    res_gen = client.get("/api/entries/generation", headers=headers)
+    assert res_gen.status_code == 200
+    gen = res_gen.json()["generation"]
+
+    # Create text entry with exact frontend payload keys
+    res_create = client.post(
+        "/api/entries/text",
+        headers=headers,
+        json={
+            "transcript": "Met Maa for tea in the evening and felt peaceful.",
+            "language": "en-IN",
+            "diary_date": "2026-12-28",
+            "delete_generation": gen,
+        },
+    )
+    assert res_create.status_code == 200, res_create.text
+    entry_id = res_create.json()["entry"]["id"]
+
+    # List, search, semantic search, insights, export, ask, letter
+    assert client.get("/api/entries", headers=headers).status_code == 200
+    assert client.get("/api/entries?q=Maa", headers=headers).status_code == 200
+    res_sem = client.post("/api/search/semantic", headers=headers, json={"query": "tea"})
+    assert res_sem.status_code == 200
+    assert "results" in res_sem.json()
+
+    res_ins = client.get("/api/insights?days=30", headers=headers)
+    assert res_ins.status_code == 200
+    assert "mood_series" in res_ins.json()
+
+    assert client.get("/api/export?format=json", headers=headers).status_code == 200
+    assert client.get("/api/export?format=md", headers=headers).status_code == 200
+
+    res_ask = client.post("/api/ask", headers=headers, json={"question": "Who did I meet?"})
+    assert res_ask.status_code == 200
+    assert "answer" in res_ask.json()
+
+    res_letter = client.post(
+        "/api/letter",
+        headers=headers,
+        json={"lang": "en-IN", "voice": "priya", "force": True, "include_sample": 1},
+    )
+    assert res_letter.status_code == 200
+    assert "letter" in res_letter.json()
+
+    # Patch, translate (?to=...), merge ({from, to}), delete single & all
+    res_patch = client.patch(
+        f"/api/entries/{entry_id}",
+        headers=headers,
+        json={"transcript": "Met Maa for ginger tea in the evening.", "language": "en-IN"},
+    )
+    assert res_patch.status_code == 200
+
+    res_tr = client.get(f"/api/entries/{entry_id}/translation?to=gu-IN", headers=headers)
+    assert res_tr.status_code == 200
+    assert res_tr.json()["to"] == "gu-IN"
+
+    res_merge = client.post("/api/people/merge", headers=headers, json={"from": "Maa", "to": "Mother"})
+    assert res_merge.status_code == 200
+
+    assert client.delete(f"/api/entries/{entry_id}", headers=headers).status_code == 200
+    assert client.delete("/api/entries", headers=headers).status_code == 200
+
+    # Key-gated / multipart routes must exist (never 404)
+    for method, path in (
+        ("POST", "/api/entries/audio"),
+        ("POST", "/api/entries/photo"),
+        ("POST", "/api/entries/photo/confirm"),
+        ("POST", "/api/dictate"),
+        ("POST", "/api/ask/audio"),
+        ("POST", "/api/voice/preview"),
+        ("POST", "/api/dub"),
+        ("GET", "/api/dub/nonexistent-job"),
+    ):
+        r = client.request(method, path, headers=headers)
+        assert r.status_code != 404 or path.startswith("/api/dub/"), f"{method} {path} returned 404"
+

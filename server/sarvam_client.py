@@ -32,6 +32,7 @@ is the fallback.
 from __future__ import annotations
 
 import asyncio
+from contextvars import ContextVar, Token
 import ipaddress
 import json
 import logging
@@ -150,13 +151,72 @@ async def _http_client():
         yield client
 
 
-def get_api_key() -> str | None:
+_REQUEST_API_KEY: ContextVar[str | None] = ContextVar(
+    "aaj_request_api_key", default=None)
+
+
+def set_request_api_key(key: str | None) -> Token:
+    cleaned = (key or "").strip()
+    return _REQUEST_API_KEY.set(cleaned or None)
+
+
+def reset_request_api_key(token: Token) -> None:
+    _REQUEST_API_KEY.reset(token)
+
+
+def server_api_key() -> str | None:
     key = os.environ.get("SARVAM_API_KEY", "").strip()
     return key or None
 
 
+def server_key_configured() -> bool:
+    return server_api_key() is not None
+
+
+def using_request_key() -> bool:
+    return _REQUEST_API_KEY.get() is not None
+
+
+def get_api_key() -> str | None:
+    req_key = _REQUEST_API_KEY.get()
+    if req_key:
+        return req_key
+    return server_api_key()
+
+
 def key_configured() -> bool:
     return get_api_key() is not None
+
+
+async def verify_api_key(timeout: float = 10.0) -> tuple[bool, str]:
+    """Check whether the active Sarvam API key is accepted by Sarvam."""
+    key = get_api_key()
+    if not key:
+        return False, "No Sarvam AI API key configured."
+    payload = {
+        "input": "hello",
+        "source_language_code": "en-IN",
+        "target_language_code": "hi-IN",
+        "model": MAYURA_MODEL,
+    }
+    try:
+        async with _http_client() as client:
+            resp = await client.post(
+                f"{BASE_URL}/translate",
+                headers=_headers(key),
+                json=payload,
+                timeout=timeout,
+            )
+        if resp.status_code == 200:
+            return True, "Sarvam AI key verified."
+        if resp.status_code in (401, 403):
+            return False, "Sarvam AI rejected this API key. Check that it is active in dashboard.sarvam.ai."
+        if resp.status_code == 429:
+            return True, "Sarvam AI recognized this key, though it is currently rate-limited."
+        return False, f"Sarvam AI returned status {resp.status_code} while checking the key."
+    except Exception as exc:
+        log.warning("key verify failed: %s", type(exc).__name__)
+        return False, "Could not reach Sarvam AI right now to verify the key."
 
 
 def _headers(key: str, json_body: bool = True) -> dict:
