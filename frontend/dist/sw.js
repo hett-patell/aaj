@@ -3,25 +3,25 @@
    BUILD_ASSETS (see vite.config.ts), so every deploy replaces the old shell.
    API calls are never cached (diary data must stay fresh/private);
    navigations are network-first. */
-const VERSION = "aaj-20261228-v20-a3b18dd3";
+const VERSION = "aaj-20261228-v20-2cbdc435";
 const BUILD_ASSETS = [
-  "./assets/CalendarPage-B_t5LZRl.js",
-  "./assets/InsightsPage-CRBszktc.js",
-  "./assets/LandingPage-D1igRxIo.js",
-  "./assets/LetterPage-Bi0NvUVz.js",
-  "./assets/PersonPage-x-QsGJA9.js",
-  "./assets/SettingsPage-DwiTADiJ.js",
-  "./assets/SpotlightCard-CZrZ4dhw.js",
+  "./assets/CalendarPage-C_hznNyF.js",
+  "./assets/InsightsPage-I60B11_8.js",
+  "./assets/LandingPage-C9lKNcyH.js",
+  "./assets/LetterPage-DzE4yQ7O.js",
+  "./assets/PersonPage-B2AXKcKe.js",
+  "./assets/SettingsPage-IkQUm6yq.js",
+  "./assets/SpotlightCard-BzlVzkZD.js",
   "./assets/bn-BVTM_eGi.js",
-  "./assets/drag-measure-B-JB8NgL.js",
+  "./assets/drag-measure-r1VqGVKG.js",
   "./assets/gu-Cy-c-z2g.js",
   "./assets/hi-BSxuYkPs.js",
   "./assets/icons-w89HLWBq.js",
-  "./assets/index-Ctw4Zvb5.js",
+  "./assets/index-BHLCyJhu.js",
   "./assets/index-DGAzbIRL.css",
   "./assets/kn-DBDBB5KV.js",
-  "./assets/layout-fetched-BXcMvpHG.js",
-  "./assets/measure-Bm8QZ2dz.js",
+  "./assets/layout-fetched-DIxptLNy.js",
+  "./assets/measure-C4TCiF6M.js",
   "./assets/ml-ClwswJJu.js",
   "./assets/mr-BJ_w4ozN.js",
   "./assets/od-j7fU_PTB.js",

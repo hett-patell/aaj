@@ -711,9 +711,10 @@ export const VoiceRecorderStage: React.FC = () => {
           <ol className="mt-4 flex items-center gap-4 text-xs font-medium" aria-live="polite">
             {(["listening", "understanding", "saved"] as const).map((step) => {
               const active = saveStep === step;
+              // "Saved" is an end state, so it is done as soon as it is reached.
               const done =
-                (step === "listening" && saveStep !== "listening") ||
-                (step === "understanding" && saveStep === "saved");
+                saveStep === "saved" ||
+                (step === "listening" && saveStep !== "listening");
               return (
                 <li
                   key={step}
