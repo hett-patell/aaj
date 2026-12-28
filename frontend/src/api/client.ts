@@ -72,9 +72,18 @@ function jsonPost(body: unknown): RequestInit {
 type RawRecord = Record<string, unknown>;
 
 function toMoodKey(value: unknown): MoodKey | undefined {
-  if (value === "good" || value === "calm" || value === "mixed" || value === "heavy") {
+  if (
+    value === "happy" ||
+    value === "calm" ||
+    value === "mixed" ||
+    value === "tired" ||
+    value === "stressed" ||
+    value === "sad"
+  ) {
     return value;
   }
+  if (value === "good") return "happy";
+  if (value === "heavy") return "sad";
   return undefined;
 }
 
@@ -174,6 +183,10 @@ function normalizeInsights(raw: RawRecord): InsightsResponse {
     | Array<{ name: string; count: number; quote?: string }>
     | undefined;
 
+  const rawLangs = Array.isArray(raw.languages)
+    ? (raw.languages as Array<{ code: string; count: number }>)
+    : undefined;
+
   return {
     days: typeof raw.days === "number" ? raw.days : 30,
     entry_count:
@@ -190,6 +203,7 @@ function normalizeInsights(raw: RawRecord): InsightsResponse {
     top_wins: Array.isArray(raw.top_wins)
       ? (raw.top_wins as InsightsResponse["top_wins"])
       : undefined,
+    languages: rawLangs,
   };
 }
 
@@ -399,7 +413,7 @@ export const aajApi = {
   },
 
   mergePeople: (fromName: string, toName: string) =>
-    apiJSON<{ updated: number }>(
+    apiJSON<{ ok?: boolean; updated_entries: number; updated?: number }>(
       "/api/people/merge",
       jsonPost({ from: fromName, to: toName }),
       20000
@@ -479,22 +493,30 @@ export const aajApi = {
     };
   },
 
-  ask: async (question: string): Promise<AskResponse> => {
-    const raw = await apiJSON<RawRecord>("/api/ask", jsonPost({ question }), 45000);
+  ask: async (question: string, includeSample = false): Promise<AskResponse> => {
+    const raw = await apiJSON<RawRecord>(
+      "/api/ask",
+      jsonPost({ question, ...(includeSample ? { include_sample: 1 } : {}) }),
+      45000
+    );
     return normalizeAsk(raw);
   },
 
-  askAudio: async (form: FormData): Promise<AskResponse> => {
+  askAudio: async (form: FormData, includeSample = false): Promise<AskResponse> => {
+    if (includeSample && !form.has("include_sample")) {
+      form.append("include_sample", "1");
+    }
     const raw = await apiJSON<RawRecord>("/api/ask/audio", { method: "POST", body: form }, 60000);
     return normalizeAsk(raw);
   },
 
   semanticSearch: async (
-    query: string
+    query: string,
+    includeSample = false
   ): Promise<{ entries: DiaryEntry[]; mode?: string }> => {
     const raw = await apiJSON<RawRecord>(
       "/api/search/semantic",
-      jsonPost({ query }),
+      jsonPost({ query, ...(includeSample ? { include_sample: 1 } : {}) }),
       30000
     );
     if (Array.isArray(raw.results)) {

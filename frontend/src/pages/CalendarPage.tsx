@@ -5,12 +5,12 @@ import { EntryCard } from "../components/EntryCard";
 import { AnimatedList } from "../components/bits/AnimatedList";
 import { aajApi } from "../api/client";
 import { diaryDate, fmtDate } from "../utils/dates";
-import { MOODS, moodOf } from "../utils/entries";
+import { MOOD_ORDER, MOODS, moodOf } from "../utils/entries";
 import type { DiaryEntry, MoodKey } from "../types/aaj";
 import { LANG_INFO } from "../data/languages";
 
 export const CalendarPage: React.FC = () => {
-  const { entries, lang, t, health, openEntryModal } = useAaj();
+  const { entries, hasOnlySamples, ensurePrivacy, lang, t, health, openEntryModal } = useAaj();
   const todayIso = diaryDate(0);
   const [todayY, todayM] = todayIso.split("-").map(Number);
 
@@ -80,27 +80,37 @@ export const CalendarPage: React.FC = () => {
       setSearchError("");
       return;
     }
-    setSearching(true);
-    setSearchError("");
-    try {
-      if (semantic && semanticAvailable) {
-        const res = await aajApi.semanticSearch(q);
-        setSearchResults(res.entries || []);
-      } else {
-        const res = await aajApi.entries(q);
-        setSearchResults(res.entries || []);
+    const runSearch = async () => {
+      setSearching(true);
+      setSearchError("");
+      try {
+        if (semantic && semanticAvailable) {
+          const res = await aajApi.semanticSearch(q, hasOnlySamples);
+          setSearchResults(res.entries || []);
+        } else {
+          const res = await aajApi.entries(q);
+          setSearchResults(res.entries || []);
+        }
+      } catch {
+        // Local fallback search
+        const low = q.toLowerCase();
+        const pool = hasOnlySamples ? entries : entries.filter((e) => !e.is_sample);
+        setSearchResults(
+          pool.filter((e) =>
+            `${e.title || ""} ${e.transcript} ${e.summary || ""}`.toLowerCase().includes(low)
+          )
+        );
+      } finally {
+        setSearching(false);
       }
-    } catch {
-      // Local fallback search
-      const low = q.toLowerCase();
-      setSearchResults(
-        entries.filter((e) =>
-          `${e.title || ""} ${e.transcript} ${e.summary || ""}`.toLowerCase().includes(low)
-        )
-      );
-    } finally {
-      setSearching(false);
+    };
+    if (semantic && semanticAvailable) {
+      ensurePrivacy(() => {
+        void runSearch();
+      });
+      return;
     }
+    await runSearch();
   };
 
   const clearSearch = () => {
@@ -127,7 +137,14 @@ export const CalendarPage: React.FC = () => {
   // Monthly Mood Ribbon counts for the viewed month
   const monthMoodCounts = useMemo(() => {
     const prefix = `${viewYear}-${String(viewMonth).padStart(2, "0")}-`;
-    const counts: Record<MoodKey, number> = { good: 0, calm: 0, mixed: 0, heavy: 0 };
+    const counts: Record<MoodKey, number> = {
+      happy: 0,
+      calm: 0,
+      mixed: 0,
+      tired: 0,
+      stressed: 0,
+      sad: 0,
+    };
     let total = 0;
     for (const e of entries) {
       if (e.entry_date.startsWith(prefix)) {
@@ -254,12 +271,12 @@ export const CalendarPage: React.FC = () => {
                 className="h-2 w-full rounded-full overflow-hidden flex gap-0.5"
                 style={{ backgroundColor: "var(--surface-well)" }}
                 role="img"
-                aria-label={`Mood balance for ${monthLabel}: ${(["good", "calm", "mixed", "heavy"] as const)
+                aria-label={`Mood balance for ${monthLabel}: ${MOOD_ORDER
                   .filter((m) => monthMoodCounts.counts[m] > 0)
                   .map((m) => `${monthMoodCounts.counts[m]} ${t(MOODS[m].labelKey)}`)
                   .join(", ")}`}
               >
-                {(["good", "calm", "mixed", "heavy"] as const).map((m) => {
+                {MOOD_ORDER.map((m) => {
                   const c = monthMoodCounts.counts[m];
                   if (!c) return null;
                   const pct = (c / monthMoodCounts.total) * 100;
@@ -278,7 +295,7 @@ export const CalendarPage: React.FC = () => {
                   {monthMoodCounts.total} {monthMoodCounts.total === 1 ? "entry" : "entries"} this month
                 </span>
                 <div className="flex items-center gap-2">
-                  {(["good", "calm", "mixed", "heavy"] as const).map((m) =>
+                  {MOOD_ORDER.map((m) =>
                     monthMoodCounts.counts[m] > 0 ? (
                       <span key={m} className="inline-flex items-center gap-1">
                         <span className={`w-1.5 h-1.5 rounded-full mood-bar-${m}`} aria-hidden="true" />

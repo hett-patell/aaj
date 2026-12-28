@@ -2819,14 +2819,24 @@ def insights(include_sample: int | None = None,
     def _counts(field: str) -> list[dict]:
         counter: Counter = Counter()
         display: dict[str, str] = {}
+        quotes: dict[str, str] = {}
         for e in entries:
             for item in e[field]:
                 name = str(item.get("name") or "").strip()
                 if name:
-                    counter[name.casefold()] += 1
-                    display.setdefault(name.casefold(), name)
-        return [{"name": display[k], "count": n}
-                for k, n in counter.most_common(20)]
+                    key = name.casefold()
+                    counter[key] += 1
+                    display.setdefault(key, name)
+                    quote = str(item.get("quote") or "").strip()
+                    if quote and key not in quotes:
+                        quotes[key] = quote
+        out = []
+        for k, n in counter.most_common(20):
+            row = {"name": display[k], "count": n}
+            if k in quotes:
+                row["quote"] = quotes[k]
+            out.append(row)
+        return out
 
     languages = [{"code": code, "count": n} for code, n in
                  Counter(e["language"] for e in entries).most_common()]

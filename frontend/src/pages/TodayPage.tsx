@@ -14,6 +14,7 @@ export const TodayPage: React.FC = () => {
     entries,
     loadingEntries,
     hasOnlySamples,
+    hasSamples,
     clearSamples,
     showToast,
     triggerGlobalMic,
@@ -23,17 +24,21 @@ export const TodayPage: React.FC = () => {
   const [clearing, setClearing] = useState(false);
 
   const todayIso = diaryDate(0);
-  const todayEntries = useMemo(
-    () => entries.filter((e) => e.entry_date === todayIso),
-    [entries, todayIso]
+  const personalEntries = useMemo(
+    () => (hasOnlySamples ? entries : entries.filter((e) => !e.is_sample)),
+    [entries, hasOnlySamples]
   );
-  const recentIfEmpty = todayEntries.length === 0 ? entries.slice(0, 4) : [];
+  const todayEntries = useMemo(
+    () => personalEntries.filter((e) => e.entry_date === todayIso),
+    [personalEntries, todayIso]
+  );
+  const recentIfEmpty = todayEntries.length === 0 ? personalEntries.slice(0, 4) : [];
   const resurface = useMemo(() => onThisDayPick(entries), [entries]);
 
   // Most recent intention from an earlier day (or latest entry if none earlier)
   const latestIntention = useMemo(() => {
-    const prior = entries.filter((e) => e.entry_date < todayIso);
-    const pool = prior.length ? prior : entries;
+    const prior = personalEntries.filter((e) => e.entry_date < todayIso);
+    const pool = prior.length ? prior : personalEntries;
     for (const entry of pool) {
       const ints = normTags(entry.intentions);
       if (ints.length > 0) {
@@ -41,7 +46,7 @@ export const TodayPage: React.FC = () => {
       }
     }
     return null;
-  }, [entries, todayIso]);
+  }, [personalEntries, todayIso]);
 
   // Today's wins (or most recent wins if today has none yet)
   const todayWins = useMemo(() => {
@@ -58,7 +63,7 @@ export const TodayPage: React.FC = () => {
     setClearing(true);
     try {
       await clearSamples();
-      showToast("Sample entries cleared");
+      showToast(t("sampleCleared"));
     } catch {
       showToast("Could not clear sample entries");
     } finally {
@@ -118,7 +123,7 @@ export const TodayPage: React.FC = () => {
       )}
 
       {/* Sample bar */}
-      {hasOnlySamples && (
+      {hasSamples && (
         <div
           className="rounded-2xl border px-5 py-3.5 flex flex-wrap items-center justify-between gap-3"
           style={{ backgroundColor: "var(--warm-soft)", borderColor: "var(--border)" }}
@@ -145,9 +150,9 @@ export const TodayPage: React.FC = () => {
           <h2 id="todayEntriesTitle" className="font-serif-editorial text-2xl font-normal" style={{ color: "var(--ink)" }}>
             {t("todayEntriesTitle")}
           </h2>
-          {entries.length > 0 && (
+          {personalEntries.length > 0 && (
             <span className="text-xs font-medium" style={{ color: "var(--ink-faint)" }}>
-              {entries.length} {entries.length === 1 ? "entry" : "entries"} total
+              {personalEntries.length} {personalEntries.length === 1 ? "entry" : "entries"} total
             </span>
           )}
         </div>

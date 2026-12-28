@@ -29,6 +29,7 @@ export const EntryDetailModal: React.FC = () => {
     refreshEntries,
     showToast,
     navigate,
+    ensurePrivacy,
   } = useAaj();
 
   const entry = entries.find((e) => e.id === selectedEntryId) || null;
@@ -81,33 +82,37 @@ export const EntryDetailModal: React.FC = () => {
       setTranslation(null);
       return;
     }
-    setTranslating(true);
-    try {
-      const res = await aajApi.translateEntry(entry.id, trInfo.target);
-      setTranslation(res.translation);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "Could not translate right now.");
-    } finally {
-      setTranslating(false);
-    }
+    ensurePrivacy(async () => {
+      setTranslating(true);
+      try {
+        const res = await aajApi.translateEntry(entry.id, trInfo.target);
+        setTranslation(res.translation);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Could not translate right now.");
+      } finally {
+        setTranslating(false);
+      }
+    });
   };
 
   const handleSaveEdit = async (ev: React.FormEvent) => {
     ev.preventDefault();
     const cleaned = editText.trim();
     if (!cleaned) return;
-    setSaving(true);
-    try {
-      const detectedLang = typedEntryLanguage(cleaned, editDevaLang);
-      await aajApi.updateEntry(entry.id, { transcript: cleaned, language: detectedLang });
-      await refreshEntries();
-      setEditing(false);
-      showToast(t("editDone") || "Saved changes");
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "Could not save changes.");
-    } finally {
-      setSaving(false);
-    }
+    ensurePrivacy(async () => {
+      setSaving(true);
+      try {
+        const detectedLang = typedEntryLanguage(cleaned, editDevaLang);
+        await aajApi.updateEntry(entry.id, { transcript: cleaned, language: detectedLang });
+        await refreshEntries();
+        setEditing(false);
+        showToast(t("editDone") || "Saved changes");
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Could not save changes.");
+      } finally {
+        setSaving(false);
+      }
+    });
   };
 
   const handleDelete = async () => {

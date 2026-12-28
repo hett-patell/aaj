@@ -40,7 +40,7 @@ const STARTER_QUESTIONS = [
 ];
 
 export const LetterPage: React.FC = () => {
-  const { entries, lang, t, resolvedTheme, openEntryModal, showToast, ensurePrivacy } = useAaj();
+  const { entries, hasOnlySamples, lang, t, resolvedTheme, openEntryModal, showToast, ensurePrivacy } = useAaj();
 
   // Letter state
   const [letterLang, setLetterLang] = useState(() => { try { return localStorage.getItem("aaj_letter_lang") || "auto"; } catch { return "auto"; } });
@@ -92,57 +92,58 @@ export const LetterPage: React.FC = () => {
     };
   }, []);
 
-  const handleGenerateLetter = async (force = false) => {
-    setGenerating(true);
-    setLetterMsg("");
-    setNotEnough(false);
-    setPlaying(false);
-    setChunkIndex(0);
-    setCurrentTime(0);
-    const ownCount = entries.filter((e) => !e.is_sample).length;
-    try {
-      const res = await aajApi.letter({
-        language: letterLang === "auto" ? undefined : letterLang,
-        voice: getChosenVoice(),
-        force,
-        allow_sample: ownCount === 0,
-      });
-      if (res.not_enough || !res.letter.trim()) {
-        setLetterText("");
+  const handleGenerateLetter = (force = false) => {
+    ensurePrivacy(async () => {
+      setGenerating(true);
+      setLetterMsg("");
+      setNotEnough(false);
+      setPlaying(false);
+      setChunkIndex(0);
+      setCurrentTime(0);
+      try {
+        const res = await aajApi.letter({
+          language: letterLang === "auto" ? undefined : letterLang,
+          voice: getChosenVoice(),
+          force,
+          allow_sample: hasOnlySamples,
+        });
+        if (res.not_enough || !res.letter.trim()) {
+          setLetterText("");
+          setLetterCount(res.entry_count || 0);
+          setAudioChunks([]);
+          setTotalDuration(0);
+          setLetterMsg(t("letterNotEnough"));
+          setNotEnough(!force && res.entry_count > 0);
+          return;
+        }
+        setNotEnough(false);
+        setLetterText(res.letter);
         setLetterCount(res.entry_count || 0);
+        const chunks =
+          res.audio_chunks && res.audio_chunks.length
+            ? res.audio_chunks
+            : res.audio_base64
+            ? [res.audio_base64]
+            : [];
+        setAudioChunks(chunks);
+        const est = chunks.reduce((acc, c) => acc + wavDurationFromBase64(c), 0);
+        setTotalDuration(est);
+        if (res.audio_error) {
+          setLetterMsg(res.audio_error);
+        } else if (chunks.length === 0) {
+          setLetterMsg(t("letterNoAudio"));
+        }
+      } catch {
+        const local = buildLocalLetter(entries, lang);
+        setLetterText(local.letter);
+        setLetterCount(local.entry_count);
         setAudioChunks([]);
         setTotalDuration(0);
-        setLetterMsg(t("letterNotEnough"));
-        setNotEnough(!force && res.entry_count > 0);
-        return;
+        setLetterMsg("Generated locally while offline.");
+      } finally {
+        setGenerating(false);
       }
-      setNotEnough(false);
-      setLetterText(res.letter);
-      setLetterCount(res.entry_count || 0);
-      const chunks =
-        res.audio_chunks && res.audio_chunks.length
-          ? res.audio_chunks
-          : res.audio_base64
-          ? [res.audio_base64]
-          : [];
-      setAudioChunks(chunks);
-      const est = chunks.reduce((acc, c) => acc + wavDurationFromBase64(c), 0);
-      setTotalDuration(est);
-      if (res.audio_error) {
-        setLetterMsg(res.audio_error);
-      } else if (chunks.length === 0) {
-        setLetterMsg(t("letterNoAudio"));
-      }
-    } catch {
-      const local = buildLocalLetter(entries, lang);
-      setLetterText(local.letter);
-      setLetterCount(local.entry_count);
-      setAudioChunks([]);
-      setTotalDuration(0);
-      setLetterMsg("Generated locally while offline.");
-    } finally {
-      setGenerating(false);
-    }
+    });
   };
 
   const togglePlay = async () => {
@@ -205,19 +206,21 @@ export const LetterPage: React.FC = () => {
     await handleDownloadCard();
   };
 
-  const handleAskSubmit = async (ev?: React.FormEvent, overrideQ?: string) => {
+  const handleAskSubmit = (ev?: React.FormEvent, overrideQ?: string) => {
     ev?.preventDefault();
     const q = (overrideQ ?? askQuery).trim();
     if (!q) return;
-    setAsking(true);
-    try {
-      const res = await aajApi.ask(q);
-      setAskResult(res);
-    } catch {
-      setAskResult(runLocalAsk(entries, q));
-    } finally {
-      setAsking(false);
-    }
+    ensurePrivacy(async () => {
+      setAsking(true);
+      try {
+        const res = await aajApi.ask(q, hasOnlySamples);
+        setAskResult(res);
+      } catch {
+        setAskResult(runLocalAsk(entries, q));
+      } finally {
+        setAsking(false);
+      }
+    });
   };
 
   const toggleAskMic = async () => {
@@ -234,7 +237,7 @@ export const LetterPage: React.FC = () => {
         const form = new FormData();
         form.append("audio", res.blob, audioFilename(res.mimeType));
         form.append("duration_ms", String(Math.round(res.durationMs)));
-        const data = await aajApi.askAudio(form);
+        const data = await aajApi.askAudio(form, hasOnlySamples);
         if (data.question || data.transcript) setAskQuery(data.question || data.transcript || "");
         setAskResult(data);
       } catch (err) {
@@ -591,6 +594,14 @@ export const LetterPage: React.FC = () => {
             className="rounded-2xl border p-5 space-y-3"
             style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)" }}
           >
+            {hasOnlySamples && (
+              <span
+                className="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-medium"
+                style={{ backgroundColor: "var(--warm-soft)", color: "var(--warm)" }}
+              >
+                {t("sampleTag")}
+              </span>
+            )}
             <p className="text-sm sm:text-base leading-relaxed" style={{ color: "var(--ink)" }}>
               {askResult.answer}
             </p>

@@ -52,6 +52,7 @@ interface AajContextValue {
   promptIdx: number;
   nextPrompt: () => void;
   hasOnlySamples: boolean;
+  hasSamples: boolean;
   selectedEntryId: string | null;
   openEntryModal: (id: string) => void;
   closeEntryModal: () => void;
@@ -75,6 +76,25 @@ interface AajContextValue {
 }
 
 const AajContext = createContext<AajContextValue | null>(null);
+
+function isFlagSet(key: string): boolean {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return false;
+    const trimmed = raw.trim().toLowerCase();
+    return trimmed === "true" || trimmed === "1" || JSON.parse(raw) === true;
+  } catch {
+    return false;
+  }
+}
+
+function isSampleClearedLocal(): boolean {
+  return isFlagSet("aaj_sample_cleared");
+}
+
+function isPrivacyAccepted(): boolean {
+  return isFlagSet("aaj_privacy_accepted") || isFlagSet("aaj_privacy_ok");
+}
 
 function parseHash(): { screen: ScreenName; person: string } {
   const raw = window.location.hash.replace(/^#\/?/, "");
@@ -253,7 +273,8 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {
       setOffline(true);
       const locals = getLocalEntries();
-      setEntries([...locals, ...embeddedSamples()]);
+      const samples = isSampleClearedLocal() ? [] : embeddedSamples();
+      setEntries([...locals, ...samples]);
     } finally {
       setLoadingEntries(false);
     }
@@ -319,8 +340,13 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [entries]
   );
 
+  const hasSamples = useMemo(
+    () => entries.some((e) => Boolean(e.is_sample)),
+    [entries]
+  );
+
   const ensurePrivacy = useCallback((onReady?: () => void) => {
-    if (loadJSON<boolean>("aaj_privacy_ok", false)) {
+    if (isPrivacyAccepted()) {
       onReady?.();
       return true;
     }
@@ -330,7 +356,10 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const closePrivacyModal = useCallback((accepted: boolean) => {
-    if (accepted) saveJSON("aaj_privacy_ok", true);
+    if (accepted) {
+      saveJSON("aaj_privacy_accepted", true);
+      saveJSON("aaj_privacy_ok", true);
+    }
     setPrivacyOpen(false);
     const next = privacyAfterRef.current;
     privacyAfterRef.current = null;
@@ -441,6 +470,7 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const clearSamples = useCallback(async () => {
     await aajApi.clearSamples();
+    saveJSON("aaj_sample_cleared", true);
     await refreshEntries();
   }, [refreshEntries]);
 
@@ -453,24 +483,20 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const cleaned = key.trim();
     setSarvamApiKey(cleaned);
     setHasSarvamKey(Boolean(cleaned));
-    try {
-      const h = await aajApi.health();
-      setHealth(h);
-    } catch {
-      // ignore offline
-    }
-  }, []);
+    await Promise.all([
+      aajApi.health().then(setHealth).catch(() => {}),
+      refreshEntries(),
+    ]);
+  }, [refreshEntries]);
 
   const removeSarvamKey = useCallback(async () => {
     clearSarvamApiKey();
     setHasSarvamKey(false);
-    try {
-      const h = await aajApi.health();
-      setHealth(h);
-    } catch {
-      // ignore offline
-    }
-  }, []);
+    await Promise.all([
+      aajApi.health().then(setHealth).catch(() => {}),
+      refreshEntries(),
+    ]);
+  }, [refreshEntries]);
 
   const value: AajContextValue = {
     lang,
@@ -494,6 +520,7 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     promptIdx,
     nextPrompt,
     hasOnlySamples,
+    hasSamples,
     selectedEntryId,
     openEntryModal: setSelectedEntryId,
     closeEntryModal: () => setSelectedEntryId(null),

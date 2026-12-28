@@ -3,14 +3,15 @@ import { Clock, Flame, Tag, Trophy, Users } from "lucide-react";
 import { useAaj } from "../context/AajContext";
 import { aajApi } from "../api/client";
 import { diaryDate, fmtDate } from "../utils/dates";
-import { computeLocalInsights, firstGrapheme, MOODS, moodOf } from "../utils/entries";
+import { computeLocalInsights, firstGrapheme, MOOD_ORDER, MOODS, moodOf } from "../utils/entries";
 import { Counter } from "../components/bits/Counter";
 import { SpotlightCard } from "../components/bits/SpotlightCard";
 import type { DiaryEntry, InsightsResponse, MoodKey } from "../types/aaj";
 
 const MoodCurveChart: React.FC<{
   series: NonNullable<InsightsResponse["mood_series"]>;
-}> = ({ series }) => {
+  t: (key: string) => string;
+}> = ({ series, t }) => {
   if (series.length < 2) {
     return (
       <p className="text-sm py-6 text-center" style={{ color: "var(--ink-faint)" }}>
@@ -28,8 +29,8 @@ const MoodCurveChart: React.FC<{
 
   const points = series.map((item, idx) => {
     const x = padX + (idx / (series.length - 1)) * usableW;
-    const clamped = Math.max(-1, Math.min(1, item.mood_score));
-    const y = padY + ((1 - clamped) / 2) * usableH;
+    const clamped = Math.max(-2, Math.min(2, item.mood_score));
+    const y = padY + ((2 - clamped) / 4) * usableH;
     return { x, y, ...item };
   });
 
@@ -65,7 +66,7 @@ const MoodCurveChart: React.FC<{
         {points.map((p) => (
           <g key={p.date}>
             <circle cx={p.x} cy={p.y} r="4.5" fill="var(--surface)" stroke="var(--accent)" strokeWidth="2.2">
-              <title>{`${p.date}: ${p.mood}`}</title>
+              <title>{`${p.date}: ${t(MOODS[p.mood].labelKey)}`}</title>
             </circle>
           </g>
         ))}
@@ -87,43 +88,56 @@ interface TapestryDay {
 }
 
 export const InsightsPage: React.FC = () => {
-  const { entries, lang, t, navigate, openEntryModal } = useAaj();
+  const { entries, hasOnlySamples, lang, t, navigate, openEntryModal } = useAaj();
   const [data, setData] = useState<InsightsResponse | null>(null);
   const [hoveredDay, setHoveredDay] = useState<TapestryDay | null>(null);
 
+  const personalEntries = useMemo(
+    () => (hasOnlySamples ? entries : entries.filter((e) => !e.is_sample)),
+    [entries, hasOnlySamples]
+  );
+
   useEffect(() => {
     let active = true;
-    const onlySample = entries.length > 0 && entries.every((e) => e.is_sample);
     aajApi
-      .insights(30, onlySample)
+      .insights(30, hasOnlySamples)
       .then((res) => {
         if (active) setData(res);
       })
       .catch(() => {
-        if (active) setData(computeLocalInsights(entries));
+        if (active) setData(computeLocalInsights(personalEntries));
       });
     return () => {
       active = false;
     };
-  }, [entries]);
+  }, [personalEntries, hasOnlySamples]);
 
-  const localFallback = useMemo(() => computeLocalInsights(entries), [entries]);
+  const localFallback = useMemo(() => computeLocalInsights(personalEntries), [personalEntries]);
   const insights = data || localFallback;
   const topPeople = insights.top_people || [];
   const topThemes = insights.top_themes || [];
   const topWins = insights.top_wins?.length ? insights.top_wins : localFallback.top_wins || [];
   const maxThemes = Math.max(1, ...topThemes.map((th) => th.count));
 
-  // Total minutes spoken computed from entries duration_ms (rounded to 1 decimal if < 10 min)
+  // Total minutes spoken over the trailing 30-day window
   const totalMinutesSpoken = useMemo(() => {
-    const ms = entries.reduce((sum, e) => sum + (typeof e.duration_ms === "number" && e.duration_ms > 0 ? e.duration_ms : 0), 0);
+    const cutoff = diaryDate(-29);
+    const ms = personalEntries.reduce(
+      (sum, e) =>
+        (!e.entry_date || e.entry_date >= cutoff) &&
+        typeof e.duration_ms === "number" &&
+        e.duration_ms > 0
+          ? sum + e.duration_ms
+          : sum,
+      0
+    );
     return ms / 60000;
-  }, [entries]);
+  }, [personalEntries]);
 
   // 30-day Mood Tapestry (woven cotton swatch heatmap)
   const tapestryDays = useMemo<TapestryDay[]>(() => {
     const byDate = new Map<string, DiaryEntry>();
-    for (const e of entries) {
+    for (const e of personalEntries) {
       if (!byDate.has(e.entry_date)) byDate.set(e.entry_date, e);
     }
     return Array.from({ length: 30 }, (_, idx) => {
@@ -138,7 +152,7 @@ export const InsightsPage: React.FC = () => {
         isToday: offset === 0,
       };
     });
-  }, [entries, lang]);
+  }, [personalEntries, lang]);
 
   return (
     <div className="space-y-7">
@@ -160,7 +174,7 @@ export const InsightsPage: React.FC = () => {
             Entries recorded
           </p>
           <p className="font-serif-editorial text-3xl mt-1" style={{ color: "var(--ink)" }}>
-            <Counter value={insights.entry_count ?? entries.length} />
+            <Counter value={insights.entry_count ?? personalEntries.length} />
           </p>
         </SpotlightCard>
 
@@ -205,7 +219,10 @@ export const InsightsPage: React.FC = () => {
 
       {/* Editorial Bento: 30-Day Mood Tapestry + Mood Curve */}
       <div className="grid lg:grid-cols-12 gap-5">
-        <SpotlightCard className="lg:col-span-5 rounded-2xl border surface-sheet p-5 sm:p-6 flex flex-col justify-between gap-4">
+        <SpotlightCard
+          className="lg:col-span-5 rounded-2xl border surface-sheet p-5 sm:p-6"
+          contentClassName="flex flex-col justify-between gap-4 h-full"
+        >
           <div className="space-y-1">
             <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
               30-day mood tapestry
@@ -250,7 +267,7 @@ export const InsightsPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px]" style={{ color: "var(--ink-faint)" }}>
-            {(["good", "calm", "mixed", "heavy"] as const).map((m) => (
+            {MOOD_ORDER.map((m) => (
               <span key={m} className="inline-flex items-center gap-1.5">
                 <span className={`w-2.5 h-2.5 rounded-sm mood-bar-${m}`} aria-hidden="true" />
                 {t(MOODS[m].labelKey)}
@@ -259,11 +276,14 @@ export const InsightsPage: React.FC = () => {
           </div>
         </SpotlightCard>
 
-        <SpotlightCard className="lg:col-span-7 rounded-2xl border surface-sheet p-5 sm:p-6 space-y-3">
+        <SpotlightCard
+          className="lg:col-span-7 rounded-2xl border surface-sheet p-5 sm:p-6"
+          contentClassName="space-y-3"
+        >
           <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
             How your days felt
           </h2>
-          <MoodCurveChart series={insights.mood_series || []} />
+          <MoodCurveChart series={insights.mood_series || []} t={t} />
         </SpotlightCard>
       </div>
 
