@@ -532,6 +532,42 @@ def count_global_if_live(units: int = 1) -> bool:
             raise
 
 
+def check_key_verify_quota(request: Request) -> None:
+    """Per-IP daily cap for BYOK key verification.
+
+    Verification spends the caller's own key, so it must not consume the
+    host live-call budget — but it still needs its own throttle so the
+    endpoint cannot be used as an unmetered proxy / key-validity oracle.
+    """
+    limit = _env_int(("AAJ_KEY_VERIFY_DAILY_CAP",), 20)
+    today = ist_now().date().isoformat()
+    bucket = f"key-verify:{client_ip(request)}"
+    with closing(_db(isolation_level=None)) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute("DELETE FROM quota_counters WHERE day < ?", (today,))
+            row = conn.execute(
+                "SELECT count FROM quota_counters WHERE day=? AND bucket=?",
+                (today, bucket),
+            ).fetchone()
+            if (row[0] if row else 0) + 1 > limit:
+                conn.execute("ROLLBACK")
+                raise HTTPException(status_code=429, detail=(
+                    "Too many key checks today from this connection. "
+                    "Try again tomorrow."))
+            conn.execute(
+                "INSERT INTO quota_counters(day, bucket, count) VALUES(?, ?, 1) "
+                "ON CONFLICT(day, bucket) DO UPDATE SET count = count + 1",
+                (today, bucket),
+            )
+            conn.execute("COMMIT")
+        except HTTPException:
+            raise
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+
+
 # ---------------------------------------------------------------------------
 # SQLite
 # ---------------------------------------------------------------------------
@@ -1435,12 +1471,24 @@ def health() -> dict:
 
 
 @app.post("/api/key/verify")
-async def verify_sarvam_key(x_device_id: str | None = Header(None)) -> dict:
+async def verify_sarvam_key(
+    request: Request, x_device_id: str | None = Header(None)
+) -> dict:
     device_id_header(x_device_id)
-    if not sarvam_client.key_configured():
-        return {"ok": False, "detail": "No Sarvam AI API key configured."}
+    # Only ever verify a caller-supplied (BYOK) key. Without one this
+    # endpoint would burn the host's server key on every call.
+    if not sarvam_client.using_request_key():
+        return {
+            "ok": False,
+            "detail": "Add your own Sarvam AI API key to verify it.",
+            "byok_active": False,
+        }
+    if kill_switch_on():
+        raise HTTPException(
+            status_code=503, detail="Live features are temporarily off.")
+    check_key_verify_quota(request)
     ok, detail = await sarvam_client.verify_api_key()
-    return {"ok": ok, "detail": detail, "byok_active": sarvam_client.using_request_key()}
+    return {"ok": ok, "detail": detail, "byok_active": True}
 
 
 @app.get("/api/prompts")

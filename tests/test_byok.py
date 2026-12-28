@@ -166,3 +166,45 @@ def test_mood_label_keys_present_in_all_ui_languages():
     ):
         # All 10 UI languages (en, gu, mr, bn, ta, te, kn, ml, pa, od) must define each key
         assert i18n_text.count(f"{key}:") == 10, f"Expected 10 definitions for {key}"
+
+
+def test_key_verify_never_burns_server_key(client, monkeypatch):
+    monkeypatch.setenv("SARVAM_API_KEY", "server-key-should-not-be-used")
+    calls = []
+
+    async def fake_verify(*args, **kwargs):
+        calls.append(1)
+        return True, "verified"
+
+    monkeypatch.setattr(sarvam_client, "verify_api_key", fake_verify)
+    dev = {"X-Device-Id": "44444444-5555-4666-8777-888888888888"}
+    r = client.post("/api/key/verify", headers=dev)
+    assert r.status_code == 200
+    assert r.json()["ok"] is False
+    assert r.json()["byok_active"] is False
+    assert calls == []
+
+
+def test_key_verify_kill_switch_and_quota(client, monkeypatch):
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+    calls = []
+
+    async def fake_verify(*args, **kwargs):
+        calls.append(1)
+        return True, "verified"
+
+    monkeypatch.setattr(sarvam_client, "verify_api_key", fake_verify)
+    dev = {
+        "X-Device-Id": "55555555-6666-4777-8888-999999999999",
+        "X-Sarvam-Api-Key": "demo-byok-verify-1234",
+    }
+
+    monkeypatch.setenv("DEMO_KILL_SWITCH", "1")
+    assert client.post("/api/key/verify", headers=dev).status_code == 503
+    assert calls == []
+
+    monkeypatch.setenv("DEMO_KILL_SWITCH", "0")
+    monkeypatch.setenv("AAJ_KEY_VERIFY_DAILY_CAP", "1")
+    assert client.post("/api/key/verify", headers=dev).json()["ok"] is True
+    assert client.post("/api/key/verify", headers=dev).status_code == 429
+    assert calls == [1]
