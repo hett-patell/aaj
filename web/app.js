@@ -1719,7 +1719,7 @@ function applyTheme(pref) {
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   document.documentElement.dataset.themePref = pref;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", dark ? "#101812" : "#FAF6EE");
+  if (meta) meta.setAttribute("content", dark ? "#111613" : "#F9F5EC");
   const btn = $("#themeBtn");
   if (btn) {
     btn.innerHTML = THEME_ICONS[pref] || THEME_ICONS.auto;
@@ -1727,6 +1727,8 @@ function applyTheme(pref) {
     btn.setAttribute("aria-label", lbl);
     btn.title = lbl;
   }
+  const sp = $("#sharePanel");
+  if (sp && !sp.hidden) drawShareCard();
 }
 function setSaveStep(step) {
   const box = $("#saveSteps"); if (!box) return;
@@ -2856,6 +2858,7 @@ let shareFontsHooked = false;
 let shareLogoImg = null;
 function getShareLogo() {
   if (shareLogoImg) return shareLogoImg;
+  if (typeof Image === "undefined") return null;
   const img = new Image();
   img.src = "logo.png?v=20261228-v15";
   img.onload = () => {
@@ -2876,11 +2879,15 @@ function drawShareCard() {
     }).catch(() => {});
   }
   const logo = getShareLogo();
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext && canvas.getContext("2d");
+  if (!ctx) return null;
   const W = canvas.width, H = canvas.height;
-  ctx.fillStyle = "#FAF6EE"; ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = "#1E4D3B"; ctx.lineWidth = 6;
+  const isDark = document.documentElement.dataset.theme === "dark";
+  ctx.fillStyle = isDark ? "#111613" : "#F9F5EC"; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = isDark ? "#3B4940" : "#CBBBA0"; ctx.lineWidth = 4;
   ctx.strokeRect(48, 48, W - 96, H - 96);
+  ctx.strokeStyle = isDark ? "#D5AC5E" : "#123727"; ctx.lineWidth = 2;
+  ctx.strokeRect(60, 60, W - 120, H - 120);
   const bx = W / 2 - 110, by = 132, bw = 220, bh = 220, br = 44;
   ctx.save();
   ctx.beginPath();
@@ -2890,22 +2897,22 @@ function drawShareCard() {
   ctx.arcTo(bx, by + bh, bx, by, br);
   ctx.arcTo(bx, by, bx + bw, by, br);
   ctx.closePath();
-  ctx.fillStyle = "#0D3825";
+  ctx.fillStyle = "#123727";
   ctx.fill();
   if (logo && logo.complete && logo.naturalWidth > 0) {
     ctx.clip();
     ctx.drawImage(logo, bx, by, bw, bh);
   } else {
-    ctx.fillStyle = "#F2D492"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = "#E6BC6E"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.font = "700 92px 'Noto Serif Gujarati', 'Noto Serif Devanagari', Georgia, serif";
     ctx.fillText("આ", W / 2, by + bh / 2);
   }
   ctx.restore();
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillStyle = "#B84A2B";
+  ctx.fillStyle = isDark ? "#DC6D4A" : "#C24B29";
   ctx.font = "700 34px 'Hind Vadodara', 'Noto Sans Devanagari', sans-serif";
   ctx.fillText(t("shareCardKicker"), W / 2, 416);
-  ctx.fillStyle = "#1F2A24";
+  ctx.fillStyle = isDark ? "#EFE9DC" : "#16201B";
   const excerpt = shareExcerpt();
   let size = excerpt.length > 180 ? 52 : excerpt.length > 110 ? 60 : 68;
   ctx.font = "600 " + size + "px 'Fraunces', 'Noto Serif Gujarati', 'Noto Serif Devanagari', Georgia, serif";
@@ -2918,13 +2925,13 @@ function drawShareCard() {
   const lineH = size * 1.45;
   let y = 560 + Math.max(0, (9 - lines.length)) * lineH / 2;
   lines.slice(0, 9).forEach((ln) => { ctx.fillText(ln, W / 2, y); y += lineH; });
-  ctx.fillStyle = "#55645A";
+  ctx.fillStyle = isDark ? "#A7B2AA" : "#48564E";
   ctx.font = "500 36px 'Hind Vadodara', 'Noto Sans Devanagari', sans-serif";
   ctx.fillText(fmtDate(diaryDate(), { day: "numeric", month: "long", year: "numeric" }), W / 2, H - 250);
-  ctx.fillStyle = "#1E4D3B";
+  ctx.fillStyle = isDark ? "#C3DEC9" : "#123727";
   ctx.font = "700 40px 'Fraunces', 'Noto Serif Gujarati', 'Noto Serif Devanagari', Georgia, serif";
   ctx.fillText(t("shareCardFooter"), W / 2, H - 180);
-  ctx.fillStyle = "#B84A2B";
+  ctx.fillStyle = isDark ? "#D5AC5E" : "#A6792C";
   ctx.font = "600 32px 'Hind Vadodara', sans-serif";
   ctx.fillText((location && location.host) || "aaj", W / 2, H - 118);
   return canvas;
