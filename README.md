@@ -68,7 +68,7 @@ A personal diary only works if you can trust what it tells you.
 
 ## The Sarvam stack
 
-Aaj uses ten Sarvam products, each for a specific part of the experience.
+Aaj uses nine Sarvam products live, each for a specific part of the experience. Voice Agents backend groundwork is included but disabled and not counted as live.
 
 | Product | Model | What it does |
 |:--|:--|:--|
