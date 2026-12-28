@@ -12,21 +12,25 @@ import {
   Square,
 } from "lucide-react";
 import { useAaj } from "../context/AajContext";
-import { aajApi } from "../api/client";
+import { aajApi, ApiError, errorMessage } from "../api/client";
 import { API_LANG_OPTIONS } from "../data/languages";
 import { getChosenVoice } from "../utils/storage";
 import { buildLocalLetter, runLocalAsk } from "../utils/entries";
 import {
   audioFilename,
+  chunkBase,
   chunkSrc,
   fmtAudioTime,
+  locateChunk,
+  MAX_ASK_SECONDS,
   MIN_BLOB_BYTES,
   MIN_REC_MS,
   startAudioRecording,
   wavDurationFromBase64,
   type ActiveRecording,
+  type RecordingResult,
 } from "../utils/audio";
-import { canvasToBlob, drawShareCard, hideNamesIn, letterSentences } from "../utils/shareCard";
+import { canvasToBlob, drawShareCard, hideNamesIn, letterSentences, loadShareAssets } from "../utils/shareCard";
 import { printWeeklyLetter } from "../utils/print";
 import { diaryDate, fmtDate } from "../utils/dates";
 import { ClickSpark } from "../components/bits/ClickSpark";
@@ -50,11 +54,14 @@ export const LetterPage: React.FC = () => {
   const [letterMsg, setLetterMsg] = useState("");
   const [notEnough, setNotEnough] = useState(false);
   const [audioChunks, setAudioChunks] = useState<string[]>([]);
-  const [chunkIndex, setChunkIndex] = useState(0);
+  // Length of each chunk: estimated from the WAV header, corrected once it loads.
+  const [durations, setDurations] = useState<number[]>([]);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
-  const [totalDuration, setTotalDuration] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const totalDuration = durations.reduce((a, b) => a + b, 0);
+  // Which chunk the player is on, and where to land in it once its metadata is ready.
+  const chunkRef = useRef({ idx: 0, loaded: false, seekTo: null as number | null });
 
   // Share card state
   const [shareOpen, setShareOpen] = useState(false);
@@ -68,6 +75,8 @@ export const LetterPage: React.FC = () => {
   const [askResult, setAskResult] = useState<AskResponse | null>(null);
   const [askRecording, setAskRecording] = useState(false);
   const askRecRef = useRef<ActiveRecording | null>(null);
+  const askBusyRef = useRef(false);
+  const mountedRef = useRef(true);
 
   const sentences = useMemo(() => letterSentences(letterText), [letterText]);
   const selectedRawLine = sentences[shareLineIdx] || letterText.slice(0, 180);
@@ -76,30 +85,58 @@ export const LetterPage: React.FC = () => {
     [selectedRawLine, shareHideNames, entries]
   );
 
-  useEffect(() => {
-    if (!shareOpen || !canvasRef.current || !shareExcerpt) return;
+  const drawCard = () => {
+    if (!canvasRef.current || !shareExcerpt) return;
     drawShareCard(
       canvasRef.current,
       shareExcerpt,
       `From ${letterCount || entries.length} entries this week`,
       resolvedTheme === "dark"
     );
+  };
+
+  useEffect(() => {
+    if (!shareOpen) return;
+    let stale = false;
+    drawCard();
+    // Again once the logo and fonts have arrived.
+    void loadShareAssets(shareExcerpt).then(() => {
+      if (!stale) drawCard();
+    });
+    return () => {
+      stale = true;
+    };
   }, [shareOpen, shareExcerpt, letterCount, entries.length, resolvedTheme]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       askRecRef.current?.cancel();
+      askRecRef.current = null;
     };
   }, []);
+
+  const resetAudio = (chunks: string[] = []) => {
+    const audio = audioRef.current;
+    if (audio) {
+      audio.pause();
+      audio.removeAttribute("src");
+      audio.load();
+    }
+    chunkRef.current = { idx: 0, loaded: false, seekTo: null };
+    setPlaying(false);
+    setCurrentTime(0);
+    setAudioChunks(chunks);
+    setDurations(chunks.map(wavDurationFromBase64));
+  };
 
   const handleGenerateLetter = (force = false) => {
     ensurePrivacy(async () => {
       setGenerating(true);
       setLetterMsg("");
       setNotEnough(false);
-      setPlaying(false);
-      setChunkIndex(0);
-      setCurrentTime(0);
+      resetAudio();
       try {
         const res = await aajApi.letter({
           language: letterLang === "auto" ? undefined : letterLang,
@@ -110,14 +147,13 @@ export const LetterPage: React.FC = () => {
         if (res.not_enough || !res.letter.trim()) {
           setLetterText("");
           setLetterCount(res.entry_count || 0);
-          setAudioChunks([]);
-          setTotalDuration(0);
           setLetterMsg(t("letterNotEnough"));
           setNotEnough(!force && res.entry_count > 0);
           return;
         }
         setNotEnough(false);
         setLetterText(res.letter);
+        setShareLineIdx(0);
         setLetterCount(res.entry_count || 0);
         const chunks =
           res.audio_chunks && res.audio_chunks.length
@@ -125,60 +161,95 @@ export const LetterPage: React.FC = () => {
             : res.audio_base64
             ? [res.audio_base64]
             : [];
-        setAudioChunks(chunks);
-        const est = chunks.reduce((acc, c) => acc + wavDurationFromBase64(c), 0);
-        setTotalDuration(est);
+        resetAudio(chunks);
         if (res.audio_error) {
           setLetterMsg(res.audio_error);
         } else if (chunks.length === 0) {
           setLetterMsg(t("letterNoAudio"));
         }
-      } catch {
+      } catch (err) {
         const local = buildLocalLetter(entries, lang);
         setLetterText(local.letter);
         setLetterCount(local.entry_count);
-        setAudioChunks([]);
-        setTotalDuration(0);
-        setLetterMsg("Generated locally while offline.");
+        setShareLineIdx(0);
+        setLetterMsg(err instanceof ApiError ? err.message : t("letterLocal"));
       } finally {
         setGenerating(false);
       }
     });
   };
 
-  const togglePlay = async () => {
+  const playAudio = () => {
+    audioRef.current?.play().catch((err: unknown) => {
+      // AbortError only means another chunk was loaded before this one started.
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      setPlaying(false);
+      showToast("Could not play audio.");
+    });
+  };
+
+  const loadChunk = (idx: number, offset: number, autoplay: boolean) => {
+    const audio = audioRef.current;
+    if (!audio || !audioChunks[idx]) return;
+    chunkRef.current = { idx, loaded: true, seekTo: offset };
+    audio.src = chunkSrc(audioChunks[idx]);
+    if (autoplay) playAudio();
+  };
+
+  const togglePlay = () => {
     const audio = audioRef.current;
     if (!audio || !audioChunks.length) return;
     if (playing) {
       audio.pause();
-      setPlaying(false);
       return;
     }
-    if (!audio.src || audio.src !== chunkSrc(audioChunks[chunkIndex])) {
-      audio.src = chunkSrc(audioChunks[chunkIndex]);
-    }
-    try {
-      await audio.play();
-      setPlaying(true);
-    } catch {
-      showToast("Could not play audio.");
+    if (chunkRef.current.loaded) playAudio();
+    else loadChunk(0, 0, true);
+  };
+
+  /** Seek on the whole letter, crossing chunks when needed. Works before the first play too. */
+  const seekLetter = (next: number) => {
+    const audio = audioRef.current;
+    if (!audio || !audioChunks.length) return;
+    setCurrentTime(next);
+    const cur = chunkRef.current;
+    const { idx, offset } = locateChunk(durations, next, cur.idx);
+    if (!cur.loaded || idx !== cur.idx) {
+      loadChunk(idx, offset, playing);
+    } else if (cur.seekTo !== null) {
+      cur.seekTo = offset; // still loading: land here instead
+    } else {
+      audio.currentTime = offset;
     }
   };
 
-  const handleAudioEnded = () => {
-    const nextIdx = chunkIndex + 1;
-    if (nextIdx < audioChunks.length && audioRef.current) {
-      setChunkIndex(nextIdx);
-      audioRef.current.src = chunkSrc(audioChunks[nextIdx]);
-      audioRef.current.play().catch(() => setPlaying(false));
-    } else {
-      setPlaying(false);
-      setChunkIndex(0);
+  const handleAudioMetadata = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const { idx, seekTo } = chunkRef.current;
+    const real = audio.duration;
+    if (Number.isFinite(real) && real > 0) {
+      setDurations((prev) => prev.map((d, i) => (i === idx ? real : d)));
     }
+    chunkRef.current.seekTo = null;
+    if (seekTo) audio.currentTime = seekTo;
+  };
+
+  const handleAudioEnded = () => {
+    const nextIdx = chunkRef.current.idx + 1;
+    if (nextIdx < audioChunks.length) {
+      loadChunk(nextIdx, 0, true);
+      return;
+    }
+    chunkRef.current = { idx: 0, loaded: false, seekTo: null };
+    setPlaying(false);
+    setCurrentTime(0);
   };
 
   const handleDownloadCard = async () => {
     if (!canvasRef.current) return;
+    await loadShareAssets(shareExcerpt);
+    drawCard();
     const blob = await canvasToBlob(canvasRef.current);
     if (!blob) return;
     const url = URL.createObjectURL(blob);
@@ -192,6 +263,8 @@ export const LetterPage: React.FC = () => {
 
   const handleNativeShare = async () => {
     if (!canvasRef.current) return;
+    await loadShareAssets(shareExcerpt);
+    drawCard();
     const blob = await canvasToBlob(canvasRef.current);
     if (!blob) return;
     const file = new File([blob], "aaj-letter-card.png", { type: "image/png" });
@@ -199,8 +272,9 @@ export const LetterPage: React.FC = () => {
       try {
         await navigator.share({ files: [file], title: "Aaj — Weekly Letter" });
         return;
-      } catch {
-        // user canceled
+      } catch (err) {
+        // The user closed the share sheet: don't surprise them with a download.
+        if (err instanceof DOMException && err.name === "AbortError") return;
       }
     }
     await handleDownloadCard();
@@ -223,38 +297,60 @@ export const LetterPage: React.FC = () => {
     });
   };
 
-  const toggleAskMic = async () => {
-    if (askRecording && askRecRef.current) {
-      setAskRecording(false);
-      const res = await askRecRef.current.stop();
-      askRecRef.current = null;
-      if (res.durationMs < MIN_REC_MS || res.blob.size < MIN_BLOB_BYTES) {
-        showToast("Recording was too short.");
-        return;
-      }
-      setAsking(true);
-      try {
-        const form = new FormData();
-        form.append("audio", res.blob, audioFilename(res.mimeType));
-        form.append("duration_ms", String(Math.round(res.durationMs)));
-        const data = await aajApi.askAudio(form, hasOnlySamples);
-        if (data.question || data.transcript) setAskQuery(data.question || data.transcript || "");
-        setAskResult(data);
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : "Could not process voice question.");
-      } finally {
-        setAsking(false);
-      }
+  const finishAsk = async (res: RecordingResult) => {
+    askRecRef.current = null;
+    setAskRecording(false);
+    if (!mountedRef.current) return;
+    if (res.durationMs < MIN_REC_MS || res.blob.size < MIN_BLOB_BYTES) {
+      showToast(t("noAudio"));
       return;
     }
+    setAsking(true);
+    try {
+      const form = new FormData();
+      form.append("audio", res.blob, audioFilename(res.mimeType));
+      form.append("duration_ms", String(Math.round(res.durationMs)));
+      const data = await aajApi.askAudio(form, hasOnlySamples);
+      if (data.question || data.transcript) setAskQuery(data.question || data.transcript || "");
+      setAskResult(data);
+    } catch (err) {
+      showToast(errorMessage(err, "Could not process voice question."));
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  const toggleAskMic = async () => {
+    if (askRecRef.current) {
+      const handle = askRecRef.current;
+      askRecRef.current = null;
+      askBusyRef.current = true;
+      const res = await handle.stop();
+      askBusyRef.current = false;
+      await finishAsk(res);
+      return;
+    }
+    if (askBusyRef.current || asking) return;
 
     ensurePrivacy(async () => {
+      if (askBusyRef.current || !mountedRef.current) return;
+      askBusyRef.current = true;
       try {
-        const handle = await startAudioRecording({ maxSeconds: 30 });
+        const handle = await startAudioRecording({
+          maxSeconds: MAX_ASK_SECONDS,
+          onAutoStop: (res) => void finishAsk(res),
+        });
+        if (!mountedRef.current) {
+          handle.cancel();
+          return;
+        }
         askRecRef.current = handle;
         setAskRecording(true);
       } catch (err) {
-        showToast(err instanceof Error ? err.message : "Could not access microphone.");
+        const denied = err instanceof Error && err.name === "NotAllowedError";
+        showToast(denied ? t("micDenied") : err instanceof Error ? err.message : "Could not access microphone.");
+      } finally {
+        askBusyRef.current = false;
       }
     });
   };
@@ -366,10 +462,7 @@ export const LetterPage: React.FC = () => {
                   min={0}
                   max={Math.max(1, totalDuration || 100)}
                   value={currentTime}
-                  onChange={(next) => {
-                    setCurrentTime(next);
-                    if (audioRef.current) audioRef.current.currentTime = next;
-                  }}
+                  onChange={seekLetter}
                   ariaLabel={t("letterSeekAria") || "Playback progress"}
                 />
                 <span className="text-xs font-medium tabular-nums" style={{ color: "var(--ink-faint)" }}>
@@ -378,14 +471,17 @@ export const LetterPage: React.FC = () => {
                 </span>
                 <audio
                   ref={audioRef}
-                  preload="none"
-                  onLoadedMetadata={() => {
-                    if (audioRef.current && Number.isFinite(audioRef.current.duration)) {
-                      setTotalDuration(audioRef.current.duration);
-                    }
-                  }}
+                  preload="metadata"
+                  onLoadedMetadata={handleAudioMetadata}
                   onTimeUpdate={() => {
-                    if (audioRef.current) setCurrentTime(audioRef.current.currentTime);
+                    const { idx, loaded, seekTo } = chunkRef.current;
+                    if (!audioRef.current || !loaded || seekTo !== null) return;
+                    setCurrentTime(chunkBase(durations, idx) + audioRef.current.currentTime);
+                  }}
+                  onPlay={() => setPlaying(true)}
+                  onPause={() => {
+                    // Fires at the end of every chunk too; onEnded handles that one.
+                    if (!audioRef.current?.ended) setPlaying(false);
                   }}
                   onEnded={handleAudioEnded}
                 />
@@ -576,8 +672,9 @@ export const LetterPage: React.FC = () => {
           <button
             type="button"
             onClick={toggleAskMic}
+            disabled={asking}
             aria-pressed={askRecording}
-            className="h-11 px-4 rounded-xl text-sm font-medium inline-flex items-center gap-1.5 border cursor-pointer"
+            className="h-11 px-4 rounded-xl text-sm font-medium inline-flex items-center gap-1.5 border cursor-pointer disabled:opacity-50"
             style={{
               backgroundColor: askRecording ? "var(--record)" : "var(--bg)",
               borderColor: askRecording ? "var(--record)" : "var(--border)",

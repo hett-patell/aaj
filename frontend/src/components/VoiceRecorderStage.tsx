@@ -12,7 +12,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useAaj } from "../context/AajContext";
-import { aajApi } from "../api/client";
+import { aajApi, ApiError, errorMessage, isTransientError } from "../api/client";
 import { computeStreak, diaryDate, fmtDate, greetingKey } from "../utils/dates";
 import { MOODS, moodOf } from "../utils/entries";
 import { playRecordTap, playSaveChime } from "../utils/sounds";
@@ -29,16 +29,32 @@ import {
 import {
   audioFilename,
   fmtAudioTime,
+  MAX_DICTATE_SECONDS,
   MAX_REC_SECONDS,
   MIN_BLOB_BYTES,
   MIN_REC_MS,
   startAudioRecording,
   type ActiveRecording,
+  type RecordingResult,
 } from "../utils/audio";
+import { generateUuid } from "../utils/storage";
 import type { DictateCorrection, PhotoPreviewResponse } from "../types/aaj";
 
 type CaptureTab = "none" | "type" | "dictate" | "photo" | "dub";
 type SaveStep = null | "listening" | "understanding" | "saved";
+
+const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+const MAX_DUB_BYTES = 4 * 1024 * 1024;
+// Each status check costs one unit of the daily limit, so poll slowly.
+const DUB_POLL_MS = 10_000;
+const DUB_POLL_LIMIT = 24;
+
+function micErrorMessage(err: unknown, t: (key: string) => string): string {
+  const name = err instanceof Error ? err.name : "";
+  if (name === "NotAllowedError" || name === "SecurityError") return t("micDenied");
+  if (name === "NotFoundError") return t("noMic");
+  return err instanceof Error && err.message ? err.message : "Could not access microphone.";
+}
 
 export const VoiceRecorderStage: React.FC = () => {
   const {
@@ -53,9 +69,11 @@ export const VoiceRecorderStage: React.FC = () => {
     ensurePrivacy,
     refreshEntries,
     showToast,
-    queuePendingAudio,
+    submitRecording,
     saveLocalOfflineEntry,
+    fetchGeneration,
     recordingSignal,
+    consumePendingMic,
   } = useAaj();
 
   const [recording, setRecording] = useState(false);
@@ -64,7 +82,10 @@ export const VoiceRecorderStage: React.FC = () => {
   const [saveStep, setSaveStep] = useState<SaveStep>(null);
   const [micMsg, setMicMsg] = useState("");
   const recRef = useRef<ActiveRecording | null>(null);
-  const lastSignalRef = useRef(recordingSignal);
+  // Covers the gap while the browser is still opening the mic (permission prompt etc.).
+  const [micStarting, setMicStarting] = useState(false);
+  const micBusyRef = useRef(false);
+  const mountedRef = useRef(true);
 
   // Secondary capture tray
   const [activeTab, setActiveTab] = useState<CaptureTab>("none");
@@ -80,6 +101,10 @@ export const VoiceRecorderStage: React.FC = () => {
   const [dictateNote, setDictateNote] = useState("");
   const [dictateCorrections, setDictateCorrections] = useState<DictateCorrection[]>([]);
   const [dictateMsg, setDictateMsg] = useState("");
+  const [dictateElapsed, setDictateElapsed] = useState(0);
+  const [dictateBusy, setDictateBusy] = useState(false);
+  // True while the box holds words that came from Dictate.
+  const [fromDictate, setFromDictate] = useState(false);
   const dictateRecRef = useRef<ActiveRecording | null>(null);
 
   // Photo OCR state
@@ -89,6 +114,8 @@ export const VoiceRecorderStage: React.FC = () => {
   const [photoEditText, setPhotoEditText] = useState("");
   const [photoSaving, setPhotoSaving] = useState(false);
   const [photoMsg, setPhotoMsg] = useState("");
+  // One identity per scanned page, so retrying Confirm can't save it twice.
+  const photoIdRef = useRef({ client_id: "", written_at: "", entry_date: "" });
 
   // Dubbing state (feature-flagged)
   const [dubFile, setDubFile] = useState<File | null>(null);
@@ -98,11 +125,15 @@ export const VoiceRecorderStage: React.FC = () => {
   const [dubBusy, setDubBusy] = useState(false);
   const [dubMsg, setDubMsg] = useState("");
   const [dubUrl, setDubUrl] = useState<string | null>(null);
+  const [dubJobId, setDubJobId] = useState<string | null>(null);
 
   const streak = computeStreak(entries);
   const currentPrompt = prompts[promptIdx] ? getPromptText(prompts[promptIdx], lang) : "";
   const showDevaPicker = isDevanagariDominant(typedText);
   const dubEnabled = Boolean(health?.features?.dub);
+  const dictateEnabled = health?.features?.dictate !== false;
+  const photoEnabled = health?.features?.document_ai !== false;
+  const micDisabled = micStarting || saveStep === "understanding" || dictating || dictateBusy;
 
   // 7-day rhythm strip (trailing 7 diary days ending today)
   const rhythmDays = useMemo(() => {
@@ -126,162 +157,221 @@ export const VoiceRecorderStage: React.FC = () => {
     });
   }, [entries, hasOnlySamples, lang]);
 
-  const uploadAudioBlob = async (blob: Blob, durationMs: number, mimeType: string) => {
-    if (durationMs < MIN_REC_MS || blob.size < MIN_BLOB_BYTES) {
-      setMicMsg(t("noAudio") || "That was too short — hold or speak for at least a second.");
-      setSaveStep(null);
-      return;
-    }
-    try { localStorage.setItem("aaj_last_recording", JSON.stringify({ size: blob.size, durationMs: Math.round(durationMs), at: Date.now() })); } catch { /* ignore */ }
+  const finishMainRecording = async (res: RecordingResult) => {
+    recRef.current = null;
+    micBusyRef.current = true;
+    setRecording(false);
     setSaveStep("understanding");
     setMicMsg("");
+    if (res.interrupted) showToast(t("interrupted"));
     try {
-      let gen: number | undefined;
-      try {
-        const g = await aajApi.generation();
-        gen = g.generation;
-      } catch {
-        // offline
+      const outcome = await submitRecording(res);
+      if (outcome.status === "saved") {
+        setSaveStep("saved");
+        playSaveChime();
+        await refreshEntries();
+        showToast(t("entrySaved") || "Saved to today's diary");
+        window.setTimeout(() => setSaveStep((s) => (s === "saved" ? null : s)), 1600);
+      } else {
+        setSaveStep(null);
+        const msg = outcome.message || "";
+        setMicMsg(msg);
+        // The stage may be gone (the user moved to another screen): still tell them.
+        if (msg && !mountedRef.current) showToast(msg);
       }
-      const form = new FormData();
-      form.append("audio", blob, audioFilename(mimeType));
-      form.append("duration_ms", String(Math.round(durationMs)));
-      form.append("tz_date", diaryDate(0));
-      if (gen !== undefined) form.append("delete_generation", String(gen));
-      await aajApi.createAudioEntry(form);
-      try { const r = JSON.parse(localStorage.getItem("aaj_last_recording") || "{}"); r.status = 200; r.error = ""; localStorage.setItem("aaj_last_recording", JSON.stringify(r)); } catch { /* ignore */ }
-      setSaveStep("saved");
-      playSaveChime();
-      await refreshEntries();
-      showToast(t("entrySaved") || "Saved to today's diary");
-      window.setTimeout(() => setSaveStep(null), 1600);
-    } catch (err) {
-      try { const r = JSON.parse(localStorage.getItem("aaj_last_recording") || "{}"); r.error = err instanceof Error ? err.message : "upload failed"; localStorage.setItem("aaj_last_recording", JSON.stringify(r)); } catch { /* ignore */ }
-      await queuePendingAudio(blob, durationMs);
-      setSaveStep(null);
-      setMicMsg(
-        err instanceof Error
-          ? `${err.message} Saved locally to retry when ready.`
-          : "Saved recording locally to retry."
-      );
+    } finally {
+      micBusyRef.current = false;
     }
   };
 
   const toggleMainRecording = async () => {
-    if (recording && recRef.current) {
-      setRecording(false);
-      const res = await recRef.current.stop();
+    if (recRef.current) {
+      const handle = recRef.current;
       recRef.current = null;
-      await uploadAudioBlob(res.blob, res.durationMs, res.mimeType);
+      micBusyRef.current = true; // a second tap while the tail flushes must not start again
+      await finishMainRecording(await handle.stop());
       return;
     }
+    if (micBusyRef.current || dictateRecRef.current) return;
 
     ensurePrivacy(async () => {
+      if (micBusyRef.current || recRef.current || !mountedRef.current) return;
+      micBusyRef.current = true;
+      setMicStarting(true);
       setMicMsg("");
       setElapsed(0);
+      // Before capture starts, so the tap isn't part of the recording.
+      playRecordTap();
       try {
         const handle = await startAudioRecording({
           maxSeconds: MAX_REC_SECONDS,
           onTick: (sec) => setElapsed(sec),
           onLevels: (bars) => setLevels(bars),
-          onAutoStop: async (res) => {
-            setRecording(false);
-            recRef.current = null;
-            await uploadAudioBlob(res.blob, res.durationMs, res.mimeType);
-          },
+          onAutoStop: (res) => void finishMainRecording(res),
         });
+        if (!mountedRef.current) {
+          handle.cancel();
+          return;
+        }
         recRef.current = handle;
-        playRecordTap();
         setRecording(true);
         setSaveStep("listening");
       } catch (err) {
-        setMicMsg(err instanceof Error ? err.message : "Could not access microphone.");
+        setMicMsg(micErrorMessage(err, t));
+      } finally {
+        micBusyRef.current = false;
+        setMicStarting(false);
       }
     });
   };
 
+  // Runs on mount too, so the dock mic works from any screen.
   useEffect(() => {
-    if (recordingSignal !== lastSignalRef.current) {
-      lastSignalRef.current = recordingSignal;
-      toggleMainRecording();
-    }
+    if (consumePendingMic()) void toggleMainRecording();
   }, [recordingSignal]);
 
+  const finishMainRef = useRef(finishMainRecording);
+  finishMainRef.current = finishMainRecording;
+
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
-      recRef.current?.cancel();
+      mountedRef.current = false;
+      // Leaving the screen mid-sentence saves what was said rather than dropping it.
+      const handle = recRef.current;
+      recRef.current = null;
+      if (handle) void handle.stop().then((res) => finishMainRef.current(res));
       dictateRecRef.current?.cancel();
+      dictateRecRef.current = null;
     };
   }, []);
+
+  const clearTyped = () => {
+    setTypedText("");
+    clearDictated();
+  };
+
+  const clearDictated = () => {
+    setFromDictate(false);
+    setCleanCopy("");
+    setDictateCorrections([]);
+    setDictateNote("");
+  };
 
   const handleTypedSubmit = async (ev: React.FormEvent) => {
     ev.preventDefault();
     const text = typedText.trim();
-    if (!text) return;
+    if (!text || savingTyped) return;
     ensurePrivacy(async () => {
       setSavingTyped(true);
-      const entryLang = typedEntryLanguage(text, devaLang);
+      const draft = {
+        language: typedEntryLanguage(text, devaLang),
+        clean_copy: cleanCopy.trim() || undefined,
+        clean_corrections: cleanCopy.trim() ? dictateCorrections : [],
+        source: fromDictate ? ("dictate" as const) : ("text" as const),
+        client_id: generateUuid(),
+        written_at: new Date().toISOString(),
+        entry_date: diaryDate(0),
+      };
       try {
-        await aajApi.createTextEntry({
-          transcript: text,
-          language: entryLang,
-          entry_date: diaryDate(0),
-          clean_copy: cleanCopy.trim() || undefined,
-        });
-        setTypedText("");
-        setCleanCopy("");
-        setDictateCorrections([]);
-        setDictateNote("");
+        const delete_generation = await fetchGeneration();
+        await aajApi.createTextEntry({ transcript: text, ...draft, delete_generation });
+        clearTyped();
         setActiveTab("none");
         playSaveChime();
         await refreshEntries();
         showToast(t("entrySaved") || "Saved to today's diary");
-      } catch {
-        saveLocalOfflineEntry(text, { language: entryLang, clean_copy: cleanCopy.trim() || undefined });
-        setTypedText("");
-        setCleanCopy("");
-        showToast("Saved locally (offline)");
+      } catch (err) {
+        if (!isTransientError(err)) {
+          // The server refused it; queueing would only fail again. Keep the text to fix.
+          showToast(errorMessage(err, t("genericError")));
+        } else if (saveLocalOfflineEntry(text, draft)) {
+          // Same client_id, so if the first attempt did arrive the sync is a no-op.
+          clearTyped();
+          setActiveTab("none");
+          showToast(t("savedOnPhone"));
+        } else {
+          showToast("This device is out of storage, so your note is still in the box. Please retry.");
+        }
       } finally {
         setSavingTyped(false);
       }
     });
   };
 
-  const toggleDictate = async () => {
-    if (dictating && dictateRecRef.current) {
-      setDictating(false);
-      const res = await dictateRecRef.current.stop();
-      dictateRecRef.current = null;
-      if (res.durationMs < MIN_REC_MS || res.blob.size < MIN_BLOB_BYTES) {
-        setDictateMsg("Too short — try speaking a full sentence.");
-        return;
-      }
-      setDictateMsg("Cleaning up your note…");
-      try {
-        const form = new FormData();
-        form.append("audio", res.blob, audioFilename(res.mimeType));
-        form.append("duration_ms", String(Math.round(res.durationMs)));
-        const data = await aajApi.dictateAudio(form);
-        setTypedText(data.transcript || "");
-        setCleanCopy(data.clean_copy || "");
-        setDictateCorrections(data.corrections || []);
-        setDictateNote(data.note || "");
-        setDictateMsg("");
-        setActiveTab("type");
-      } catch (err) {
-        setDictateMsg(err instanceof Error ? err.message : "Could not dictate right now.");
-      }
+  const finishDictate = async (res: RecordingResult) => {
+    dictateRecRef.current = null;
+    setDictating(false);
+    if (!mountedRef.current) return;
+    if (res.durationMs < MIN_REC_MS || res.blob.size < MIN_BLOB_BYTES) {
+      setDictateMsg(t("noAudio"));
       return;
     }
+    setDictateBusy(true);
+    setDictateMsg(t("dictateProcessing"));
+    try {
+      const form = new FormData();
+      form.append("audio", res.blob, audioFilename(res.mimeType));
+      form.append("duration_ms", String(Math.round(res.durationMs)));
+      const data = await aajApi.dictateAudio(form);
+      // Exact words go in the box. Without them the edited text is only a draft to check.
+      const exact = data.verbatim_available;
+      setTypedText(exact ? data.transcript : data.clean_copy);
+      setCleanCopy(exact ? data.clean_copy : "");
+      setDictateCorrections(exact ? data.corrections : []);
+      setDictateNote(
+        !exact
+          ? data.degraded || t("dictateDegraded")
+          : data.degraded
+          ? t("dictateDegraded")
+          : t("dictateNote")
+      );
+      if (data.language === "hi-IN" || data.language === "mr-IN") setDevaLang(data.language);
+      setFromDictate(true);
+      setDictateMsg("");
+      setActiveTab("type");
+    } catch (err) {
+      setDictateMsg(errorMessage(err, "Could not dictate right now."));
+    } finally {
+      setDictateBusy(false);
+    }
+  };
+
+  const toggleDictate = async () => {
+    if (dictateRecRef.current) {
+      const handle = dictateRecRef.current;
+      dictateRecRef.current = null;
+      micBusyRef.current = true;
+      const res = await handle.stop();
+      micBusyRef.current = false;
+      await finishDictate(res);
+      return;
+    }
+    if (micBusyRef.current || recRef.current || dictateBusy) return;
 
     ensurePrivacy(async () => {
+      if (micBusyRef.current || !mountedRef.current) return;
+      micBusyRef.current = true;
+      setMicStarting(true);
       setDictateMsg("");
+      setDictateElapsed(0);
       try {
-        const handle = await startAudioRecording({ maxSeconds: 35 });
+        const handle = await startAudioRecording({
+          maxSeconds: MAX_DICTATE_SECONDS,
+          onTick: (sec) => setDictateElapsed(sec),
+          onAutoStop: (res) => void finishDictate(res),
+        });
+        if (!mountedRef.current) {
+          handle.cancel();
+          return;
+        }
         dictateRecRef.current = handle;
         setDictating(true);
       } catch (err) {
-        setDictateMsg(err instanceof Error ? err.message : "Could not access microphone.");
+        setDictateMsg(micErrorMessage(err, t));
+      } finally {
+        micBusyRef.current = false;
+        setMicStarting(false);
       }
     });
   };
@@ -289,21 +379,31 @@ export const VoiceRecorderStage: React.FC = () => {
   const handlePhotoChange = async (ev: React.ChangeEvent<HTMLInputElement>) => {
     const file = ev.target.files?.[0];
     ev.target.value = "";
-    if (!file) return;
+    if (!file || photoReading) return;
+    if (file.size > MAX_PHOTO_BYTES) {
+      setPhotoMsg(t("photoTooBig"));
+      return;
+    }
     ensurePrivacy(async () => {
       setPhotoReading(true);
-      setPhotoMsg("Reading your handwritten page…");
+      setPhotoMsg(t("photoReading"));
       setPhotoPreview(null);
       try {
-        const form = new FormData();
-        form.append("photo", file, file.name);
-        form.append("language", photoLang);
-        const res = await aajApi.photoPreview(form);
+        const res = await aajApi.photoPreview({
+          photo: file,
+          language: photoLang,
+          delete_generation: await fetchGeneration(),
+        });
+        photoIdRef.current = {
+          client_id: generateUuid(),
+          written_at: new Date().toISOString(),
+          entry_date: diaryDate(0),
+        };
         setPhotoPreview(res);
         setPhotoEditText(res.text || "");
         setPhotoMsg("");
       } catch (err) {
-        setPhotoMsg(err instanceof Error ? err.message : "Could not read that image.");
+        setPhotoMsg(errorMessage(err, "Could not read that image. Check your connection and try again."));
       } finally {
         setPhotoReading(false);
       }
@@ -311,59 +411,95 @@ export const VoiceRecorderStage: React.FC = () => {
   };
 
   const handlePhotoConfirm = async () => {
-    if (!photoPreview || !photoEditText.trim()) return;
+    if (!photoPreview || !photoEditText.trim() || photoSaving) return;
     setPhotoSaving(true);
+    setPhotoMsg("");
     try {
       await aajApi.photoConfirm({
-        preview_token: photoPreview.preview_token || photoPreview.preview_id,
+        preview_token: photoPreview.preview_token,
         delete_generation: photoPreview.delete_generation,
         transcript: photoEditText.trim(),
-        language: photoLang,
-        entry_date: diaryDate(0),
+        language: photoPreview.language || photoLang,
+        ...photoIdRef.current,
       });
       setPhotoPreview(null);
       setPhotoEditText("");
       setActiveTab("none");
+      playSaveChime();
       await refreshEntries();
       showToast(t("entrySaved") || "Saved handwritten entry");
     } catch (err) {
-      setPhotoMsg(err instanceof Error ? err.message : "Could not save handwritten entry.");
+      setPhotoMsg(errorMessage(err, "Could not save this page. Check your connection and try again."));
     } finally {
       setPhotoSaving(false);
     }
   };
 
-  const handleDub = async () => {
-    if (!dubFile || !dubConsent) return;
-    ensurePrivacy(async () => {
-      setDubBusy(true);
-      setDubMsg("Uploading recording for dubbing…");
-      setDubUrl(null);
+  /** Poll a dubbing job until it settles, the time limit passes, or the user leaves. */
+  const pollDub = async (jobId: string) => {
+    setDubMsg("Dubbing in progress. This can take a few minutes…");
+    for (let i = 0; i < DUB_POLL_LIMIT; i++) {
+      await new Promise((r) => window.setTimeout(r, DUB_POLL_MS));
+      if (!mountedRef.current) return;
+      let status: Awaited<ReturnType<typeof aajApi.dubStatus>>;
       try {
+        status = await aajApi.dubStatus(jobId);
+      } catch (err) {
+        // A blip is fine; a refusal or the daily limit is not worth hammering.
+        if (isTransientError(err) && !(err instanceof ApiError && err.status === 429)) continue;
+        throw err;
+      }
+      if (!mountedRef.current) return;
+      if (status.status === "completed" || status.status === "partially_completed") {
+        if (status.download_url) {
+          setDubUrl(status.download_url);
+          setDubMsg("Ready to listen or download.");
+          setDubJobId(null);
+          return;
+        }
+        continue; // finished, but the audio export isn't ready yet
+      }
+      if (["failed", "error", "cancelled", "canceled"].includes(status.status)) {
+        setDubJobId(null);
+        throw new Error(status.error || "Dubbing failed. Please try another recording.");
+      }
+    }
+    setDubMsg("This is taking longer than usual. You can check again in a minute.");
+  };
+
+  const runDub = async (work: () => Promise<void>) => {
+    setDubBusy(true);
+    try {
+      await work();
+    } catch (err) {
+      setDubMsg(err instanceof Error ? err.message : "Could not dub recording.");
+    } finally {
+      setDubBusy(false);
+    }
+  };
+
+  const dubSameLang = dubSrc === dubDst;
+
+  const handleDub = async () => {
+    if (!dubFile || !dubConsent || dubBusy || dubSameLang) return;
+    if (dubFile.size > MAX_DUB_BYTES) {
+      setDubMsg("That recording is larger than 4MB. Please choose a shorter one.");
+      return;
+    }
+    ensurePrivacy(() => {
+      void runDub(async () => {
+        setDubMsg("Uploading recording for dubbing…");
+        setDubUrl(null);
+        setDubJobId(null);
         const form = new FormData();
         form.append("audio", dubFile, dubFile.name);
         form.append("source_lang", dubSrc);
         form.append("target_lang", dubDst);
         form.append("consent", "true");
         const start = await aajApi.dubStart(form);
-        setDubMsg("Dubbing in progress…");
-        for (let i = 0; i < 30; i++) {
-          await new Promise((r) => window.setTimeout(r, 2500));
-          const status = await aajApi.dubStatus(start.job_id);
-          if (status.status === "completed" && status.download_url) {
-            setDubUrl(status.download_url);
-            setDubMsg("Ready to listen or download.");
-            break;
-          }
-          if (status.status === "failed") {
-            throw new Error(status.error || "Dubbing failed.");
-          }
-        }
-      } catch (err) {
-        setDubMsg(err instanceof Error ? err.message : "Could not dub recording.");
-      } finally {
-        setDubBusy(false);
-      }
+        setDubJobId(start.job_id);
+        await pollDub(start.job_id);
+      });
     });
   };
 
@@ -522,9 +658,10 @@ export const VoiceRecorderStage: React.FC = () => {
               id="micBtn"
               type="button"
               onClick={toggleMainRecording}
+              disabled={micDisabled}
               aria-pressed={recording}
               aria-label={t("micAria")}
-              className="relative z-10 w-24 h-24 rounded-full flex flex-col items-center justify-center gap-1 transition-transform active:scale-95 cursor-pointer"
+              className="relative z-10 w-24 h-24 rounded-full flex flex-col items-center justify-center gap-1 transition-transform active:scale-95 cursor-pointer disabled:cursor-default disabled:opacity-70"
               style={{
                 background: saveStep === "saved" ? "var(--sage)" : "var(--orb-grad)",
                 boxShadow: saveStep === "saved" ? "var(--shadow-subtle)" : "var(--orb-shadow)",
@@ -627,33 +764,37 @@ export const VoiceRecorderStage: React.FC = () => {
             {t("typedToggle") || "Type a note"}
           </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab(activeTab === "dictate" ? "none" : "dictate")}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium border transition-colors cursor-pointer"
-            style={{
-              backgroundColor: activeTab === "dictate" ? "var(--accent-soft)" : "var(--bg)",
-              borderColor: activeTab === "dictate" ? "var(--accent)" : "var(--border)",
-              color: activeTab === "dictate" ? "var(--accent)" : "var(--ink-soft)",
-            }}
-          >
-            <Sparkles className="w-4 h-4" />
-            {t("dictateBtn") || "Dictate clean copy"}
-          </button>
+          {dictateEnabled && (
+            <button
+              type="button"
+              onClick={() => setActiveTab(activeTab === "dictate" ? "none" : "dictate")}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium border transition-colors cursor-pointer"
+              style={{
+                backgroundColor: activeTab === "dictate" ? "var(--accent-soft)" : "var(--bg)",
+                borderColor: activeTab === "dictate" ? "var(--accent)" : "var(--border)",
+                color: activeTab === "dictate" ? "var(--accent)" : "var(--ink-soft)",
+              }}
+            >
+              <Sparkles className="w-4 h-4" />
+              {t("dictateBtn") || "Dictate clean copy"}
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => setActiveTab(activeTab === "photo" ? "none" : "photo")}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium border transition-colors cursor-pointer"
-            style={{
-              backgroundColor: activeTab === "photo" ? "var(--accent-soft)" : "var(--bg)",
-              borderColor: activeTab === "photo" ? "var(--accent)" : "var(--border)",
-              color: activeTab === "photo" ? "var(--accent)" : "var(--ink-soft)",
-            }}
-          >
-            <Camera className="w-4 h-4" />
-            {t("photoBtn") || "Scan notebook page"}
-          </button>
+          {photoEnabled && (
+            <button
+              type="button"
+              onClick={() => setActiveTab(activeTab === "photo" ? "none" : "photo")}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium border transition-colors cursor-pointer"
+              style={{
+                backgroundColor: activeTab === "photo" ? "var(--accent-soft)" : "var(--bg)",
+                borderColor: activeTab === "photo" ? "var(--accent)" : "var(--border)",
+                color: activeTab === "photo" ? "var(--accent)" : "var(--ink-soft)",
+              }}
+            >
+              <Camera className="w-4 h-4" />
+              {t("photoBtn") || "Scan notebook page"}
+            </button>
+          )}
 
           {dubEnabled && (
             <button
@@ -684,7 +825,11 @@ export const VoiceRecorderStage: React.FC = () => {
               rows={3}
               maxLength={4000}
               value={typedText}
-              onChange={(e) => setTypedText(e.target.value)}
+              onChange={(e) => {
+                setTypedText(e.target.value);
+                // An emptied box is a new note: don't attach the old clean copy to it.
+                if (!e.target.value.trim()) clearDictated();
+              }}
               onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); void handleTypedSubmit(e as unknown as React.FormEvent); } }}
               placeholder={t("typedPlaceholder")}
               className="w-full rounded-xl border p-3.5 text-sm leading-relaxed"
@@ -709,6 +854,12 @@ export const VoiceRecorderStage: React.FC = () => {
               </div>
             )}
 
+            {dictateNote && (
+              <p className="text-xs" style={{ color: "var(--ink-soft)" }}>
+                {dictateNote}
+              </p>
+            )}
+
             {cleanCopy && (
               <div className="space-y-2 pt-1">
                 <label className="block text-xs font-semibold" style={{ color: "var(--accent)" }}>
@@ -721,20 +872,16 @@ export const VoiceRecorderStage: React.FC = () => {
                   className="w-full rounded-xl border p-3 text-sm"
                   style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink)" }}
                 />
-                {dictateNote && (
-                  <p className="text-xs" style={{ color: "var(--ink-faint)" }}>
-                    {dictateNote}
-                  </p>
-                )}
                 {dictateCorrections.length > 0 && (
-                  <ul className="flex flex-wrap gap-1.5 text-xs">
+                  <ul className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <li style={{ color: "var(--ink-soft)" }}>{t("dictateCorrections")}</li>
                     {dictateCorrections.map((c, idx) => (
                       <li
                         key={idx}
                         className="px-2 py-0.5 rounded-md"
                         style={{ backgroundColor: "var(--surface-2)", color: "var(--ink-soft)" }}
                       >
-                        <span className="line-through opacity-70">{c.from}</span> {c.to}
+                        <span className="line-through opacity-70">{c.heard}</span> {c.wrote}
                       </li>
                     ))}
                   </ul>
@@ -756,7 +903,7 @@ export const VoiceRecorderStage: React.FC = () => {
         )}
 
         {/* Dictate panel */}
-        {activeTab === "dictate" && (
+        {activeTab === "dictate" && dictateEnabled && (
           <div
             className="mt-4 rounded-2xl p-4 sm:p-5 border space-y-3"
             style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)" }}
@@ -768,14 +915,16 @@ export const VoiceRecorderStage: React.FC = () => {
               <button
                 type="button"
                 onClick={toggleDictate}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold cursor-pointer"
+                disabled={recording || micStarting || dictateBusy || saveStep === "understanding"}
+                aria-pressed={dictating}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold tabular-nums cursor-pointer disabled:opacity-50"
                 style={{
                   backgroundColor: dictating ? "var(--record)" : "var(--accent)",
                   color: dictating ? "#FFFFFF" : "var(--accent-ink)",
                 }}
               >
                 {dictating ? <Square className="w-4 h-4 fill-current" /> : <Mic className="w-4 h-4" />}
-                {dictating ? "Stop dictating" : t("dictateBtn")}
+                {dictating ? `${t("dictateStop")} · ${fmtAudioTime(dictateElapsed)} / 0:30` : t("dictateBtn")}
               </button>
               {dictateMsg && (
                 <span className="text-xs font-medium" style={{ color: "var(--ink-soft)" }}>
@@ -787,22 +936,26 @@ export const VoiceRecorderStage: React.FC = () => {
         )}
 
         {/* Photo OCR panel */}
-        {activeTab === "photo" && (
+        {activeTab === "photo" && photoEnabled && (
           <div
             className="mt-4 rounded-2xl p-4 sm:p-5 border space-y-3"
             style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)" }}
           >
             <div className="flex flex-wrap items-center gap-2.5">
               <label
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold cursor-pointer"
+                aria-disabled={photoReading || photoSaving}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold ${
+                  photoReading || photoSaving ? "opacity-50" : "cursor-pointer"
+                }`}
                 style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
               >
                 <Upload className="w-4 h-4" />
-                <span>{photoReading ? "Reading page…" : t("photoBtn")}</span>
+                <span>{photoReading ? t("photoReading") : t("photoBtn")}</span>
                 <input
                   type="file"
                   accept="image/jpeg,image/png"
                   capture="environment"
+                  disabled={photoReading || photoSaving}
                   onChange={handlePhotoChange}
                   className="hidden"
                 />
@@ -810,6 +963,7 @@ export const VoiceRecorderStage: React.FC = () => {
 
               <select
                 value={photoLang}
+                disabled={photoReading}
                 onChange={(e) => setPhotoLang(e.target.value)}
                 aria-label={t("photoLangAria") || "Page language"}
                 className="rounded-lg border px-3 py-2 text-sm"
@@ -829,6 +983,11 @@ export const VoiceRecorderStage: React.FC = () => {
 
             {photoPreview && (
               <div className="space-y-3 pt-2">
+                {photoPreview.partial && (
+                  <p role="status" className="text-xs font-medium" style={{ color: "var(--record)" }}>
+                    {t("photoPartial")}
+                  </p>
+                )}
                 <label className="block text-xs font-semibold" style={{ color: "var(--ink)" }}>
                   {t("photoPreviewLabel")}
                 </label>
@@ -843,15 +1002,16 @@ export const VoiceRecorderStage: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    disabled={photoSaving}
+                    disabled={photoSaving || !photoEditText.trim()}
                     onClick={handlePhotoConfirm}
-                    className="px-4 py-2 rounded-full text-sm font-semibold cursor-pointer"
+                    className="px-4 py-2 rounded-full text-sm font-semibold cursor-pointer disabled:opacity-50"
                     style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
                   >
                     {photoSaving ? "Saving…" : t("photoConfirm")}
                   </button>
                   <button
                     type="button"
+                    disabled={photoSaving}
                     onClick={() => {
                       setPhotoPreview(null);
                       setPhotoEditText("");
@@ -881,6 +1041,11 @@ export const VoiceRecorderStage: React.FC = () => {
           >
             <p className="text-sm font-medium" style={{ color: "var(--ink)" }}>
               Hear a short recording in another language in your own voice
+            </p>
+            <p className="text-xs leading-relaxed" style={{ color: "var(--ink-soft)" }}>
+              Costs about ₹40 per minute of audio. Aaj does not store your recording. Sarvam keeps dubbing
+              content for 30 days after it was last opened by default, and voice samples until 30 days after
+              you withdraw consent.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <label
@@ -942,16 +1107,26 @@ export const VoiceRecorderStage: React.FC = () => {
             <div className="flex items-center gap-3">
               <button
                 type="button"
-                disabled={dubBusy || !dubFile || !dubConsent}
+                disabled={dubBusy || !dubFile || !dubConsent || dubSameLang}
                 onClick={handleDub}
                 className="px-4 py-2 rounded-full text-xs font-semibold cursor-pointer disabled:opacity-50"
                 style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
               >
                 {dubBusy ? "Dubbing…" : "Dub my recording"}
               </button>
-              {dubMsg && (
-                <span className="text-xs" style={{ color: "var(--ink-soft)" }}>
-                  {dubMsg}
+              {dubJobId && !dubBusy && (
+                <button
+                  type="button"
+                  onClick={() => void runDub(() => pollDub(dubJobId))}
+                  className="px-4 py-2 rounded-full text-xs font-medium border cursor-pointer"
+                  style={{ borderColor: "var(--border)", color: "var(--ink)" }}
+                >
+                  Check again
+                </button>
+              )}
+              {(dubSameLang || dubMsg) && (
+                <span role="status" className="text-xs" style={{ color: "var(--ink-soft)" }}>
+                  {dubSameLang ? "Choose two different languages." : dubMsg}
                 </span>
               )}
             </div>

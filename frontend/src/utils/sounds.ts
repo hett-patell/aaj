@@ -10,12 +10,17 @@ export function setSoundEnabled(enabled: boolean): void {
   saveJSON(SOUND_KEY, enabled);
 }
 
+let sharedCtx: AudioContext | null = null;
+
+/** One context for the whole app: browsers cap how many can exist, and iOS starts them suspended. */
 function getAudioCtx(): AudioContext | null {
   if (typeof window === "undefined") return null;
   const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctx) return null;
   try {
-    return new Ctx();
+    if (!sharedCtx || sharedCtx.state === "closed") sharedCtx = new Ctx();
+    if (sharedCtx.state !== "running") sharedCtx.resume().catch(() => {});
+    return sharedCtx;
   } catch {
     return null;
   }
@@ -46,11 +51,8 @@ export function playRecordTap(force = false): void {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.08);
-    window.setTimeout(() => {
-      ctx.close().catch(() => {});
-    }, 200);
   } catch {
-    ctx.close().catch(() => {});
+    // a missing sound must never get in the way of the diary
   }
 }
 
@@ -78,10 +80,7 @@ export function playSaveChime(force = false): void {
       osc.start(start);
       osc.stop(start + 0.3);
     });
-    window.setTimeout(() => {
-      ctx.close().catch(() => {});
-    }, 520);
   } catch {
-    ctx.close().catch(() => {});
+    // a missing sound must never get in the way of the diary
   }
 }

@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from "react";
-import { Check, Languages, Pencil, Trash2, User, X } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { Check, Languages, Pencil, RefreshCw, Trash2, User, X } from "lucide-react";
 import { useAaj } from "../context/AajContext";
-import { aajApi } from "../api/client";
+import { aajApi, errorMessage } from "../api/client";
 import { fmtDate } from "../utils/dates";
 import { MOODS, moodOf, normTags } from "../utils/entries";
-import { isDevanagariDominant, langName, translateTarget, typedEntryLanguage } from "../data/languages";
+import { API_LANG_OPTIONS, isDevanagariDominant, langName, translateTarget, typedEntryLanguage } from "../data/languages";
 
 function renderHighlightedTranscript(text: string, quote: string | null): React.ReactNode {
   if (!quote || !quote.trim()) return text;
@@ -30,12 +30,22 @@ export const EntryDetailModal: React.FC = () => {
     showToast,
     navigate,
     ensurePrivacy,
+    health,
+    hasSarvamKey,
+    updateLocalEntry,
+    deleteLocalEntry,
+    retryLocalEntry,
   } = useAaj();
 
   const entry = entries.find((e) => e.id === selectedEntryId) || null;
   const [activeQuote, setActiveQuote] = useState<string | null>(null);
   const [translation, setTranslation] = useState<string | null>(null);
   const [translating, setTranslating] = useState<boolean>(false);
+  const [targetLang, setTargetLang] = useState<string>("");
+  const [editTitle, setEditTitle] = useState<string>("");
+  const [retrying, setRetrying] = useState<boolean>(false);
+  // What the visible translation belongs to; a slow reply for anything else is dropped.
+  const translationKeyRef = useRef("");
   const [editing, setEditing] = useState<boolean>(false);
   const [editText, setEditText] = useState<string>("");
   const [editDevaLang, setEditDevaLang] = useState<string>("hi-IN");
@@ -46,12 +56,11 @@ export const EntryDetailModal: React.FC = () => {
   useEffect(() => {
     setActiveQuote(null);
     setTranslation(null);
+    setTranslating(false);
+    translationKeyRef.current = "";
     setEditing(false);
     setDeleteArmed(false);
-    if (entry) {
-      setEditText(entry.transcript || "");
-      setEditDevaLang(entry.language === "mr-IN" ? "mr-IN" : "hi-IN");
-    }
+    if (entry) setTargetLang(translateTarget(entry.language, lang).target);
   }, [entry?.id]);
 
   useEffect(() => {
@@ -74,50 +83,118 @@ export const EntryDetailModal: React.FC = () => {
   const themes = normTags(entry.themes);
   const wins = normTags(entry.wins);
   const intentions = normTags(entry.intentions);
-  const trInfo = translateTarget(entry.language, lang);
+  const targetOptions = API_LANG_OPTIONS.filter((opt) => opt.value !== entry.language);
+  const targetLabel = langName(targetLang);
   const showDevaPicker = isDevanagariDominant(editText);
 
-  const handleTranslate = async () => {
-    if (translation) {
+  const handleTranslate = async (target: string, toggle = false) => {
+    if (toggle && translation) {
       setTranslation(null);
       return;
     }
     ensurePrivacy(async () => {
+      const key = `${entry.id}:${target}`;
+      translationKeyRef.current = key;
+      setTranslation(null);
       setTranslating(true);
       try {
-        const res = await aajApi.translateEntry(entry.id, trInfo.target);
-        setTranslation(res.translation);
+        const res = await aajApi.translateEntry(entry.id, target);
+        if (translationKeyRef.current !== key) return;
+        if (res.translation.trim()) {
+          setTranslation(res.translation);
+        } else {
+          showToast(
+            res.source === "unsupported"
+              ? "This entry's language can't be translated yet."
+              : hasSarvamKey || health?.sarvam_configured
+              ? "Translation is unavailable right now. Please try again in a moment."
+              : "Translation needs a Sarvam API key. You can add one in Settings."
+          );
+        }
       } catch (err) {
-        showToast(err instanceof Error ? err.message : "Could not translate right now.");
+        if (translationKeyRef.current === key) {
+          showToast(errorMessage(err, "Could not translate right now."));
+        }
       } finally {
-        setTranslating(false);
+        if (translationKeyRef.current === key) setTranslating(false);
       }
     });
+  };
+
+  const startEditing = () => {
+    setEditText(entry.transcript || "");
+    setEditTitle(entry.title || "");
+    setEditDevaLang(entry.language === "mr-IN" ? "mr-IN" : "hi-IN");
+    setEditing(true);
   };
 
   const handleSaveEdit = async (ev: React.FormEvent) => {
     ev.preventDefault();
     const cleaned = editText.trim();
-    if (!cleaned) return;
+    if (!cleaned || saving) return;
+
+    if (entry.is_local) {
+      if (updateLocalEntry(entry.id, cleaned, typedEntryLanguage(cleaned, editDevaLang))) {
+        setEditing(false);
+        showToast(t("editDone"));
+      } else {
+        showToast("This device is out of storage. Your change was not saved.");
+      }
+      return;
+    }
+
+    // Send only what changed: an untouched transcript isn't re-analysed, and its clean
+    // copy survives a title edit.
+    const title = editTitle.trim();
+    const patch: { transcript?: string; language?: string; title?: string } = {};
+    if (cleaned !== entry.transcript.trim()) patch.transcript = cleaned;
+    if (title && title !== (entry.title || "")) patch.title = title;
+    // Hindi and Marathi share a script, so only the user can tell us. Everything else is
+    // left to the server, which keeps Hinglish/Gujlish entries in their own language.
+    if (isDevanagariDominant(cleaned) && editDevaLang !== entry.language) {
+      patch.language = editDevaLang;
+    }
+    if (!Object.keys(patch).length) {
+      setEditing(false);
+      return;
+    }
     ensurePrivacy(async () => {
       setSaving(true);
       try {
-        const detectedLang = typedEntryLanguage(cleaned, editDevaLang);
-        await aajApi.updateEntry(entry.id, { transcript: cleaned, language: detectedLang });
+        await aajApi.updateEntry(entry.id, patch);
         await refreshEntries();
+        translationKeyRef.current = "";
+        setTranslation(null);
+        setTranslating(false);
+        setActiveQuote(null);
         setEditing(false);
         showToast(t("editDone") || "Saved changes");
       } catch (err) {
-        showToast(err instanceof Error ? err.message : "Could not save changes.");
+        showToast(errorMessage(err, "Could not save changes."));
       } finally {
         setSaving(false);
       }
     });
   };
 
+  const handleRetryLocal = async () => {
+    setRetrying(true);
+    try {
+      await retryLocalEntry(entry.id);
+    } finally {
+      setRetrying(false);
+    }
+  };
+
   const handleDelete = async () => {
     if (!deleteArmed) {
       setDeleteArmed(true);
+      return;
+    }
+    if (entry.is_local) {
+      deleteLocalEntry(entry.id);
+      closeEntryModal();
+      showToast(t("deleteDone") || "Entry deleted");
       return;
     }
     setDeleting(true);
@@ -199,6 +276,27 @@ export const EntryDetailModal: React.FC = () => {
             )}
           </div>
 
+          {entry.is_local && (
+            <div
+              className="rounded-xl p-3.5 border flex flex-wrap items-center justify-between gap-2 text-xs"
+              style={{ backgroundColor: "var(--surface-tint)", borderColor: "var(--border)", color: "var(--ink-soft)" }}
+            >
+              <span role="status">
+                {entry._syncError ? `${t("syncFailedTag")}: ${entry._syncError}` : t("detailLocalNote")}
+              </span>
+              <button
+                type="button"
+                disabled={retrying}
+                onClick={handleRetryLocal}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-medium cursor-pointer disabled:opacity-50"
+                style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                {retrying ? t("syncing") : t("syncRetryBtn")}
+              </button>
+            </div>
+          )}
+
           {!editing ? (
             <>
               {entry.summary && (
@@ -220,6 +318,20 @@ export const EntryDetailModal: React.FC = () => {
                     {t("cleanCopyLabel") || "Clean copy"}
                   </p>
                   <p>{entry.clean_copy}</p>
+                  {entry.clean_corrections && entry.clean_corrections.length > 0 && (
+                    <ul className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                      <li>{t("dictateCorrections")}</li>
+                      {entry.clean_corrections.map((c, idx) => (
+                        <li
+                          key={idx}
+                          className="px-2 py-0.5 rounded-md"
+                          style={{ backgroundColor: "var(--surface-2)" }}
+                        >
+                          <span className="line-through opacity-70">{c.heard}</span> {c.wrote}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               )}
 
@@ -229,7 +341,7 @@ export const EntryDetailModal: React.FC = () => {
                   style={{ backgroundColor: "var(--accent-soft)", borderColor: "var(--border)", color: "var(--ink)" }}
                 >
                   <p className="text-xs font-semibold mb-1" style={{ color: "var(--accent)" }}>
-                    {trInfo.label}
+                    {targetLabel}
                   </p>
                   <p className="whitespace-pre-wrap">{translation}</p>
                 </div>
@@ -237,6 +349,19 @@ export const EntryDetailModal: React.FC = () => {
             </>
           ) : (
             <form onSubmit={handleSaveEdit} className="space-y-3">
+              {!entry.is_local && (
+                <label className="block text-xs font-medium space-y-1" style={{ color: "var(--ink-soft)" }}>
+                  <span>{t("editTitleLabel")}</span>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    className="w-full rounded-xl border px-3.5 py-2 text-sm"
+                    style={{ backgroundColor: "var(--bg)", borderColor: "var(--border-strong)", color: "var(--ink)" }}
+                  />
+                </label>
+              )}
               <textarea
                 rows={6}
                 maxLength={4000}
@@ -266,7 +391,7 @@ export const EntryDetailModal: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || !editText.trim()}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium cursor-pointer"
                   style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
                 >
@@ -279,7 +404,7 @@ export const EntryDetailModal: React.FC = () => {
                   className="px-4 py-2 rounded-full text-sm font-medium border cursor-pointer"
                   style={{ borderColor: "var(--border)", color: "var(--ink-soft)" }}
                 >
-                  Cancel
+                  {t("editCancel")}
                 </button>
               </div>
             </form>
@@ -298,7 +423,7 @@ export const EntryDetailModal: React.FC = () => {
                     People
                   </span>
                   {people.map((p) => {
-                    const selected = activeQuote && p.quote && activeQuote === p.quote;
+                    const selected = activeQuote === (p.quote || p.name);
                     return (
                       <div key={p.name} className="inline-flex items-center gap-1">
                         <button
@@ -337,7 +462,7 @@ export const EntryDetailModal: React.FC = () => {
                     Themes
                   </span>
                   {themes.map((th) => {
-                    const selected = activeQuote && th.quote && activeQuote === th.quote;
+                    const selected = activeQuote === (th.quote || th.name);
                     return (
                       <button
                         key={th.name}
@@ -369,7 +494,7 @@ export const EntryDetailModal: React.FC = () => {
                           <button
                             key={w.name}
                             type="button"
-                            onClick={() => setActiveQuote(activeQuote === w.quote ? null : w.quote || w.name)}
+                            onClick={() => setActiveQuote(activeQuote === (w.quote || w.name) ? null : w.quote || w.name)}
                             className="block text-left text-sm hover:underline cursor-pointer"
                             style={{ color: "var(--ink)" }}
                           >
@@ -389,7 +514,7 @@ export const EntryDetailModal: React.FC = () => {
                           <button
                             key={it.name}
                             type="button"
-                            onClick={() => setActiveQuote(activeQuote === it.quote ? null : it.quote || it.name)}
+                            onClick={() => setActiveQuote(activeQuote === (it.quote || it.name) ? null : it.quote || it.name)}
                             className="block text-left text-sm hover:underline cursor-pointer"
                             style={{ color: "var(--ink)" }}
                           >
@@ -409,31 +534,54 @@ export const EntryDetailModal: React.FC = () => {
         <div className="pt-4 border-t flex flex-wrap items-center justify-between gap-2" style={{ borderColor: "var(--border)" }}>
           <div className="flex flex-wrap items-center gap-2">
             {!entry.is_local && (
-              <button
-                type="button"
-                disabled={translating}
-                onClick={handleTranslate}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer"
-                style={{ borderColor: "var(--border)", color: "var(--ink)" }}
-              >
-                <Languages className="w-3.5 h-3.5" />
-                {translating ? "Translating…" : translation ? "Hide translation" : `Read in ${trInfo.label}`}
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={translating}
+                  onClick={() => handleTranslate(targetLang, true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer"
+                  style={{ borderColor: "var(--border)", color: "var(--ink)" }}
+                >
+                  <Languages className="w-3.5 h-3.5" />
+                  {translating
+                    ? t("translating")
+                    : translation
+                    ? "Hide translation"
+                    : t("translateReadIn", { lang: targetLabel })}
+                </button>
+                <select
+                  value={targetLang}
+                  onChange={(e) => {
+                    setTargetLang(e.target.value);
+                    // Already reading a translation: switch it. Otherwise wait for the button.
+                    if (translation || translating) void handleTranslate(e.target.value);
+                  }}
+                  aria-label="Translation language"
+                  className="rounded-full border px-2.5 py-1.5 text-xs"
+                  style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink)" }}
+                >
+                  {targetOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </>
             )}
-            {!entry.is_sample && !entry.is_local && !editing && (
+            {!entry.is_sample && !editing && (
               <button
                 type="button"
-                onClick={() => setEditing(true)}
+                onClick={startEditing}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium border cursor-pointer"
                 style={{ borderColor: "var(--border)", color: "var(--ink)" }}
               >
                 <Pencil className="w-3.5 h-3.5" />
-                Edit
+                {t("editBtn")}
               </button>
             )}
           </div>
 
-          {!entry.is_sample && !entry.is_local && (
+          {!entry.is_sample && (
             <button
               type="button"
               disabled={deleting}

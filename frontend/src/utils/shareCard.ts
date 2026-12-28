@@ -12,52 +12,130 @@ function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+const REDACTED = "•••";
+const VIRAMA_END = /[\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0BCD\u0C4D\u0CCD\u0D4D]$/u;
+// Case endings that attach to very short kinship names (મા, মা, आई …). Those names are also
+// the first letters of ordinary words (માટે, মাটি), so they can't be matched as a bare prefix.
+const SHORT_NAME_SUFFIXES = [
+  "એ", "ને", "ના", "ની", "નું", "નો", "નાં", "થી", "માં", "જી",
+  "ने", "ला", "शी", "चा", "ची", "चे", "च्या", "को", "का", "की", "के", "से", "जी", "त",
+  "য়ের", "য়ের", "য়ে", "য়ে", "কে", "র", "ের", "রা",
+  "ਨੇ", "ਨੂੰ", "ਦਾ", "ਦੀ", "ਦੇ", "ਜੀ", "ଙ୍କ", "ଙ୍କୁ", "କୁ", "ର",
+];
+
+/**
+ * Replace people's names before a line is shared. Indian languages attach case endings to
+ * the name itself (அம்மாவிடம், అమ్మతో), so for those scripts the whole word goes; hiding
+ * one word too many is better than leaking half a name.
+ */
 export function hideNamesIn(text: string, entries: DiaryEntry[]): string {
   const names = Array.from(
     new Set(
       entries
-        .flatMap((e) => normTags(e.people).map((p) => p.name))
+        .flatMap((e) => normTags(e.people).map((p) => p.name.normalize("NFC").trim()))
         .filter((n) => n.length >= 2)
     )
   ).sort((a, b) => b.length - a.length);
 
-  let out = text;
+  let out = text.normalize("NFC");
   for (const name of names) {
-    try {
-      const re = new RegExp(`(?<!\\p{L})${escapeRegex(name)}(?!\\p{L})`, "giu");
-      out = out.replace(re, "someone close");
-    } catch {
-      out = out.split(name).join("someone close");
+    let tail = "";
+    let stem = name;
+    if (!/[A-Za-z\u00C0-\u024F]$/.test(name)) {
+      // A final virama disappears once a vowel ending joins it: ராஜ் → ராஜுடன்.
+      const bare = name.replace(VIRAMA_END, "");
+      if (Array.from(bare).length >= 3) {
+        stem = bare;
+        tail = "[\\p{L}\\p{M}\\u200c\\u200d]*";
+      } else {
+        tail = `(?:${SHORT_NAME_SUFFIXES.map((x) => escapeRegex(x.normalize("NFC"))).join("|")})?`;
+      }
     }
+    const re = new RegExp(
+      `(?<![\\p{L}\\p{M}])${escapeRegex(stem)}${tail}(?![\\p{L}\\p{M}])`,
+      "giu"
+    );
+    out = out.replace(re, REDACTED);
   }
   return out;
 }
 
+const MAX_CARD_LINES = 10;
+
 function wrapCanvasText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
-  const words = text.split(/\s+/);
+  const fits = (s: string) => ctx.measureText(s).width <= maxWidth;
   const lines: string[] = [];
   let line = "";
-  for (const w of words) {
-    const test = line ? `${line} ${w}` : w;
-    if (ctx.measureText(test).width > maxWidth && line) {
-      lines.push(line);
-      line = w;
-    } else {
+  for (let word of text.split(/\s+/)) {
+    const test = line ? `${line} ${word}` : word;
+    if (fits(test)) {
       line = test;
+      continue;
     }
+    if (line) lines.push(line);
+    // A single word wider than the card has to be broken somewhere.
+    while (!fits(word)) {
+      const chars = Array.from(word);
+      let n = chars.length - 1;
+      while (n > 1 && !fits(chars.slice(0, n).join(""))) n--;
+      lines.push(chars.slice(0, n).join(""));
+      word = chars.slice(n).join("");
+    }
+    line = word;
   }
   if (line) lines.push(line);
-  return lines;
+  if (lines.length <= MAX_CARD_LINES) return lines;
+
+  const kept = lines.slice(0, MAX_CARD_LINES);
+  let last = kept[MAX_CARD_LINES - 1];
+  while (last && !fits(`${last}…”`)) last = last.replace(/\s*\S+$/, "");
+  kept[MAX_CARD_LINES - 1] = `${last}…”`;
+  return kept;
 }
 
-let cachedLogo: HTMLImageElement | null = null;
-function getShareLogo(): HTMLImageElement | null {
-  if (typeof Image === "undefined") return null;
-  if (!cachedLogo) {
-    cachedLogo = new Image();
-    cachedLogo.src = "/logo.png";
+const INDIC = (kind: "Serif" | "Sans") =>
+  ["Gujarati", "Devanagari", "Bengali", "Tamil", "Telugu", "Kannada", "Malayalam", "Gurmukhi", "Oriya"]
+    .map((script) => `"Noto ${kind} ${script}"`)
+    .join(", ");
+const QUOTE_FAMILY = `"Newsreader", ${INDIC("Serif")}, ${INDIC("Sans")}, Georgia, serif`;
+const SANS_FAMILY = `"Plus Jakarta Sans", ${INDIC("Sans")}, sans-serif`;
+
+const quoteFont = (excerpt: string) => `400 ${excerpt.length > 160 ? 44 : 52}px ${QUOTE_FAMILY}`;
+
+let logo: HTMLImageElement | null = null;
+let logoReady: Promise<void> | null = null;
+
+function loadLogo(): Promise<void> {
+  if (!logoReady) {
+    logoReady = new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        logo = img;
+        resolve();
+      };
+      img.onerror = () => {
+        logoReady = null; // try again next time
+        resolve();
+      };
+      img.src = "/logo.png";
+    });
   }
-  return cachedLogo;
+  return logoReady;
+}
+
+/** Logo and web fonts the card needs. Never rejects: a missing one falls back. */
+export async function loadShareAssets(excerpt: string): Promise<void> {
+  const fonts = document.fonts;
+  await Promise.allSettled([
+    loadLogo(),
+    ...(fonts
+      ? [
+          fonts.load(quoteFont(excerpt), excerpt),
+          fonts.load(`500 28px ${SANS_FAMILY}`),
+          fonts.load(`600 32px ${QUOTE_FAMILY}`),
+        ]
+      : []),
+  ]);
 }
 
 export function drawShareCard(
@@ -98,17 +176,17 @@ export function drawShareCard(
 
   // Meta date
   ctx.fillStyle = muted;
-  ctx.font = '500 28px "Plus Jakarta Sans", sans-serif';
+  ctx.font = `500 28px ${SANS_FAMILY}`;
   ctx.fillText(metaLine || "Aaj — Weekly Letter", pad + 64, pad + 124);
 
   // Quote body
   ctx.fillStyle = ink;
   const fontSize = excerpt.length > 160 ? 44 : 52;
-  ctx.font = `400 ${fontSize}px "Newsreader", "Noto Serif Gujarati", "Noto Serif Devanagari", Georgia, serif`;
+  ctx.font = quoteFont(excerpt);
   const lines = wrapCanvasText(ctx, `“${excerpt}”`, w - (pad + 64) * 2);
   const lineH = fontSize * 1.42;
   const startY = Math.max(pad + 260, (h - lines.length * lineH) / 2);
-  lines.slice(0, 10).forEach((ln, idx) => {
+  lines.forEach((ln, idx) => {
     ctx.fillText(ln, pad + 64, startY + idx * lineH);
   });
 
@@ -124,11 +202,10 @@ export function drawShareCard(
   ctx.fillText("Aaj", pad + 64, h - pad - 72);
 
   ctx.fillStyle = muted;
-  ctx.font = '400 24px "Plus Jakarta Sans", sans-serif';
+  ctx.font = `400 24px ${SANS_FAMILY}`;
   ctx.fillText("Speak your day, in your language", pad + 135, h - pad - 73);
 
-  const logo = getShareLogo();
-  if (logo && logo.complete && logo.naturalWidth > 0) {
+  if (logo && logo.naturalWidth > 0) {
     ctx.drawImage(logo, w - pad - 124, h - pad - 114, 60, 60);
   }
 }

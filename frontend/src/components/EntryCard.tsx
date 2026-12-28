@@ -99,7 +99,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({ entry, compact = false, hi
                     className="px-2 py-0.5 rounded-full font-medium"
                     style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
                   >
-                    Local
+                    {entry._syncError ? t("syncFailedTag") : t("savedOnPhone")}
                   </span>
                 )}
                 <span

@@ -13,11 +13,13 @@ export function loadJSON<T>(key: string, fallback: T): T {
   }
 }
 
-export function saveJSON(key: string, value: unknown): void {
+/** Returns false when the browser refused to store it (quota, private mode). */
+export function saveJSON(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // ignore quota errors
+    return false;
   }
 }
 
@@ -77,8 +79,25 @@ export function getLocalEntries(): DiaryEntry[] {
   return loadJSON<DiaryEntry[]>("aaj_local_entries", []);
 }
 
-export function saveLocalEntries(list: DiaryEntry[]): void {
-  saveJSON("aaj_local_entries", list);
+export function saveLocalEntries(list: DiaryEntry[]): boolean {
+  return saveJSON("aaj_local_entries", list);
+}
+
+const GENERATION_KEY = "aaj_delete_generation";
+
+/**
+ * Last delete-generation the server told us for THIS diary. Offline entries are
+ * stamped with it, so anything written before a Delete All is refused on sync.
+ */
+export function getKnownGeneration(): number | undefined {
+  const saved = loadJSON<{ device?: string; generation?: number } | null>(GENERATION_KEY, null);
+  if (!saved || saved.device !== getDeviceId()) return undefined;
+  return Number.isSafeInteger(saved.generation) ? saved.generation : undefined;
+}
+
+export function rememberGeneration(generation: number | undefined): void {
+  if (!Number.isSafeInteger(generation)) return;
+  saveJSON(GENERATION_KEY, { device: getDeviceId(), generation });
 }
 
 export function setPendingLocalWipe(on: boolean): void {
