@@ -15,9 +15,9 @@ interface EntryCardProps {
 const MOOD_PILL_STYLE: Record<MoodKey, { bg: string; color: string; dot: string }> = {
   happy: { bg: "var(--sage-soft)", color: "var(--sage)", dot: "var(--sage)" },
   calm: { bg: "var(--accent-soft)", color: "var(--accent)", dot: "var(--accent)" },
-  mixed: { bg: "var(--warm-soft)", color: "var(--warm)", dot: "var(--warm)" },
-  tired: { bg: "var(--tired-soft)", color: "var(--tired)", dot: "var(--tired)" },
-  stressed: { bg: "var(--stressed-soft)", color: "var(--stressed)", dot: "var(--stressed)" },
+  mixed: { bg: "var(--warm-soft)", color: "var(--warm-text)", dot: "var(--warm)" },
+  tired: { bg: "var(--tired-soft)", color: "var(--tired-text)", dot: "var(--tired)" },
+  stressed: { bg: "var(--stressed-soft)", color: "var(--stressed-text)", dot: "var(--stressed)" },
   sad: { bg: "var(--heavy-soft)", color: "var(--heavy)", dot: "var(--heavy)" },
 };
 
@@ -89,7 +89,7 @@ export const EntryCard: React.FC<EntryCardProps> = ({ entry, compact = false, hi
                 {entry.is_sample && (
                   <span
                     className="px-2 py-0.5 rounded-full font-medium"
-                    style={{ backgroundColor: "var(--warm-soft)", color: "var(--warm)" }}
+                    style={{ backgroundColor: "var(--warm-soft)", color: "var(--warm-text)" }}
                   >
                     {t("sampleTag") || "Sample"}
                   </span>

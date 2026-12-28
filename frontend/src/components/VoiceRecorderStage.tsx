@@ -331,7 +331,7 @@ export const VoiceRecorderStage: React.FC = () => {
       setDictateMsg("");
       setActiveTab("type");
     } catch (err) {
-      setDictateMsg(errorMessage(err, "Could not dictate right now."));
+      setDictateMsg(errorMessage(err, t("genericError")));
     } finally {
       setDictateBusy(false);
     }
@@ -510,7 +510,13 @@ export const VoiceRecorderStage: React.FC = () => {
   const dashOffset = circumference * (1 - progress);
 
   return (
-    <section className="rounded-3xl border surface-sheet px-5 sm:px-9 py-7 sm:py-10">
+    <section
+      className="rounded-3xl border surface-sheet px-5 sm:px-9 py-7 sm:py-10"
+      data-busy={
+        micStarting || recording || saveStep === "understanding" || dictating || dictateBusy ||
+        photoReading || photoSaving || photoPreview !== null || dubBusy
+      }
+    >
       {/* Top date + greeting + streak */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -536,12 +542,12 @@ export const VoiceRecorderStage: React.FC = () => {
               style={{
                 backgroundColor: "var(--warm-soft)",
                 borderColor: "color-mix(in srgb, var(--warm) 30%, transparent)",
-                color: "var(--warm)",
+                color: "var(--warm-text)",
               }}
             >
               <Flame className="w-3.5 h-3.5" />
               <Counter value={streak} className="font-semibold" />
-              <span>{streak === 1 ? "day" : "days"}</span>
+              <span>{t("statStreak")}</span>
             </div>
           </ClickSpark>
         )}
@@ -551,15 +557,16 @@ export const VoiceRecorderStage: React.FC = () => {
       <div
         className="mt-5 inline-flex flex-wrap items-center gap-1.5 sm:gap-2 rounded-full border surface-well px-3 py-1.5"
         role="group"
-        aria-label="Last 7 days recording rhythm"
+        aria-label={t("moodTitle")}
       >
         {rhythmDays.map((d) => {
           const title = d.mood
             ? `${d.fullDate} — ${t(MOODS[d.mood].labelKey)}`
-            : `${d.fullDate} — no entry yet`;
+            : `${d.fullDate} — ${t("calEmptyDay")}`;
           return (
             <div
               key={d.iso}
+              role="img"
               title={title}
               aria-label={title}
               className="flex items-center gap-1.5 px-1.5 py-0.5 rounded-full text-[11px] font-medium"
@@ -660,7 +667,7 @@ export const VoiceRecorderStage: React.FC = () => {
               onClick={toggleMainRecording}
               disabled={micDisabled}
               aria-pressed={recording}
-              aria-label={t("micAria")}
+              aria-label={t(recording ? "micStop" : "micAria")}
               className="relative z-10 w-24 h-24 rounded-full flex flex-col items-center justify-center gap-1 transition-transform active:scale-95 cursor-pointer disabled:cursor-default disabled:opacity-70"
               style={{
                 background: saveStep === "saved" ? "var(--sage)" : "var(--orb-grad)",
@@ -741,7 +748,7 @@ export const VoiceRecorderStage: React.FC = () => {
         </p>
 
         {micMsg && (
-          <p role="status" className="mt-2 text-sm font-medium" style={{ color: "var(--record)" }}>
+          <p role="status" className="mt-2 text-sm font-medium" style={{ color: "var(--danger)" }}>
             {micMsg}
           </p>
         )}
@@ -824,6 +831,7 @@ export const VoiceRecorderStage: React.FC = () => {
               id="typedInput"
               rows={3}
               maxLength={4000}
+              aria-label={t("typedLabel")}
               value={typedText}
               onChange={(e) => {
                 setTypedText(e.target.value);
@@ -867,6 +875,7 @@ export const VoiceRecorderStage: React.FC = () => {
                 </label>
                 <textarea
                   rows={2}
+                  aria-label={t("cleanCopyLabel")}
                   value={cleanCopy}
                   onChange={(e) => setCleanCopy(e.target.value)}
                   className="w-full rounded-xl border p-3 text-sm"
@@ -896,7 +905,7 @@ export const VoiceRecorderStage: React.FC = () => {
                 className="px-5 py-2 rounded-full text-sm font-semibold cursor-pointer disabled:opacity-50"
                 style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
               >
-                {savingTyped ? "Saving…" : t("saveEntry") || "Save entry"}
+                {savingTyped ? t("saving") : t("saveEntry") || "Save entry"}
               </button>
             </div>
           </form>
@@ -944,7 +953,7 @@ export const VoiceRecorderStage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-2.5">
               <label
                 aria-disabled={photoReading || photoSaving}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold ${
+                className={`relative inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold focus-within:ring-2 focus-within:ring-[var(--accent)] focus-within:ring-offset-2 focus-within:ring-offset-[var(--bg)] ${
                   photoReading || photoSaving ? "opacity-50" : "cursor-pointer"
                 }`}
                 style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
@@ -957,7 +966,7 @@ export const VoiceRecorderStage: React.FC = () => {
                   capture="environment"
                   disabled={photoReading || photoSaving}
                   onChange={handlePhotoChange}
-                  className="hidden"
+                  className="sr-only"
                 />
               </label>
 
@@ -984,7 +993,7 @@ export const VoiceRecorderStage: React.FC = () => {
             {photoPreview && (
               <div className="space-y-3 pt-2">
                 {photoPreview.partial && (
-                  <p role="status" className="text-xs font-medium" style={{ color: "var(--record)" }}>
+                  <p role="status" className="text-xs font-medium" style={{ color: "var(--danger)" }}>
                     {t("photoPartial")}
                   </p>
                 )}
@@ -994,6 +1003,7 @@ export const VoiceRecorderStage: React.FC = () => {
                 <textarea
                   rows={5}
                   maxLength={4000}
+                  aria-label={t("photoPreviewLabel")}
                   value={photoEditText}
                   onChange={(e) => setPhotoEditText(e.target.value)}
                   className="w-full rounded-xl border p-3 text-sm leading-relaxed"
@@ -1007,7 +1017,7 @@ export const VoiceRecorderStage: React.FC = () => {
                     className="px-4 py-2 rounded-full text-sm font-semibold cursor-pointer disabled:opacity-50"
                     style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
                   >
-                    {photoSaving ? "Saving…" : t("photoConfirm")}
+                    {photoSaving ? t("saving") : t("photoConfirm")}
                   </button>
                   <button
                     type="button"
@@ -1049,7 +1059,7 @@ export const VoiceRecorderStage: React.FC = () => {
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <label
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold border cursor-pointer"
+                className="relative inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold border cursor-pointer focus-within:ring-2 focus-within:ring-[var(--accent)]"
                 style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink)" }}
               >
                 <Upload className="w-3.5 h-3.5" />
@@ -1058,7 +1068,7 @@ export const VoiceRecorderStage: React.FC = () => {
                   type="file"
                   accept="audio/*"
                   onChange={(e) => setDubFile(e.target.files?.[0] || null)}
-                  className="hidden"
+                  className="sr-only"
                 />
               </label>
               <select

@@ -43,9 +43,9 @@ export const Counter: React.FC<CounterProps> = ({
     const controls = animate(from, value, {
       duration,
       ease: [0.22, 1, 0.36, 1],
-      onUpdate: (latest) => setDisplay(latest),
-      onComplete: () => {
-        prevRef.current = value;
+      onUpdate: (latest) => {
+        prevRef.current = latest; // an interrupted count carries on from here
+        setDisplay(latest);
       },
     });
     return () => controls.stop();

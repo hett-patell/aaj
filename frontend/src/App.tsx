@@ -3,6 +3,7 @@ import { MotionConfig } from "motion/react";
 import { AajProvider, useAaj } from "./context/AajContext";
 import { AppShell } from "./components/AppShell";
 import { EntryDetailModal } from "./components/EntryDetailModal";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { PrivacyModal } from "./components/PrivacyModal";
 import { TodayPage } from "./pages/TodayPage";
 
@@ -31,34 +32,21 @@ const PaperGrain: React.FC = () => (
 );
 
 const AajRouter: React.FC = () => {
-  const { route } = useAaj();
-  const isLanding =
-    typeof window !== "undefined" &&
-    (window.location.pathname === "/landing" || window.location.pathname === "/landing.html");
-
-  if (isLanding) {
-    return (
-      <>
-        <PaperGrain />
-        <Suspense fallback={<LoadingFallback />}>
-          <LandingPage />
-        </Suspense>
-      </>
-    );
-  }
-
+  const { route, t } = useAaj();
   return (
     <>
       <PaperGrain />
       <AppShell>
-        <Suspense fallback={<LoadingFallback />}>
-          {route === "today" && <TodayPage />}
-          {route === "calendar" && <CalendarPage />}
-          {route === "insights" && <InsightsPage />}
-          {route === "person" && <PersonPage />}
-          {route === "letter" && <LetterPage />}
-          {route === "settings" && <SettingsPage />}
-        </Suspense>
+        <ErrorBoundary resetKey={route} message={t("genericError")} reloadLabel={t("retry")}>
+          <Suspense fallback={<LoadingFallback />}>
+            {route === "today" && <TodayPage />}
+            {route === "calendar" && <CalendarPage />}
+            {route === "insights" && <InsightsPage />}
+            {route === "person" && <PersonPage />}
+            {route === "letter" && <LetterPage />}
+            {route === "settings" && <SettingsPage />}
+          </Suspense>
+        </ErrorBoundary>
       </AppShell>
       <EntryDetailModal />
       <PrivacyModal />
@@ -66,11 +54,27 @@ const AajRouter: React.FC = () => {
   );
 };
 
-export const App: React.FC = () => (
+/** The landing page sits outside the provider: just visiting it must not create a diary. */
+const Landing: React.FC = () => (
+  <>
+    <PaperGrain />
+    <ErrorBoundary message="This page could not load. Check your connection and try again." reloadLabel="Reload">
+      <Suspense fallback={<LoadingFallback />}>
+        <LandingPage />
+      </Suspense>
+    </ErrorBoundary>
+  </>
+);
+
+export const App: React.FC<{ landing?: boolean }> = ({ landing = false }) => (
   <MotionConfig reducedMotion="user">
-    <AajProvider>
-      <AajRouter />
-    </AajProvider>
+    {landing ? (
+      <Landing />
+    ) : (
+      <AajProvider>
+        <AajRouter />
+      </AajProvider>
+    )}
   </MotionConfig>
 );
 

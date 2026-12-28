@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Search, Sparkles, X } from "lucide-react";
 import { useAaj } from "../context/AajContext";
 import { EntryCard } from "../components/EntryCard";
@@ -10,7 +10,7 @@ import type { DiaryEntry, MoodKey } from "../types/aaj";
 import { LANG_INFO } from "../data/languages";
 
 export const CalendarPage: React.FC = () => {
-  const { entries, hasOnlySamples, ensurePrivacy, lang, t, health, openEntryModal } = useAaj();
+  const { entries, hasOnlySamples, ensurePrivacy, lang, t, health } = useAaj();
   const todayIso = diaryDate(0);
   const [todayY, todayM] = todayIso.split("-").map(Number);
 
@@ -21,8 +21,10 @@ export const CalendarPage: React.FC = () => {
   const [query, setQuery] = useState("");
   const [semantic, setSemantic] = useState(false);
   const [searching, setSearching] = useState(false);
-  const [searchResults, setSearchResults] = useState<DiaryEntry[] | null>(null);
-  const [searchError, setSearchError] = useState("");
+  const [searchHits, setSearchHits] = useState<DiaryEntry[] | null>(null);
+  const [searchedFor, setSearchedFor] = useState("");
+  // Entries that existed when the search ran: one missing now has been deleted.
+  const knownIdsRef = useRef<Set<string>>(new Set());
 
   const semanticAvailable = health?.features?.semantic_search !== false;
 
@@ -76,26 +78,26 @@ export const CalendarPage: React.FC = () => {
     ev.preventDefault();
     const q = query.trim();
     if (!q) {
-      setSearchResults(null);
-      setSearchError("");
+      setSearchHits(null);
       return;
     }
     const runSearch = async () => {
       setSearching(true);
-      setSearchError("");
+      knownIdsRef.current = new Set(entries.map((e) => e.id));
+      setSearchedFor(q);
       try {
         if (semantic && semanticAvailable) {
           const res = await aajApi.semanticSearch(q, hasOnlySamples);
-          setSearchResults(res.entries || []);
+          setSearchHits(res.entries || []);
         } else {
           const res = await aajApi.entries(q);
-          setSearchResults(res.entries || []);
+          setSearchHits(res.entries || []);
         }
       } catch {
         // Local fallback search
         const low = q.toLowerCase();
         const pool = hasOnlySamples ? entries : entries.filter((e) => !e.is_sample);
-        setSearchResults(
+        setSearchHits(
           pool.filter((e) =>
             `${e.title || ""} ${e.transcript} ${e.summary || ""}`.toLowerCase().includes(low)
           )
@@ -115,9 +117,19 @@ export const CalendarPage: React.FC = () => {
 
   const clearSearch = () => {
     setQuery("");
-    setSearchResults(null);
-    setSearchError("");
+    setSearchHits(null);
   };
+
+  // Results follow edits and deletes made while they are on screen.
+  const searchResults = useMemo(() => {
+    if (!searchHits) return null;
+    const live = new Map(entries.map((e) => [e.id, e]));
+    return searchHits.flatMap((hit) => {
+      const now = live.get(hit.id);
+      if (now) return [{ ...now, similarity: hit.similarity }];
+      return knownIdsRef.current.has(hit.id) ? [] : [hit];
+    });
+  }, [searchHits, entries]);
 
   const displayedEntries = useMemo(() => {
     if (searchResults !== null) return searchResults;
@@ -127,10 +139,15 @@ export const CalendarPage: React.FC = () => {
 
   const listHeading =
     searchResults !== null
-      ? `Search results (${searchResults.length})`
+      ? searchResults.length === 1
+        ? t("calSearchTitleOne", { q: searchedFor })
+        : t("calSearchTitle", { n: searchResults.length, q: searchedFor })
       : selectedDate
-      ? fmtDate(selectedDate, lang)
-      : t("calShowAll") || "All entries";
+      ? t("calDayTitle", { date: fmtDate(selectedDate, lang) })
+      : t("calAllTitle");
+
+  // 1 Jan 2023 was a Sunday, matching the first column.
+  const weekdays = Array.from({ length: 7 }, (_, i) => fmtDate(`2023-01-0${i + 1}`, lang, { weekday: "short" }));
 
   const isCurrentMonth = viewYear === todayY && viewMonth === todayM;
 
@@ -195,10 +212,11 @@ export const CalendarPage: React.FC = () => {
           <button
             type="submit"
             disabled={searching}
-            className="h-11 px-5 rounded-xl text-sm font-semibold cursor-pointer"
+            aria-busy={searching}
+            className="h-11 px-5 rounded-xl text-sm font-semibold cursor-pointer disabled:opacity-50"
             style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
           >
-            {searching ? "Searching…" : t("searchBtn")}
+            {t("searchBtn")}
           </button>
         </div>
 
@@ -210,13 +228,8 @@ export const CalendarPage: React.FC = () => {
               onChange={(e) => setSemantic(e.target.checked)}
             />
             <Sparkles className="w-3.5 h-3.5" style={{ color: "var(--accent)" }} />
-            <span>Search by meaning across scripts</span>
+            <span>{t("searchMeaning")}</span>
           </label>
-        )}
-        {searchError && (
-          <p className="text-xs" style={{ color: "var(--record)" }}>
-            {searchError}
-          </p>
         )}
       </form>
 
@@ -248,7 +261,7 @@ export const CalendarPage: React.FC = () => {
                   className="text-xs font-medium px-2 py-0.5 rounded-full cursor-pointer"
                   style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
                 >
-                  {t("calToday") || "Today"}
+                  {t("calToday")}
                 </button>
               )}
             </div>
@@ -271,7 +284,7 @@ export const CalendarPage: React.FC = () => {
                 className="h-2 w-full rounded-full overflow-hidden flex gap-0.5"
                 style={{ backgroundColor: "var(--surface-well)" }}
                 role="img"
-                aria-label={`Mood balance for ${monthLabel}: ${MOOD_ORDER
+                aria-label={`${t("moodTitle")}, ${monthLabel}: ${MOOD_ORDER
                   .filter((m) => monthMoodCounts.counts[m] > 0)
                   .map((m) => `${monthMoodCounts.counts[m]} ${t(MOODS[m].labelKey)}`)
                   .join(", ")}`}
@@ -290,10 +303,7 @@ export const CalendarPage: React.FC = () => {
                   );
                 })}
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]" style={{ color: "var(--ink-faint)" }}>
-                <span>
-                  {monthMoodCounts.total} {monthMoodCounts.total === 1 ? "entry" : "entries"} this month
-                </span>
+              <div className="flex flex-wrap items-center justify-end gap-2 text-[10px]" style={{ color: "var(--ink-faint)" }}>
                 <div className="flex items-center gap-2">
                   {MOOD_ORDER.map((m) =>
                     monthMoodCounts.counts[m] > 0 ? (
@@ -308,15 +318,15 @@ export const CalendarPage: React.FC = () => {
             </div>
           )}
 
-          <div className="grid grid-cols-7 text-center text-[11px] font-medium mb-2" style={{ color: "var(--ink-faint)" }}>
-            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+          <div className="grid grid-cols-7 text-center text-[11px] font-medium mb-2" style={{ color: "var(--ink-faint)" }} aria-hidden="true">
+            {weekdays.map((d) => (
               <div key={d} className="py-1">
                 {d}
               </div>
             ))}
           </div>
 
-          <div className="grid grid-cols-7 gap-1" role="grid">
+          <div className="grid grid-cols-7 gap-1" role="group" aria-label={monthLabel}>
             {calendarCells.map((cell, idx) => {
               if (!cell.iso || !cell.day) {
                 return <div key={`blank-${idx}`} className="h-10" />;
@@ -330,8 +340,14 @@ export const CalendarPage: React.FC = () => {
                 <button
                   key={cell.iso}
                   type="button"
+                  aria-label={
+                    fmtDate(cell.iso, lang, { weekday: "long", day: "numeric", month: "long", year: "numeric" }) +
+                    (topMood ? `, ${t(MOODS[topMood].labelKey)}` : "")
+                  }
+                  aria-pressed={isSelected}
+                  aria-current={isToday ? "date" : undefined}
                   onClick={() => {
-                    setSearchResults(null);
+                    setSearchHits(null);
                     setSelectedDate(isSelected ? null : cell.iso);
                   }}
                   className="h-10 rounded-xl flex flex-col items-center justify-center gap-0.5 text-sm transition-colors cursor-pointer relative"
@@ -372,7 +388,7 @@ export const CalendarPage: React.FC = () => {
                 className="text-xs font-medium px-3 py-1 rounded-full border cursor-pointer"
                 style={{ borderColor: "var(--border)", color: "var(--ink-soft)" }}
               >
-                {t("calShowAll") || "Show all"}
+                {t("calShowAll")}
               </button>
             )}
           </div>
@@ -382,7 +398,6 @@ export const CalendarPage: React.FC = () => {
               items={displayedEntries}
               keyExtractor={(e) => e.id}
               enableArrowNavigation
-              onSelect={(entry) => openEntryModal(entry.id)}
               renderItem={(entry) => <EntryCard entry={entry} highlightDate />}
             />
           ) : (
@@ -391,8 +406,10 @@ export const CalendarPage: React.FC = () => {
               style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink-soft)" }}
             >
               {searchResults !== null
-                ? "No entries matched your search."
-                : "No entries on this day yet."}
+                ? t("calEmptySearch", { q: searchedFor })
+                : selectedDate
+                ? t("calEmptyDay")
+                : t("calEmptyAll")}
             </div>
           )}
         </div>

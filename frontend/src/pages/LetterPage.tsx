@@ -37,12 +37,6 @@ import { ClickSpark } from "../components/bits/ClickSpark";
 import { ElasticSlider } from "../components/bits/ElasticSlider";
 import type { AskResponse } from "../types/aaj";
 
-const STARTER_QUESTIONS = [
-  "What was the best part of this week?",
-  "When did I last talk to family?",
-  "What gave me energy recently?",
-];
-
 export const LetterPage: React.FC = () => {
   const { entries, hasOnlySamples, lang, t, resolvedTheme, openEntryModal, showToast, ensurePrivacy } = useAaj();
 
@@ -90,8 +84,9 @@ export const LetterPage: React.FC = () => {
     drawShareCard(
       canvasRef.current,
       shareExcerpt,
-      `From ${letterCount || entries.length} entries this week`,
-      resolvedTheme === "dark"
+      t("letterMeta", { n: letterCount || entries.length }),
+      resolvedTheme === "dark",
+      t("shareCardFooter")
     );
   };
 
@@ -106,7 +101,7 @@ export const LetterPage: React.FC = () => {
     return () => {
       stale = true;
     };
-  }, [shareOpen, shareExcerpt, letterCount, entries.length, resolvedTheme]);
+  }, [shareOpen, shareExcerpt, letterCount, entries.length, resolvedTheme, t]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -184,7 +179,7 @@ export const LetterPage: React.FC = () => {
       // AbortError only means another chunk was loaded before this one started.
       if (err instanceof DOMException && err.name === "AbortError") return;
       setPlaying(false);
-      showToast("Could not play audio.");
+      showToast(t("letterNoAudio"));
     });
   };
 
@@ -251,14 +246,17 @@ export const LetterPage: React.FC = () => {
     await loadShareAssets(shareExcerpt);
     drawCard();
     const blob = await canvasToBlob(canvasRef.current);
-    if (!blob) return;
+    if (!blob) {
+      showToast(t("shareFailed"));
+      return;
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = "aaj-letter-card.png";
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showToast("Downloaded PNG card");
+    showToast(t("shareDone"));
   };
 
   const handleNativeShare = async () => {
@@ -266,7 +264,10 @@ export const LetterPage: React.FC = () => {
     await loadShareAssets(shareExcerpt);
     drawCard();
     const blob = await canvasToBlob(canvasRef.current);
-    if (!blob) return;
+    if (!blob) {
+      showToast(t("shareFailed"));
+      return;
+    }
     const file = new File([blob], "aaj-letter-card.png", { type: "image/png" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
@@ -290,7 +291,8 @@ export const LetterPage: React.FC = () => {
         const res = await aajApi.ask(q, hasOnlySamples);
         setAskResult(res);
       } catch {
-        setAskResult(runLocalAsk(entries, q));
+        const local = runLocalAsk(entries, q);
+        setAskResult(local.citations?.length ? local : { ...local, answer: t("askNoMatch") });
       } finally {
         setAsking(false);
       }
@@ -314,7 +316,7 @@ export const LetterPage: React.FC = () => {
       if (data.question || data.transcript) setAskQuery(data.question || data.transcript || "");
       setAskResult(data);
     } catch (err) {
-      showToast(errorMessage(err, "Could not process voice question."));
+      showToast(errorMessage(err, t("genericError")));
     } finally {
       setAsking(false);
     }
@@ -348,7 +350,7 @@ export const LetterPage: React.FC = () => {
         setAskRecording(true);
       } catch (err) {
         const denied = err instanceof Error && err.name === "NotAllowedError";
-        showToast(denied ? t("micDenied") : err instanceof Error ? err.message : "Could not access microphone.");
+        showToast(denied ? t("micDenied") : errorMessage(err, t("noMic")));
       } finally {
         askBusyRef.current = false;
       }
@@ -356,7 +358,7 @@ export const LetterPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8" data-busy={generating || asking || askRecording || letterText !== ""}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-serif-editorial text-3xl font-normal" style={{ color: "var(--ink)" }}>
           {t("letterTitle")}
@@ -410,7 +412,7 @@ export const LetterPage: React.FC = () => {
                   className="px-6 py-2.5 rounded-full text-sm font-semibold cursor-pointer disabled:opacity-50"
                   style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
                 >
-                  {generating ? "Writing your letter…" : t("letterGen")}
+                  {generating ? t("letterWriting") : t("letterGen")}
                 </button>
               </ClickSpark>
               {notEnough && (
@@ -430,16 +432,17 @@ export const LetterPage: React.FC = () => {
           <div className="space-y-6">
             <div className="flex items-center justify-between gap-3">
               <p className="text-xs font-medium" style={{ color: "var(--ink-faint)" }}>
-                Gathered from {letterCount} {letterCount === 1 ? "entry" : "entries"}
+                {t("letterMeta", { n: letterCount })}
               </p>
               <img src="/logo.png" alt="" width={34} height={34} className="rounded-lg opacity-85" aria-hidden="true" />
             </div>
 
             <div className="font-serif-editorial text-lg sm:text-[1.18rem] leading-[1.8] max-w-[64ch] space-y-4" style={{ color: "var(--ink)" }}>
               {letterText.split(/\n{2,}/).map((para, idx) => {
-                const isLatinStart = idx === 0 && /^[A-Za-z]/.test(para.trim());
+                // A one-line salutation is too short to wrap round a drop cap.
+                const dropcap = idx === 0 && para.trim().length >= 80 && /^[A-Za-z]/.test(para.trim());
                 return (
-                  <p key={idx} className={`whitespace-pre-wrap ${isLatinStart ? "letter-dropcap" : ""}`}>
+                  <p key={idx} className={`whitespace-pre-wrap ${dropcap ? "letter-dropcap" : ""}`}>
                     {para}
                   </p>
                 );
@@ -498,7 +501,7 @@ export const LetterPage: React.FC = () => {
                 style={{ borderColor: "var(--border)", color: "var(--ink)" }}
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                {generating ? "Writing…" : t("letterRegen")}
+                {generating ? t("letterWriting") : t("letterRegen")}
               </button>
               <button
                 type="button"
@@ -516,7 +519,7 @@ export const LetterPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => printWeeklyLetter(letterText, `From ${letterCount} entries`, lang)}
+                onClick={() => printWeeklyLetter(letterText, t("letterMeta", { n: letterCount }), lang)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium border cursor-pointer"
                 style={{ borderColor: "var(--border)", color: "var(--ink)" }}
               >
@@ -572,6 +575,8 @@ export const LetterPage: React.FC = () => {
                     ref={canvasRef}
                     width={1080}
                     height={1350}
+                    role="img"
+                    aria-label={t("shareCanvasAria")}
                     className="w-full h-auto rounded-xl border shadow-sm"
                     style={{ borderColor: "var(--border)" }}
                   />
@@ -623,12 +628,12 @@ export const LetterPage: React.FC = () => {
             {t("askTitle")}
           </h2>
           <p className="text-sm mt-1" style={{ color: "var(--ink-soft)" }}>
-            Ask in any language. Every answer cites the exact entry it came from.
+            {t("askHint")}
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {STARTER_QUESTIONS.map((q) => (
+          {[t("askEx1"), t("askEx2"), t("askEx3")].map((q) => (
             <button
               key={q}
               type="button"
@@ -667,7 +672,7 @@ export const LetterPage: React.FC = () => {
             className="h-11 px-5 rounded-xl text-sm font-semibold cursor-pointer disabled:opacity-50"
             style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
           >
-            {asking ? "Checking…" : t("askBtn")}
+            {asking ? t("askThinking") : t("askBtn")}
           </button>
           <button
             type="button"
@@ -682,7 +687,7 @@ export const LetterPage: React.FC = () => {
             }}
           >
             {askRecording ? <Square className="w-4 h-4 fill-current" /> : <Mic className="w-4 h-4" />}
-            <span>{askRecording ? "Stop" : "Voice"}</span>
+            <span>{askRecording ? t("dictateStop") : t("askMic")}</span>
           </button>
         </form>
 
@@ -694,7 +699,7 @@ export const LetterPage: React.FC = () => {
             {hasOnlySamples && (
               <span
                 className="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-medium"
-                style={{ backgroundColor: "var(--warm-soft)", color: "var(--warm)" }}
+                style={{ backgroundColor: "var(--warm-soft)", color: "var(--warm-text)" }}
               >
                 {t("sampleTag")}
               </span>
@@ -712,7 +717,7 @@ export const LetterPage: React.FC = () => {
                     className="px-3 py-1 rounded-full text-xs font-medium border cursor-pointer hover:underline"
                     style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--accent)" }}
                   >
-                    {c.entry_date} {c.title ? `— ${c.title}` : ""}
+                    {fmtDate(c.entry_date, lang, { day: "numeric", month: "short", year: "numeric" })} {c.title ? `— ${c.title}` : ""}
                   </button>
                 ))}
               </div>

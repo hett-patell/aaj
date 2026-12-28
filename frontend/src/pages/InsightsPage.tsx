@@ -6,16 +6,19 @@ import { diaryDate, fmtDate } from "../utils/dates";
 import { computeLocalInsights, firstGrapheme, MOOD_ORDER, MOODS, moodOf } from "../utils/entries";
 import { Counter } from "../components/bits/Counter";
 import { SpotlightCard } from "../components/bits/SpotlightCard";
+import type { UiLang } from "../data/i18n";
+import { langName } from "../data/languages";
 import type { DiaryEntry, InsightsResponse, MoodKey } from "../types/aaj";
 
 const MoodCurveChart: React.FC<{
   series: NonNullable<InsightsResponse["mood_series"]>;
+  lang: UiLang;
   t: (key: string) => string;
-}> = ({ series, t }) => {
+}> = ({ series, lang, t }) => {
   if (series.length < 2) {
     return (
       <p className="text-sm py-6 text-center" style={{ color: "var(--ink-faint)" }}>
-        Speak on a couple more days to see your mood rhythm unfold here.
+        {t("moodEmpty")}
       </p>
     );
   }
@@ -39,7 +42,7 @@ const MoodCurveChart: React.FC<{
 
   return (
     <div className="w-full overflow-x-auto">
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-36" role="img" aria-label="Recent mood curve">
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-36" role="img" aria-label={t("moodTitle")}>
         <defs>
           <linearGradient id="moodFill" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.22" />
@@ -66,14 +69,14 @@ const MoodCurveChart: React.FC<{
         {points.map((p) => (
           <g key={p.date}>
             <circle cx={p.x} cy={p.y} r="4.5" fill="var(--surface)" stroke="var(--accent)" strokeWidth="2.2">
-              <title>{`${p.date}: ${t(MOODS[p.mood].labelKey)}`}</title>
+              <title>{`${fmtDate(p.date, lang)}: ${t(MOODS[p.mood].labelKey)}`}</title>
             </circle>
           </g>
         ))}
       </svg>
       <div className="flex justify-between text-[11px] px-1" style={{ color: "var(--ink-faint)" }}>
-        <span>{series[0].date}</span>
-        <span>{series[series.length - 1].date}</span>
+        <span>{fmtDate(series[0].date, lang, { day: "numeric", month: "short" })}</span>
+        <span>{fmtDate(series[series.length - 1].date, lang, { day: "numeric", month: "short" })}</span>
       </div>
     </div>
   );
@@ -114,6 +117,9 @@ export const InsightsPage: React.FC = () => {
 
   const localFallback = useMemo(() => computeLocalInsights(personalEntries), [personalEntries]);
   const insights = data || localFallback;
+  const week = useMemo(() => computeLocalInsights(personalEntries, 7), [personalEntries]);
+  const weekCount = week.entry_count ?? 0;
+  const weekPerson = week.top_people?.[0];
   const topPeople = insights.top_people || [];
   const topThemes = insights.top_themes || [];
   const topWins = insights.top_wins?.length ? insights.top_wins : localFallback.top_wins || [];
@@ -162,7 +168,7 @@ export const InsightsPage: React.FC = () => {
             {t("insightsTitle")}
           </h1>
           <p className="text-sm mt-1" style={{ color: "var(--ink-soft)" }}>
-            Patterns drawn only from what you actually said over the last 30 days.
+            {t("insightsLede")}
           </p>
         </div>
       </div>
@@ -171,7 +177,7 @@ export const InsightsPage: React.FC = () => {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <SpotlightCard className="rounded-2xl border surface-sheet p-4 sm:p-5">
           <p className="text-xs font-medium" style={{ color: "var(--ink-faint)" }}>
-            Entries recorded
+            {t("statEntries")}
           </p>
           <p className="font-serif-editorial text-3xl mt-1" style={{ color: "var(--ink)" }}>
             <Counter value={insights.entry_count ?? personalEntries.length} />
@@ -180,20 +186,17 @@ export const InsightsPage: React.FC = () => {
 
         <SpotlightCard className="rounded-2xl border surface-sheet p-4 sm:p-5">
           <p className="text-xs font-medium flex items-center gap-1" style={{ color: "var(--ink-faint)" }}>
-            <Flame className="w-3.5 h-3.5" style={{ color: "var(--warm)" }} />
-            Current streak
+            <Flame className="w-3.5 h-3.5" style={{ color: "var(--warm-text)" }} />
+            {t("statStreak")}
           </p>
           <p className="font-serif-editorial text-3xl mt-1" style={{ color: "var(--ink)" }}>
-            <Counter value={insights.streak ?? 0} />{" "}
-            <span className="text-base font-sans font-normal" style={{ color: "var(--ink-faint)" }}>
-              {insights.streak === 1 ? "day" : "days"}
-            </span>
+            <Counter value={insights.streak ?? 0} />
           </p>
         </SpotlightCard>
 
         <SpotlightCard className="rounded-2xl border surface-sheet p-4 sm:p-5">
           <p className="text-xs font-medium" style={{ color: "var(--ink-faint)" }}>
-            People mentioned
+            {t("detailPeople")}
           </p>
           <p className="font-serif-editorial text-3xl mt-1" style={{ color: "var(--ink)" }}>
             <Counter value={topPeople.length} />
@@ -203,16 +206,13 @@ export const InsightsPage: React.FC = () => {
         <SpotlightCard className="rounded-2xl border surface-sheet p-4 sm:p-5">
           <p className="text-xs font-medium flex items-center gap-1" style={{ color: "var(--ink-faint)" }}>
             <Clock className="w-3.5 h-3.5" style={{ color: "var(--accent)" }} />
-            Minutes spoken
+            {t("statMinutes")}
           </p>
           <p className="font-serif-editorial text-3xl mt-1" style={{ color: "var(--ink)" }}>
             <Counter
               value={totalMinutesSpoken}
               decimals={totalMinutesSpoken > 0 && totalMinutesSpoken < 10 ? 1 : 0}
-            />{" "}
-            <span className="text-base font-sans font-normal" style={{ color: "var(--ink-faint)" }}>
-              min
-            </span>
+            />
           </p>
         </SpotlightCard>
       </div>
@@ -225,22 +225,22 @@ export const InsightsPage: React.FC = () => {
         >
           <div className="space-y-1">
             <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
-              30-day mood tapestry
+              {t("tapestryTitle")}
             </h2>
             <p className="text-xs min-h-[1.25rem]" style={{ color: "var(--ink-soft)" }}>
               {hoveredDay
                 ? hoveredDay.entry
                   ? `${hoveredDay.label} · ${t(MOODS[hoveredDay.mood!].labelKey)}${hoveredDay.entry.title ? ` — ${hoveredDay.entry.title}` : ""}`
-                  : `${hoveredDay.label} · No entry`
-                : "Tap or hover a swatch to inspect a day."}
+                  : `${hoveredDay.label} · ${t("calEmptyDay")}`
+                : t("tapestryHint")}
             </p>
           </div>
 
-          <div className="grid grid-cols-6 gap-2" role="group" aria-label="Last 30 days mood tapestry">
+          <div className="grid grid-cols-6 gap-2" role="group" aria-label={t("tapestryTitle")}>
             {tapestryDays.map((day) => {
               const label = day.entry
                 ? `${day.label}: ${t(MOODS[day.mood!].labelKey)}${day.entry.title ? ` — ${day.entry.title}` : ""}`
-                : `${day.label}: no entry`;
+                : `${day.label}: ${t("calEmptyDay")}`;
               return (
                 <button
                   key={day.iso}
@@ -281,32 +281,36 @@ export const InsightsPage: React.FC = () => {
           contentClassName="space-y-3"
         >
           <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
-            How your days felt
+            {t("moodTitle")}
           </h2>
-          <MoodCurveChart series={insights.mood_series || []} t={t} />
+          <MoodCurveChart series={insights.mood_series || []} lang={lang} t={t} />
         </SpotlightCard>
       </div>
 
       {/* Weekly insight + languages */}
-      {(topPeople.length > 0 || topThemes.length > 0 || (insights.languages || []).length > 0) && (
+      {(weekCount > 0 || (insights.languages || []).length > 0) && (
         <div className="grid md:grid-cols-2 gap-5">
-          <section className="rounded-2xl border surface-sheet p-5 sm:p-6 space-y-2">
-            <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>This week, in a sentence</h2>
-            <p className="text-sm leading-relaxed" style={{ color: "var(--ink-soft)" }}>
-              {topPeople[0] ? <>You kept mentioning <strong>{topPeople[0].name}</strong> ({topPeople[0].count}×)</> : "Your days are taking shape"}
-              {topThemes[0] ? <>, and <strong>{topThemes[0].name}</strong> ran through them ({topThemes[0].count}×).</> : "."}
-            </p>
-            {(topPeople[0]?.quote || topThemes[0]?.quote) && (
-              <p className="text-xs italic" style={{ color: "var(--ink-faint)" }}>“{topPeople[0]?.quote || topThemes[0]?.quote}”</p>
-            )}
-          </section>
+          {weekCount > 0 && (
+            <section className="rounded-2xl border surface-sheet p-5 sm:p-6 space-y-2">
+              <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
+                {t("weeklyInsightTitle")}
+              </h2>
+              <p className="text-sm leading-relaxed" style={{ color: "var(--ink-soft)" }}>
+                {t("weeklyInsightBody", { n: weekCount, d: (week.mood_series || []).length })}{" "}
+                {weekPerson && t("weeklyInsightPerson", { name: weekPerson.name, k: weekPerson.count })}
+              </p>
+              {weekPerson?.quote && (
+                <p className="text-xs italic" style={{ color: "var(--ink-faint)" }}>“{weekPerson.quote}”</p>
+              )}
+            </section>
+          )}
           {(insights.languages || []).length > 0 && (
             <section className="rounded-2xl border surface-sheet p-5 sm:p-6 space-y-3">
-              <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>Languages spoken</h2>
+              <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>{t("languagesTitle")}</h2>
               <div className="flex flex-wrap gap-2">
                 {(insights.languages || []).map((l) => (
                   <span key={l.code} className="px-3 py-1.5 rounded-full text-xs font-medium border" style={{ borderColor: "var(--border)", color: "var(--ink-soft)" }}>
-                    {l.code} · {l.count}
+                    {langName(l.code)} · {l.count}
                   </span>
                 ))}
               </div>
@@ -326,13 +330,13 @@ export const InsightsPage: React.FC = () => {
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Trophy className="w-4 h-4" style={{ color: "var(--warm)" }} />
+              <Trophy className="w-4 h-4" style={{ color: "var(--warm-text)" }} />
               <h2 id="winsJarTitle" className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
-                Small wins jar
+                {t("winsTitle")}
               </h2>
             </div>
             <span className="text-xs font-medium" style={{ color: "var(--ink-faint)" }}>
-              {topWins.length} {topWins.length === 1 ? "highlight" : "highlights"}
+              {topWins.length}
             </span>
           </div>
 
@@ -369,13 +373,13 @@ export const InsightsPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <Users className="w-4 h-4" style={{ color: "var(--accent)" }} />
             <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
-              People in your days
+              {t("peopleTitle")}
             </h2>
           </div>
 
           {topPeople.length === 0 ? (
             <p className="text-sm" style={{ color: "var(--ink-faint)" }}>
-              Names you mention in your entries will appear here.
+              {t("peopleEmpty")}
             </p>
           ) : (
             <div className="grid sm:grid-cols-2 gap-3">
@@ -421,15 +425,15 @@ export const InsightsPage: React.FC = () => {
 
         <section className="md:col-span-5 rounded-2xl border surface-sheet p-5 sm:p-6 space-y-4">
           <div className="flex items-center gap-2">
-            <Tag className="w-4 h-4" style={{ color: "var(--warm)" }} />
+            <Tag className="w-4 h-4" style={{ color: "var(--warm-text)" }} />
             <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
-              Recurring themes
+              {t("themesTitle")}
             </h2>
           </div>
 
           {topThemes.length === 0 ? (
             <p className="text-sm" style={{ color: "var(--ink-faint)" }}>
-              Topics that keep coming up will gather here.
+              {t("themesEmpty")}
             </p>
           ) : (
             <ul className="space-y-3">
@@ -440,7 +444,7 @@ export const InsightsPage: React.FC = () => {
                       {th.name}
                     </span>
                     <span className="text-xs tabular-nums" style={{ color: "var(--ink-faint)" }}>
-                      {th.count} {th.count === 1 ? "entry" : "entries"}
+                      {th.count}×
                     </span>
                   </div>
                   <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: "var(--surface-well)" }}>

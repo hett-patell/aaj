@@ -1,75 +1,39 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React from "react";
 import { motion } from "motion/react";
 
 interface AnimatedListProps<T> {
   items: T[];
   keyExtractor: (item: T) => string;
-  renderItem: (item: T, index: number, isFocused: boolean) => React.ReactNode;
+  renderItem: (item: T, index: number) => React.ReactNode;
+  /** Up and Down move focus between the items' main buttons. */
   enableArrowNavigation?: boolean;
-  onSelect?: (item: T) => void;
   className?: string;
 }
 
-/**
- * Staggered animated list with optional keyboard arrow navigation,
- * inspired by React Bits AnimatedList.
- */
+/** Staggered animated list inspired by React Bits AnimatedList. */
 export function AnimatedList<T>({
   items,
   keyExtractor,
   renderItem,
   enableArrowNavigation = false,
-  onSelect,
   className = "space-y-3",
 }: AnimatedListProps<T>): React.ReactElement {
-  const [focusedIdx, setFocusedIdx] = useState<number>(-1);
-  const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
-
-  useEffect(() => {
-    setFocusedIdx(-1);
-  }, [items.length]);
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLDivElement>) => {
-      if (!enableArrowNavigation || items.length === 0) return;
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setFocusedIdx((prev) => {
-          const next = prev < items.length - 1 ? prev + 1 : 0;
-          itemRefs.current[next]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-          return next;
-        });
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setFocusedIdx((prev) => {
-          const next = prev > 0 ? prev - 1 : items.length - 1;
-          itemRefs.current[next]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-          return next;
-        });
-      } else if (e.key === "Enter" && focusedIdx >= 0 && items[focusedIdx] && onSelect) {
-        const target = e.target as HTMLElement | null;
-        if (target && (target.tagName === "BUTTON" || target.tagName === "A")) return;
-        e.preventDefault();
-        onSelect(items[focusedIdx]);
-      }
-    },
-    [enableArrowNavigation, items, focusedIdx, onSelect]
-  );
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    const rows = Array.from(e.currentTarget.children);
+    const current = rows.findIndex((row) => row.contains(e.target as Node));
+    if (current < 0) return;
+    e.preventDefault();
+    const next = (current + step + rows.length) % rows.length;
+    rows[next].querySelector("button")?.focus();
+  };
 
   return (
-    <div
-      className={className}
-      tabIndex={enableArrowNavigation ? 0 : undefined}
-      onKeyDown={enableArrowNavigation ? handleKeyDown : undefined}
-      role={enableArrowNavigation ? "region" : undefined}
-      aria-label={enableArrowNavigation ? "Entries list (use up and down arrows to move)" : undefined}
-    >
+    <div className={className} onKeyDown={enableArrowNavigation ? handleKeyDown : undefined}>
       {items.map((item, idx) => (
         <motion.div
           key={keyExtractor(item)}
-          ref={(el) => {
-            itemRefs.current[idx] = el;
-          }}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{
@@ -77,9 +41,8 @@ export function AnimatedList<T>({
             delay: Math.min(idx, 6) * 0.045,
             ease: [0.22, 1, 0.36, 1],
           }}
-          className={focusedIdx === idx ? "rounded-2xl ring-2 ring-[var(--accent)] ring-offset-2 ring-offset-[var(--bg)]" : undefined}
         >
-          {renderItem(item, idx, focusedIdx === idx)}
+          {renderItem(item, idx)}
         </motion.div>
       ))}
     </div>

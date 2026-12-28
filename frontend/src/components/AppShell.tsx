@@ -29,6 +29,7 @@ const NAV_ITEMS: Array<{ route: ScreenName; key: string; icon: React.ReactNode }
 const LANG_OPTIONS: Array<{ value: UiLang; label: string }> = [
   { value: "en", label: "English" },
   { value: "gu", label: "ગુજરાતી" },
+  { value: "hi", label: "हिन्दी" },
   { value: "mr", label: "मराठी" },
   { value: "bn", label: "বাংলা" },
   { value: "ta", label: "தமிழ்" },
@@ -142,7 +143,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             {hasOnlySamples && (
               <span
                 className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium"
-                style={{ backgroundColor: "var(--warm-soft)", color: "var(--warm)" }}
+                style={{ backgroundColor: "var(--warm-soft)", color: "var(--warm-text)" }}
               >
                 {t("sampleBadge")}
               </span>
@@ -219,9 +220,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <div className="flex items-center gap-2">
               <WifiOff className="w-4 h-4 shrink-0" style={{ color: "var(--accent)" }} />
               <span>
-                {offline
-                  ? "Working offline with local entries. Recordings will sync when back online."
-                  : `${pendingAudioCount} saved recording${pendingAudioCount > 1 ? "s" : ""} waiting to upload.`}
+                {offline ? t("backendDown") : `${t("pendingKept")} (${pendingAudioCount})`}
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -238,9 +237,9 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                     void discardPendingAudio();
                   }}
                   className="px-3 py-1 rounded-full text-xs font-medium border cursor-pointer"
-                  style={{ borderColor: "var(--border-strong)", color: "var(--record)" }}
+                  style={{ borderColor: "var(--border-strong)", color: "var(--danger)" }}
                 >
-                  {discardArmed ? "Tap again to discard" : t("photoDiscard")}
+                  {discardArmed ? t("deleteArm") : t("photoDiscard")}
                 </button>
               )}
               <button
@@ -250,7 +249,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                {pendingAudioCount > 0 ? "Upload now" : "Retry"}
+                {pendingAudioCount > 0 ? t("retryPending") : t("retry")}
               </button>
             </div>
           </div>
@@ -270,7 +269,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         >
           <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <KeyRound className="w-4 h-4 shrink-0" style={{ color: "var(--warm)" }} />
+              <KeyRound className="w-4 h-4 shrink-0" style={{ color: "var(--warm-text)" }} />
               <span>
                 {t("byokBannerText")}
               </span>
@@ -305,7 +304,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </div>
           <div className="flex items-center gap-4">
             <a href="/landing" className="hover:underline" style={{ color: "var(--ink-soft)" }}>
-              About Aaj
+              {t("aboutLink")}
             </a>
             <button type="button" onClick={openPrivacyModal} className="hover:underline cursor-pointer" style={{ color: "var(--ink-soft)" }}>
               {t("privacyLink")}
@@ -364,7 +363,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </div>
 
           {NAV_ITEMS.slice(2).map((item) => {
-            const active = route === item.route;
+            const active = route === item.route || (route === "person" && item.route === "insights");
             return (
               <button
                 key={item.route}

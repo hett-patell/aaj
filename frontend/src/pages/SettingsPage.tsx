@@ -23,7 +23,6 @@ import {
   getDeviceId,
   getSarvamApiKey,
   loadJSON,
-  saveJSON,
   setChosenVoice,
   isValidDeviceId,
   getLocalEntries,
@@ -31,12 +30,9 @@ import {
 } from "../utils/storage";
 import { chunkSrc, pickRecorderMime } from "../utils/audio";
 import { isSoundEnabled, playSaveChime, setSoundEnabled } from "../utils/sounds";
+import { DEFAULT_REMINDER_TIME, requestReminderPermission, saveReminder } from "../utils/reminder";
 import { printDiaryEntries } from "../utils/print";
 import { LANG_INFO } from "../data/languages";
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-}
 
 export const SettingsPage: React.FC = () => {
   const {
@@ -56,7 +52,11 @@ export const SettingsPage: React.FC = () => {
     restoreDeviceId,
     pendingAudioCount,
     showToast,
+    openPrivacyModal,
+    installAvailable,
+    promptInstall,
   } = useAaj();
+  const installed = window.matchMedia?.("(display-mode: standalone)").matches;
 
   const [sarvamKeyInput, setSarvamKeyInput] = useState(getSarvamApiKey);
   const [showSarvamKey, setShowSarvamKey] = useState(false);
@@ -68,10 +68,9 @@ export const SettingsPage: React.FC = () => {
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const [reminderOn, setReminderOn] = useState(() => loadJSON<boolean>("aaj_reminder_on", false));
-  const [reminderTime, setReminderTime] = useState(() => loadJSON<string>("aaj_reminder_time", "21:30"));
+  const [reminderTime, setReminderTime] = useState(() => loadJSON<string>("aaj_reminder_time", DEFAULT_REMINDER_TIME));
   const [reminderMsg, setReminderMsg] = useState("");
   const [soundsOn, setSoundsOn] = useState(isSoundEnabled);
-  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   const [deviceCode, setDeviceCode] = useState(getDeviceId);
   const [copied, setCopied] = useState(false);
@@ -80,15 +79,6 @@ export const SettingsPage: React.FC = () => {
 
   const [deleteArmed, setDeleteArmed] = useState(false);
   const [deleting, setDeleting] = useState(false);
-
-  useEffect(() => {
-    const onPrompt = (e: Event) => {
-      e.preventDefault();
-      setInstallPrompt(e as BeforeInstallPromptEvent);
-    };
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
-  }, []);
 
   const handleSaveSarvamKey = async () => {
     const cleaned = sarvamKeyInput.trim();
@@ -153,7 +143,7 @@ export const SettingsPage: React.FC = () => {
       a.download = format === "md" ? "aaj-diary.md" : "aaj-diary.json";
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(`Exported ${format.toUpperCase()}`);
+      showToast(t("exportDone"));
     } catch {
       // Offline fallback: serialize in-memory entries locally.
       try {
@@ -169,9 +159,9 @@ export const SettingsPage: React.FC = () => {
         a.download = format === "md" ? "aaj-diary.md" : "aaj-diary.json";
         a.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-        showToast(`Exported ${format.toUpperCase()} (offline copy)`);
+        showToast(t("exportDone"));
       } catch (err) {
-        showToast(err instanceof Error ? err.message : "Export failed.");
+        showToast(err instanceof Error ? err.message : t("genericError"));
       }
     }
   };
@@ -179,7 +169,7 @@ export const SettingsPage: React.FC = () => {
   const handleSelectVoice = (v: string) => {
     setVoice(v);
     setChosenVoice(v);
-    showToast(`Letter voice set to ${v}`);
+    showToast(t("voiceChosen"));
   };
 
   const handlePreviewVoice = (v: string) => {
@@ -193,7 +183,7 @@ export const SettingsPage: React.FC = () => {
           await previewAudioRef.current.play();
         }
       } catch {
-        showToast("Voice preview unavailable right now.");
+        showToast(t("voiceFailed"));
       } finally {
         setPreviewingVoice(null);
       }
@@ -203,21 +193,18 @@ export const SettingsPage: React.FC = () => {
   const handleToggleReminder = async () => {
     if (reminderOn) {
       setReminderOn(false);
-      saveJSON("aaj_reminder_on", false);
-      setReminderMsg("Reminder turned off.");
+      saveReminder(false, reminderTime);
+      setReminderMsg(t("reminderOff"));
       return;
     }
-    if (typeof Notification !== "undefined" && Notification.permission === "default") {
-      try {
-        await Notification.requestPermission();
-      } catch {
-        // ignore
-      }
+    const permission = await requestReminderPermission();
+    if (permission !== "granted") {
+      setReminderMsg(t(permission === "unsupported" ? "reminderUnsupported" : "reminderDenied"));
+      return;
     }
     setReminderOn(true);
-    saveJSON("aaj_reminder_on", true);
-    saveJSON("aaj_reminder_time", reminderTime);
-    setReminderMsg(`Daily reminder set for ${reminderTime}.`);
+    saveReminder(true, reminderTime);
+    setReminderMsg(t("reminderOn", { time: reminderTime }));
   };
 
   const handleCopyCode = async () => {
@@ -226,7 +213,7 @@ export const SettingsPage: React.FC = () => {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      showToast("Select and copy the code manually.");
+      showToast(t("genericError"));
     }
   };
 
@@ -243,7 +230,7 @@ export const SettingsPage: React.FC = () => {
     await restoreDeviceId(trimmed);
     setDeviceCode(trimmed);
     setRestoreInput("");
-    setRestoreMsg("Diary restored. Loading entries…");
+    setRestoreMsg(t("refreshed"));
   };
 
   const handleDeleteAll = async () => {
@@ -255,9 +242,9 @@ export const SettingsPage: React.FC = () => {
     try {
       await deleteAllLocalAndRemote();
       setDeleteArmed(false);
-      showToast("All your entries were deleted.");
+      showToast(t("deleteAllDone"));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Could not delete entries.");
+      showToast(err instanceof Error ? err.message : t("deleteAllFailed"));
     } finally {
       setDeleting(false);
     }
@@ -291,7 +278,7 @@ export const SettingsPage: React.FC = () => {
           style={{ color: "var(--accent)" }}
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to Today
+          {t("navToday")}
         </button>
       </div>
 
@@ -314,7 +301,7 @@ export const SettingsPage: React.FC = () => {
                 ? { backgroundColor: "var(--accent-soft)", color: "var(--accent)" }
                 : health?.server_key_configured
                 ? { backgroundColor: "var(--surface-2)", color: "var(--ink-soft)" }
-                : { backgroundColor: "var(--warm-soft)", color: "var(--warm)" }
+                : { backgroundColor: "var(--warm-soft)", color: "var(--warm-text)" }
             }
           >
             <ShieldCheck className="w-3.5 h-3.5" />
@@ -463,10 +450,10 @@ export const SettingsPage: React.FC = () => {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
-              Tactile sound cues
+              {t("soundTitle")}
             </h2>
             <p className="text-sm mt-1" style={{ color: "var(--ink-soft)" }}>
-              Play a soft paper tap when recording starts and a gentle warm chime when your entry saves.
+              {t("soundBody")}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -477,18 +464,18 @@ export const SettingsPage: React.FC = () => {
               style={{ borderColor: "var(--border)", color: "var(--ink-soft)" }}
             >
               <Play className="w-3 h-3" />
-              Preview
+              {t("voicePreview")}
             </button>
             <button
               type="button"
               role="switch"
               aria-checked={soundsOn}
+              aria-label={t("soundTitle")}
               onClick={() => {
                 const next = !soundsOn;
                 setSoundsOn(next);
                 setSoundEnabled(next);
                 if (next) playSaveChime(true);
-                showToast(next ? "Tactile sounds enabled" : "Tactile sounds muted");
               }}
               className="px-4 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition-colors"
               style={{
@@ -496,7 +483,7 @@ export const SettingsPage: React.FC = () => {
                 color: soundsOn ? "var(--accent-ink)" : "var(--ink-soft)",
               }}
             >
-              {soundsOn ? "On" : "Off"}
+              {soundsOn ? t("reminderDisable") : t("reminderEnable")}
             </button>
           </div>
         </div>
@@ -540,7 +527,7 @@ export const SettingsPage: React.FC = () => {
                   type="button"
                   disabled={previewingVoice === v}
                   onClick={() => handlePreviewVoice(v)}
-                  aria-label={`Preview ${v}`}
+                  aria-label={`${t("voicePreview")}: ${v}`}
                   className="w-7 h-7 rounded-full inline-flex items-center justify-center border cursor-pointer"
                   style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink-soft)" }}
                 >
@@ -569,8 +556,11 @@ export const SettingsPage: React.FC = () => {
             type="time"
             value={reminderTime}
             onChange={(e) => {
-              setReminderTime(e.target.value);
-              saveJSON("aaj_reminder_time", e.target.value);
+              const time = e.target.value;
+              if (!time) return; // cleared or half-typed
+              setReminderTime(time);
+              saveReminder(reminderOn, time);
+              if (reminderOn) setReminderMsg(t("reminderOn", { time }));
             }}
             aria-label={t("reminderTimeAria")}
             className="h-10 px-3 rounded-xl border text-sm"
@@ -578,6 +568,7 @@ export const SettingsPage: React.FC = () => {
           />
           <button
             type="button"
+            aria-pressed={reminderOn}
             onClick={handleToggleReminder}
             className="h-10 px-4 rounded-full text-sm font-semibold border cursor-pointer"
             style={{
@@ -586,15 +577,12 @@ export const SettingsPage: React.FC = () => {
               color: reminderOn ? "var(--accent-ink)" : "var(--ink)",
             }}
           >
-            {reminderOn ? "Turn off" : t("reminderEnable")}
+            {reminderOn ? t("reminderDisable") : t("reminderEnable")}
           </button>
-          {installPrompt && (
+          {installAvailable && (
             <button
               type="button"
-              onClick={async () => {
-                await installPrompt.prompt();
-                setInstallPrompt(null);
-              }}
+              onClick={() => void promptInstall()}
               className="h-10 px-4 rounded-full text-sm font-medium border cursor-pointer"
               style={{ borderColor: "var(--border)", color: "var(--accent)" }}
             >
@@ -602,8 +590,13 @@ export const SettingsPage: React.FC = () => {
             </button>
           )}
         </div>
+        {!installAvailable && !installed && (
+          <p className="text-xs" style={{ color: "var(--ink-faint)" }}>
+            {t("installHint")}
+          </p>
+        )}
         {reminderMsg && (
-          <p className="text-xs" style={{ color: "var(--ink-soft)" }}>
+          <p role="status" className="text-xs" style={{ color: "var(--ink-soft)" }}>
             {reminderMsg}
           </p>
         )}
@@ -637,7 +630,7 @@ export const SettingsPage: React.FC = () => {
             style={{ borderColor: "var(--border)", color: "var(--ink)" }}
           >
             {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            {copied ? "Copied" : t("recoveryCopy")}
+            {copied ? t("recoveryCopied") : t("recoveryCopy")}
           </button>
         </div>
 
@@ -667,12 +660,12 @@ export const SettingsPage: React.FC = () => {
       </section>
 
       <section className="rounded-2xl border p-5 sm:p-6 space-y-2" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
-        <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>Demo</h2>
-        <p className="text-sm" style={{ color: "var(--ink-soft)" }}>Restore the sample week for a demo reset. Your own entries are untouched.</p>
+        <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>{t("sampleBadge")}</h2>
+        <p className="text-sm" style={{ color: "var(--ink-soft)" }}>{t("sampleRestoreBody")}</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="px-4 py-2 rounded-full text-sm font-semibold border cursor-pointer" style={{ borderColor: "var(--border)", color: "var(--ink)" }}
-            onClick={async () => { try { localStorage.removeItem("aaj_sample_cleared"); } catch { /* ignore */ } await refreshAll(true); showToast("Sample entries restored"); }}>
-            Restore sample entries
+            onClick={async () => { try { localStorage.removeItem("aaj_sample_cleared"); } catch { /* ignore */ } await refreshAll(true); showToast(t("sampleRestored")); }}>
+            {t("sampleRestoreBtn")}
           </button>
           {hasSamples && (
             <button type="button" className="px-4 py-2 rounded-full text-sm font-medium border cursor-pointer" style={{ borderColor: "var(--border)", color: "var(--ink-soft)" }}
@@ -681,7 +674,7 @@ export const SettingsPage: React.FC = () => {
                   await clearSamples();
                   showToast(t("sampleCleared"));
                 } catch {
-                  showToast("Could not clear sample entries");
+                  showToast(t("genericError"));
                 }
               }}>
               {t("clearSample")}
@@ -692,7 +685,7 @@ export const SettingsPage: React.FC = () => {
 
       {/* Danger zone */}
       <section className="rounded-2xl border p-5 sm:p-6 space-y-3" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
-        <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--record)" }}>
+        <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--danger)" }}>
           {t("dangerTitle")}
         </h2>
         <p className="text-sm" style={{ color: "var(--ink-soft)" }}>
@@ -706,11 +699,11 @@ export const SettingsPage: React.FC = () => {
           style={{
             borderColor: "var(--record)",
             backgroundColor: deleteArmed ? "var(--record)" : "transparent",
-            color: deleteArmed ? "#FFFFFF" : "var(--record)",
+            color: deleteArmed ? "#FFFFFF" : "var(--danger)",
           }}
         >
           <Trash2 className="w-4 h-4" />
-          {deleting ? "Deleting…" : deleteArmed ? "Tap again to delete everything" : t("deleteAll")}
+          {deleteArmed ? t("deleteAllArm") : t("deleteAll")}
         </button>
       </section>
 
@@ -718,27 +711,37 @@ export const SettingsPage: React.FC = () => {
       <details className="rounded-2xl border p-5" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
         <summary className="text-sm font-medium cursor-pointer flex items-center gap-2" style={{ color: "var(--ink-soft)" }}>
           <Mic className="w-4 h-4" />
-          Mic check
+          {t("diagTitle")}
         </summary>
         <dl className="mt-3 grid grid-cols-2 gap-2 text-xs" style={{ color: "var(--ink-soft)" }}>
           <dt className="font-medium">Microphone API</dt>
           <dd>{hasMicApi ? "Available" : "Unavailable"}</dd>
-          <dt className="font-medium">Preferred format</dt>
+          <dt className="font-medium">{t("diagMime")}</dt>
           <dd>{mimeSupported}</dd>
           <dt className="font-medium">Secure context</dt>
           <dd>{typeof window !== "undefined" && window.isSecureContext ? "Yes" : "No"}</dd>
-          <dt className="font-medium">Server</dt>
-          <dd>{health ? `Reachable (${health.status || "ok"})` : "Unreachable / offline"}</dd>
-          <dt className="font-medium">Mic permission</dt>
+          <dt className="font-medium">{t("diagBackend")}</dt>
+          <dd>{health ? t("diagOk") : t("diagDown")}</dd>
+          <dt className="font-medium">{t("diagPermission")}</dt>
           <dd className="capitalize">{micPerm}</dd>
-          <dt className="font-medium">Last recording</dt>
-          <dd>{lastRec ? `${Math.round((lastRec.size || 0) / 1024)} KB · ${((lastRec.durationMs || 0) / 1000).toFixed(1)}s` : "None yet"}</dd>
-          <dt className="font-medium">Last HTTP status</dt>
+          <dt className="font-medium">{t("diagBlob")}</dt>
+          <dd>{lastRec ? `${Math.round((lastRec.size || 0) / 1024)} KB · ${((lastRec.durationMs || 0) / 1000).toFixed(1)}s` : t("diagNotYet")}</dd>
+          <dt className="font-medium">{t("diagStatus")}</dt>
           <dd>{lastRec?.status ?? "—"}</dd>
-          <dt className="font-medium">Last error</dt>
-          <dd>{lastRec?.error || "—"}</dd>
+          <dt className="font-medium">{t("diagError")}</dt>
+          <dd>{lastRec?.error || t("diagNone")}</dd>
         </dl>
       </details>
+
+      {/* The footer with these links is hidden on phones */}
+      <nav className="flex flex-wrap items-center gap-5 px-1 text-sm" style={{ color: "var(--ink-soft)" }}>
+        <button type="button" onClick={openPrivacyModal} className="underline underline-offset-4 cursor-pointer">
+          {t("privacyLink")}
+        </button>
+        <a href="/landing" className="underline underline-offset-4">
+          {t("aboutLink")}
+        </a>
+      </nav>
     </div>
   );
 };

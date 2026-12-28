@@ -127,7 +127,8 @@ def test_byok_bypasses_host_daily_quota(client, monkeypatch):
 
 
 def test_mood_label_keys_present_in_all_ui_languages():
-    i18n_text = (ROOT / "frontend" / "src" / "data" / "i18n.ts").read_text(encoding="utf-8")
+    packs = sorted((ROOT / "frontend" / "src" / "data" / "i18n").glob("*.ts"))
+    i18n_text = "".join(p.read_text(encoding="utf-8") for p in packs)
     for key in (
         "moodGood",
         "moodCalm",
@@ -164,8 +165,8 @@ def test_mood_label_keys_present_in_all_ui_languages():
         "personMerging",
         "personMergeErr",
     ):
-        # All 10 UI languages (en, gu, mr, bn, ta, te, kn, ml, pa, od) must define each key
-        assert i18n_text.count(f"{key}:") == 10, f"Expected 10 definitions for {key}"
+        # All 11 UI languages (en, gu, hi, mr, bn, ta, te, kn, ml, pa, od) must define each key
+        assert i18n_text.count(f"{key}:") == 11, f"Expected 11 definitions for {key}"
 
 
 def test_key_verify_never_burns_server_key(client, monkeypatch):

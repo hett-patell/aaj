@@ -65,7 +65,7 @@ export const TodayPage: React.FC = () => {
       await clearSamples();
       showToast(t("sampleCleared"));
     } catch {
-      showToast("Could not clear sample entries");
+      showToast(t("genericError"));
     } finally {
       setClearing(false);
     }
@@ -78,7 +78,7 @@ export const TodayPage: React.FC = () => {
       {/* Yesterday's Intention & Today's Wins Cotton Slip */}
       {(latestIntention || todayWins.length > 0) && (
         <section
-          aria-label="Recent intention and today's wins"
+          aria-label={`${t("detailIntention")} · ${t("detailWin")}`}
           className="rounded-2xl border surface-well px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
           {latestIntention && (
@@ -94,7 +94,7 @@ export const TodayPage: React.FC = () => {
               />
               <span className="text-xs sm:text-sm leading-snug" style={{ color: "var(--ink-soft)" }}>
                 <span className="font-semibold" style={{ color: "var(--ink)" }}>
-                  You meant to:{" "}
+                  {t("meantTo")}{" "}
                 </span>
                 <span className="font-serif-editorial italic text-[0.96rem] group-hover:underline" style={{ color: "var(--ink)" }}>
                   {latestIntention.text}
@@ -111,7 +111,7 @@ export const TodayPage: React.FC = () => {
                   type="button"
                   onClick={() => openEntryModal(win.entryId)}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer transition-transform hover:scale-[1.02]"
-                  style={{ backgroundColor: "var(--warm-soft)", color: "var(--warm)" }}
+                  style={{ backgroundColor: "var(--warm-soft)", color: "var(--warm-text)" }}
                 >
                   <Trophy className="w-3 h-3 shrink-0" aria-hidden="true" />
                   <span className="max-w-[26ch] truncate">{win.text}</span>
@@ -129,7 +129,7 @@ export const TodayPage: React.FC = () => {
           style={{ backgroundColor: "var(--warm-soft)", borderColor: "var(--border)" }}
         >
           <div className="flex items-center gap-2 text-sm font-medium" style={{ color: "var(--ink)" }}>
-            <Sparkles className="w-4 h-4 shrink-0" style={{ color: "var(--warm)" }} />
+            <Sparkles className="w-4 h-4 shrink-0" style={{ color: "var(--warm-text)" }} />
             <span>{t("sampleBarTitle")}</span>
           </div>
           <button
@@ -139,7 +139,7 @@ export const TodayPage: React.FC = () => {
             className="px-3.5 py-1.5 rounded-full text-xs font-semibold border cursor-pointer"
             style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink)" }}
           >
-            {clearing ? "Clearing…" : t("clearSample")}
+            {t("clearSample")}
           </button>
         </div>
       )}
@@ -152,7 +152,7 @@ export const TodayPage: React.FC = () => {
           </h2>
           {personalEntries.length > 0 && (
             <span className="text-xs font-medium" style={{ color: "var(--ink-faint)" }}>
-              {personalEntries.length} {personalEntries.length === 1 ? "entry" : "entries"} total
+              {personalEntries.length === 1 ? t("totalChipOne") : t("totalChip", { n: personalEntries.length })}
             </span>
           )}
         </div>
@@ -193,7 +193,7 @@ export const TodayPage: React.FC = () => {
             {recentIfEmpty.length > 0 && (
               <div className="space-y-3">
                 <h3 className="text-sm font-medium" style={{ color: "var(--ink-faint)" }}>
-                  Recent entries
+                  {t("recentTitle")}
                 </h3>
                 <AnimatedList
                   items={recentIfEmpty}

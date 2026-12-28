@@ -142,7 +142,8 @@ export function drawShareCard(
   canvas: HTMLCanvasElement,
   excerpt: string,
   metaLine: string,
-  dark: boolean
+  dark: boolean,
+  tagline: string
 ): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
@@ -203,7 +204,7 @@ export function drawShareCard(
 
   ctx.fillStyle = muted;
   ctx.font = `400 24px ${SANS_FAMILY}`;
-  ctx.fillText("Speak your day, in your language", pad + 135, h - pad - 73);
+  ctx.fillText(tagline, pad + 135, h - pad - 73);
 
   if (logo && logo.naturalWidth > 0) {
     ctx.drawImage(logo, w - pad - 124, h - pad - 114, 60, 60);

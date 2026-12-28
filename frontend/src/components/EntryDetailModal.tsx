@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Languages, Pencil, RefreshCw, Trash2, User, X } from "lucide-react";
 import { useAaj } from "../context/AajContext";
+import { useDialogA11y } from "../hooks/useDialogA11y";
 import { aajApi, errorMessage } from "../api/client";
 import { fmtDate } from "../utils/dates";
 import { MOODS, moodOf, normTags } from "../utils/entries";
@@ -63,18 +64,8 @@ export const EntryDetailModal: React.FC = () => {
     if (entry) setTargetLang(translateTarget(entry.language, lang).target);
   }, [entry?.id]);
 
-  useEffect(() => {
-    if (!entry) return;
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") closeEntryModal();
-    };
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = "";
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [entry, closeEntryModal]);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogA11y(Boolean(entry), closeEntryModal, dialogRef);
 
   if (!entry) return null;
 
@@ -113,7 +104,7 @@ export const EntryDetailModal: React.FC = () => {
         }
       } catch (err) {
         if (translationKeyRef.current === key) {
-          showToast(errorMessage(err, "Could not translate right now."));
+          showToast(errorMessage(err, t("genericError")));
         }
       } finally {
         if (translationKeyRef.current === key) setTranslating(false);
@@ -170,7 +161,7 @@ export const EntryDetailModal: React.FC = () => {
         setEditing(false);
         showToast(t("editDone") || "Saved changes");
       } catch (err) {
-        showToast(errorMessage(err, "Could not save changes."));
+        showToast(errorMessage(err, t("genericError")));
       } finally {
         setSaving(false);
       }
@@ -204,7 +195,7 @@ export const EntryDetailModal: React.FC = () => {
       closeEntryModal();
       showToast(t("deleteDone") || "Entry deleted");
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Could not delete entry.");
+      showToast(errorMessage(err, t("genericError")));
     } finally {
       setDeleting(false);
     }
@@ -219,11 +210,13 @@ export const EntryDetailModal: React.FC = () => {
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="entryModalTitle"
         className="w-full sm:max-w-2xl max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-2xl border p-5 sm:p-7 shadow-2xl"
-        style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
+        style={{ outline: "none", backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
       >
         {/* Top row */}
         <div className="flex items-start justify-between gap-4 pb-4 border-b" style={{ borderColor: "var(--border)" }}>
@@ -257,8 +250,16 @@ export const EntryDetailModal: React.FC = () => {
               {t(MOODS[mood].labelKey)}
             </span>
             {entry.source && (
-              <span className="px-2.5 py-1 rounded-full text-xs font-medium capitalize" style={{ backgroundColor: "var(--surface-2)", color: "var(--ink-soft)" }}>
-                {entry.source === "photo" ? "Photo" : entry.source === "dictate" ? "Dictate" : entry.source === "text" ? "Typed" : "Voice"}
+              <span className="px-2.5 py-1 rounded-full text-xs font-medium" style={{ backgroundColor: "var(--surface-2)", color: "var(--ink-soft)" }}>
+                {t(
+                  entry.source === "photo"
+                    ? "sourcePhoto"
+                    : entry.source === "dictate"
+                    ? "sourceDictate"
+                    : entry.source === "text"
+                    ? "sourceTyped"
+                    : "sourceVoice"
+                )}
               </span>
             )}
             {typeof entry.duration_ms === "number" && entry.duration_ms > 0 && (
@@ -269,7 +270,7 @@ export const EntryDetailModal: React.FC = () => {
             {entry.is_sample && (
               <span
                 className="px-2.5 py-1 rounded-full text-xs font-medium"
-                style={{ backgroundColor: "var(--warm-soft)", color: "var(--warm)" }}
+                style={{ backgroundColor: "var(--warm-soft)", color: "var(--warm-text)" }}
               >
                 {t("sampleTag") || "Sample entry"}
               </span>
@@ -365,6 +366,7 @@ export const EntryDetailModal: React.FC = () => {
               <textarea
                 rows={6}
                 maxLength={4000}
+                aria-label={t("editTextLabel")}
                 value={editText}
                 onChange={(e) => setEditText(e.target.value)}
                 onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); void handleSaveEdit(e as unknown as React.FormEvent); } }}
@@ -396,7 +398,7 @@ export const EntryDetailModal: React.FC = () => {
                   style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
                 >
                   <Check className="w-4 h-4" />
-                  {saving ? "Saving…" : t("saveEntry") || "Save changes"}
+                  {saving ? t("saving") : t("editSave")}
                 </button>
                 <button
                   type="button"
@@ -414,13 +416,13 @@ export const EntryDetailModal: React.FC = () => {
           {(people.length > 0 || themes.length > 0 || wins.length > 0 || intentions.length > 0) && (
             <div className="space-y-3 pt-2">
               <p className="text-xs" style={{ color: "var(--ink-faint)" }}>
-                Select a chip to highlight the exact words in your entry.
+                {t("quoteTapHint")}
               </p>
 
               {people.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-xs font-medium mr-1" style={{ color: "var(--ink-soft)" }}>
-                    People
+                    {t("detailPeople")}
                   </span>
                   {people.map((p) => {
                     const selected = activeQuote === (p.quote || p.name);
@@ -440,7 +442,8 @@ export const EntryDetailModal: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          title={`Open ${p.name}'s timeline`}
+                          title={t("personView", { name: p.name })}
+                          aria-label={t("personView", { name: p.name })}
                           onClick={() => {
                             closeEntryModal();
                             navigate("person", p.name);
@@ -459,7 +462,7 @@ export const EntryDetailModal: React.FC = () => {
               {themes.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-xs font-medium mr-1" style={{ color: "var(--ink-soft)" }}>
-                    Themes
+                    {t("detailThemes")}
                   </span>
                   {themes.map((th) => {
                     const selected = activeQuote === (th.quote || th.name);
@@ -487,7 +490,7 @@ export const EntryDetailModal: React.FC = () => {
                   {wins.length > 0 && (
                     <div className="rounded-xl p-3.5 border" style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}>
                       <p className="text-xs font-semibold mb-1.5" style={{ color: "var(--sage)" }}>
-                        Small win
+                        {t("detailWin")}
                       </p>
                       <div className="space-y-1">
                         {wins.map((w) => (
@@ -507,7 +510,7 @@ export const EntryDetailModal: React.FC = () => {
                   {intentions.length > 0 && (
                     <div className="rounded-xl p-3.5 border" style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}>
                       <p className="text-xs font-semibold mb-1.5" style={{ color: "var(--accent)" }}>
-                        For tomorrow
+                        {t("detailIntention")}
                       </p>
                       <div className="space-y-1">
                         {intentions.map((it) => (
@@ -530,6 +533,12 @@ export const EntryDetailModal: React.FC = () => {
           )}
         </div>
 
+        {entry.is_sample && (
+          <p className="pb-4 text-xs" style={{ color: "var(--ink-faint)" }}>
+            {t("detailSampleNote")}
+          </p>
+        )}
+
         {/* Action bar */}
         <div className="pt-4 border-t flex flex-wrap items-center justify-between gap-2" style={{ borderColor: "var(--border)" }}>
           <div className="flex flex-wrap items-center gap-2">
@@ -546,7 +555,7 @@ export const EntryDetailModal: React.FC = () => {
                   {translating
                     ? t("translating")
                     : translation
-                    ? "Hide translation"
+                    ? t("showOriginal")
                     : t("translateReadIn", { lang: targetLabel })}
                 </button>
                 <select
@@ -556,7 +565,7 @@ export const EntryDetailModal: React.FC = () => {
                     // Already reading a translation: switch it. Otherwise wait for the button.
                     if (translation || translating) void handleTranslate(e.target.value);
                   }}
-                  aria-label="Translation language"
+                  aria-label={t("langAria")}
                   className="rounded-full border px-2.5 py-1.5 text-xs"
                   style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink)" }}
                 >
@@ -590,11 +599,11 @@ export const EntryDetailModal: React.FC = () => {
               style={{
                 borderColor: deleteArmed ? "var(--record)" : "var(--border)",
                 backgroundColor: deleteArmed ? "var(--record)" : "transparent",
-                color: deleteArmed ? "#FFFFFF" : "var(--record)",
+                color: deleteArmed ? "#FFFFFF" : "var(--danger)",
               }}
             >
               <Trash2 className="w-3.5 h-3.5" />
-              {deleting ? "Deleting…" : deleteArmed ? "Tap again to delete" : "Delete"}
+              {deleteArmed ? t("deleteArm") : t("deleteBtn")}
             </button>
           )}
         </div>

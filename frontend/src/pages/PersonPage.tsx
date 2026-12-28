@@ -14,6 +14,8 @@ export const PersonPage: React.FC = () => {
   const ownMentions = mentions.filter((m) => !m.entry.is_sample);
   const sampleMentionCount = mentions.length - ownMentions.length;
 
+  const countLabel = (n: number) => (n === 1 ? t("personMentionOne") : t("personMentions", { n }));
+
   const handleMerge = async (ev: React.FormEvent) => {
     ev.preventDefault();
     const target = mergeTarget.trim();
@@ -28,7 +30,7 @@ export const PersonPage: React.FC = () => {
         navigate("person", target);
         setMergeTarget("");
       } else {
-        showToast("No own entries matched this name to merge.");
+        showToast(t("personMergeErr"));
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : t("personMergeErr"));
@@ -46,20 +48,19 @@ export const PersonPage: React.FC = () => {
         style={{ color: "var(--accent)" }}
       >
         <ArrowLeft className="w-4 h-4" />
-        Back to Insights
+        {t("navInsights")}
       </button>
 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-serif-editorial text-3xl sm:text-4xl font-normal" style={{ color: "var(--ink)" }}>
-            {personName || "Person"}
+            {personName || t("detailPeople")}
           </h1>
           <p className="text-sm mt-1" style={{ color: "var(--ink-soft)" }}>
             {hasOnlySamples
-              ? `${mentions.length} ${mentions.length === 1 ? "moment" : "moments"} (${t("sampleTag")})`
-              : `${ownMentions.length} ${ownMentions.length === 1 ? "moment" : "moments"} in your diary${
-                  sampleMentionCount > 0 ? ` · ${sampleMentionCount} sample` : ""
-                }`}
+              ? `${countLabel(mentions.length)} (${t("sampleTag")})`
+              : countLabel(ownMentions.length) +
+                (sampleMentionCount > 0 ? ` · ${t("personSampleSection")}: ${sampleMentionCount}` : "")}
           </p>
         </div>
 
@@ -92,7 +93,8 @@ export const PersonPage: React.FC = () => {
           className="rounded-2xl border p-8 text-center text-sm"
           style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink-soft)" }}
         >
-          No entries mention {personName} yet.
+          <p>{t("personEmpty")}</p>
+          <p className="mt-1">{t("personEmptyBody")}</p>
         </div>
       ) : (
         <ol className="space-y-3 border-l-2 pl-5 ml-2" style={{ borderColor: "var(--border)" }}>
@@ -116,7 +118,7 @@ export const PersonPage: React.FC = () => {
                   {entry.is_sample && (
                     <span
                       className="px-2 py-0.5 rounded-full text-[11px] font-medium"
-                      style={{ backgroundColor: "var(--warm-soft)", color: "var(--warm)" }}
+                      style={{ backgroundColor: "var(--warm-soft)", color: "var(--warm-text)" }}
                     >
                       {t("sampleTag")}
                     </span>

@@ -214,6 +214,13 @@ export function getPromptText(p: PromptItem | null | undefined, lang: UiLang): s
 }
 
 export const LOCAL_LETTER: Record<string, string[]> = {
+ "hi": [
+  "प्रिय मित्र,",
+  "इस हफ़्ते आपने {n} बार अपनी बात कही।",
+  "आपकी बातों में {people} बार-बार आए।",
+  "बोलते रहिए — मैं सुन रही हूँ।",
+  "— आपकी डायरी, आज"
+ ],
  "gu": [
   "પ્રિય મિત્ર,",
   "આ અઠવાડિયે તમે {n} વાર બોલ્યા.",

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Check, Copy, Menu, Mic, Moon, Pause, Play, Sun, X } from "lucide-react";
-import { useAaj } from "../context/AajContext";
+import { useTheme } from "../hooks/useTheme";
+import { detectScriptLang, LANG_INFO } from "../data/languages";
 import { BlurText } from "../components/bits/BlurText";
 import { Magnet } from "../components/bits/Magnet";
 import { SpotlightCard } from "../components/bits/SpotlightCard";
@@ -83,6 +84,7 @@ const LETTERS: Record<"en" | "gu" | "hi", string> = {
 
 const INSTALL_CMD = `git clone https://github.com/hett-patell/aaj.git
 cd aaj && pip install -r server/requirements.txt
+cd frontend && npm install && npm run build && cd ..
 uvicorn server.app:app --reload`;
 
 function renderHighlighted(text: string, quote: string | null) {
@@ -99,7 +101,7 @@ function renderHighlighted(text: string, quote: string | null) {
 }
 
 export const LandingPage: React.FC = () => {
-  const { resolvedTheme, cycleTheme } = useAaj();
+  const { resolvedTheme, cycleTheme } = useTheme();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
@@ -164,11 +166,13 @@ export const LandingPage: React.FC = () => {
   }, [letterPlaying]);
 
   const wordCount = sbText.trim() ? sbText.trim().split(/\s+/).length : 0;
-  const detectedScript = /[\u0A80-\u0AFF]/.test(sbText)
-    ? "Gujarati"
-    : /[\u0900-\u097F]/.test(sbText)
-    ? "Hindi / Devanagari"
-    : "English / Hinglish";
+  const detected = detectScriptLang(sbText);
+  const detectedScript =
+    detected === "en-IN"
+      ? "English / Hinglish"
+      : detected === "hi-IN"
+      ? "Hindi / Marathi"
+      : LANG_INFO[detected.split("-")[0]]?.name || detected;
 
   const handleCopyCmd = async () => {
     try {
@@ -230,6 +234,8 @@ export const LandingPage: React.FC = () => {
               type="button"
               onClick={() => setMenuOpen((v) => !v)}
               aria-label="Menu"
+              aria-expanded={menuOpen}
+              aria-controls="landingMenu"
               className="md:hidden w-9 h-9 rounded-lg border inline-flex items-center justify-center cursor-pointer"
               style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink)" }}
             >
@@ -239,7 +245,7 @@ export const LandingPage: React.FC = () => {
         </div>
 
         {menuOpen && (
-          <div className="md:hidden border-t px-5 py-4 flex flex-col gap-3 text-sm" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
+          <div id="landingMenu" className="md:hidden border-t px-5 py-4 flex flex-col gap-3 text-sm" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
             <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
             <a href="#try" onClick={() => setMenuOpen(false)}>Try it</a>
             <a href="#privacy" onClick={() => setMenuOpen(false)}>Privacy</a>
@@ -342,7 +348,7 @@ export const LandingPage: React.FC = () => {
                   type="button"
                   onClick={() => setSimPlaying((v) => !v)}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer shrink-0"
-                  style={{ color: "var(--record)" }}
+                  style={{ color: "var(--danger)" }}
                 >
                   {simPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                   {simPlaying ? "Playing" : "Simulate voice note"}
@@ -519,7 +525,7 @@ export const LandingPage: React.FC = () => {
                   Paper notebooks belong here too.
                 </h2>
                 <p className="text-sm sm:text-base leading-relaxed" style={{ color: "var(--ink-soft)" }}>
-                  Some days are better written with a pen. Snap a photo of a handwritten page in Gujarati, Hindi, or English, review and edit the text before it saves, and keep your whole year in one place. The photo itself is never stored.
+                  Some days are better written with a pen. Snap a photo of a handwritten page in any of 10 Indian languages or English, review and edit the text before it saves, and keep your whole year in one place. The photo itself is never stored.
                 </p>
               </div>
             </div>
@@ -590,7 +596,7 @@ export const LandingPage: React.FC = () => {
                 Try a messy, real sentence.
               </h2>
               <p className="text-sm sm:text-base" style={{ color: "var(--ink-soft)" }}>
-                Pick a sample day or type your own mix of Gujarati, Hindi, and English. Everything here runs locally in your browser.
+                Pick a sample day or type your own mix of languages. Everything here runs locally in your browser.
               </p>
             </div>
 
@@ -685,7 +691,7 @@ export const LandingPage: React.FC = () => {
                   Run it on your own machine
                 </h3>
                 <p className="text-sm mt-1" style={{ color: "var(--ink-soft)" }}>
-                  Open source and self-hostable with Python 3.11+ and ffmpeg.
+                  Open source and self-hostable with Python 3.11+, Node.js 20+ and ffmpeg.
                 </p>
               </div>
               <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)" }}>
