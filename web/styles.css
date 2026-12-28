@@ -398,10 +398,10 @@ html[data-theme="dark"] .check-row input[type="checkbox"] {
 
 /* Theme-aware wordmark ink: ivory on the dark palette, warm brown on paper. */
 html[data-theme="light"] .brand-logo {
-  filter: brightness(0) saturate(100%) invert(19%) sepia(24%) saturate(1040%) hue-rotate(91deg) brightness(91%) contrast(91%);
+  filter: brightness(0) saturate(100%) invert(25%) sepia(18%) saturate(1050%) hue-rotate(342deg) brightness(88%) contrast(92%);
 }
 html:not([data-theme="light"]):not([data-theme="dark"]) .brand-logo {
-  filter: brightness(0) saturate(100%) invert(19%) sepia(24%) saturate(1040%) hue-rotate(91deg) brightness(91%) contrast(91%);
+  filter: brightness(0) saturate(100%) invert(25%) sepia(18%) saturate(1050%) hue-rotate(342deg) brightness(88%) contrast(92%);
 }
 @media (max-width: 430px) {
   .brand-pill { padding: 4px 9px; }
