@@ -357,7 +357,7 @@ export const LetterPage: React.FC = () => {
                   style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
                 >
                   {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                  {playing ? "Pause" : t("letterPlay") || "Listen"}
+                  {playing ? t("letterPause") || "Pause" : t("letterPlay") || "Listen"}
                 </button>
                 <ElasticSlider
                   min={0}

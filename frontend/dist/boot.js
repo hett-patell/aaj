@@ -38,8 +38,7 @@
       pa: "Noto+Sans+Gurmukhi:wght@400;600;700",
       od: "Noto+Sans+Oriya:wght@400;600;700"
     };
-    var extra = families[lang] || families.gu;
-    if (lang !== "gu") extra += "&family=" + families.gu;
+    var extra = families[lang] ? (lang === "gu" ? families.gu : families[lang] + "&family=" + families.gu) : families.gu;
     var link = document.createElement("link");
     link.rel = "stylesheet";
     link.href = "https://fonts.googleapis.com/css2?family=" + extra + "&display=swap";
