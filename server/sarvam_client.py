@@ -32,12 +32,14 @@ is the fallback.
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import logging
 import os
 import re
 import shutil
 import tempfile
+from urllib.parse import urlparse
 import time
 import uuid
 from html import unescape as _html_unescape
@@ -1122,9 +1124,44 @@ async def dub_create(src_lang: str, target_lang: str) -> dict | None:
         log.warning("dub create failed", exc_info=False)
         return None
 
+_ALLOWED_STORAGE_HOST_SUFFIXES = (
+    ".sarvam.ai",
+    ".blob.core.windows.net",
+    ".storage.googleapis.com",
+    ".s3.amazonaws.com",
+    ".r2.cloudflarestorage.com",
+)
+
+
+def _is_safe_storage_url(url: str) -> bool:
+    """Validate signed storage URLs returned by Content Studio against SSRF."""
+    if not isinstance(url, str) or not url.startswith("https://"):
+        return False
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return False
+    if parsed.scheme != "https" or parsed.username or parsed.password:
+        return False
+    if parsed.port not in (None, 443):
+        return False
+    host = (parsed.hostname or "").rstrip(".").lower()
+    if not host:
+        return False
+    try:
+        ipaddress.ip_address(host)
+        return False
+    except ValueError:
+        pass
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal")):
+        return False
+    return host == "sarvam.ai" or host.endswith(_ALLOWED_STORAGE_HOST_SUFFIXES)
+
+
 async def dub_upload(upload_url: str, audio: bytes, content_type: str) -> bool:
-    # Signed URL is unauthenticated: no API key header, ever. HTTPS only.
-    if not upload_url.startswith("https://"):
+    # Signed URL is unauthenticated: no API key header, ever. HTTPS + allowlisted host only.
+    if not _is_safe_storage_url(upload_url):
+        log.warning("dub upload rejected unsafe upload_url")
         return False
     try:
         async with _http_client() as client:
@@ -1132,6 +1169,7 @@ async def dub_upload(upload_url: str, audio: bytes, content_type: str) -> bool:
                 upload_url, content=audio,
                 headers={"Content-Type": content_type or "audio/wav",
                          "x-ms-blob-type": "BlockBlob"},
+                follow_redirects=False,
                 timeout=_DUB_TIMEOUT)
         return resp.status_code in (200, 201)
     except Exception:
@@ -1176,7 +1214,7 @@ async def dub_status(job_id: str) -> dict | None:
                 items = items.get("exports") or []
             for e in items or []:
                 if isinstance(e, dict) and e.get("status") == "completed" \
-                        and str(e.get("download_url") or "").startswith("https://"):
+                        and _is_safe_storage_url(str(e.get("download_url") or "")):
                     out["downloads"].append({
                         "target_language": e.get("target_language"),
                         "export_type": e.get("export_type"),

@@ -16,15 +16,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Noto+Serif+Gujarati:wght@500;600;700&family=Noto+Serif+Devanagari:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Shrikhand&family=Hind+Vadodara:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&family=Noto+Sans+Gurmukhi:wght@400;600;700&family=Noto+Sans+Oriya:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
-<script src="boot.js?v=20261227-v13"></script>
-<link rel="stylesheet" href="styles.css?v=20261227-v13">
+<script src="boot.js?v=20261228-v14"></script>
+<link rel="stylesheet" href="styles.css?v=20261228-v14">
 </head>
 <body>
 <a class="skip" href="#main" data-i18n="skip">Skip to your diary</a>
 
 <header class="topbar">
   <a class="brand" href="#/today" data-i18n-aria="brandAria" aria-label="Aaj home">
-    <span class="brand-pill"><img class="brand-logo" src="logo-nav.png?v=20261227-v13" alt="Aaj" width="98" height="48"></span>
+    <span class="brand-pill"><img class="brand-logo" src="logo-nav.png?v=20261228-v14" alt="Aaj" width="98" height="48"></span>
   </a>
   <nav class="topnav" data-i18n-aria="navAria" aria-label="Main">
     <a href="#/today" data-route="today" data-i18n="navToday">Today</a>
@@ -132,7 +132,7 @@
               <option value="mr-IN">मराठी</option>
             </select>
           </div>
-          <div class="dictate-row">
+          <div class="dictate-row" id="dictateRow">
             <button type="button" class="chip-btn" id="dictateBtn" aria-pressed="false" data-i18n="dictateBtn">Dictate a clean copy (30s)</button>
             <span class="hint-text" data-i18n="dictateHint">Speak a short note — your exact words are saved, with a cleaned copy beside them.</span>
           </div>
@@ -146,7 +146,7 @@
         </form>
       </details>
 
-      <div class="photo-entry">
+      <div class="photo-entry" id="photoEntry">
         <div class="photo-row">
           <label class="chip-btn photo-label" for="photoInput" data-i18n="photoBtn">Photograph a handwritten page</label>
           <input type="file" id="photoInput" accept="image/jpeg,image/png" capture="environment" hidden>
@@ -154,6 +154,14 @@
             <option value="gu-IN">ગુજરાતી</option>
             <option value="hi-IN">हिन्दी</option>
             <option value="en-IN">English</option>
+            <option value="mr-IN">मराठी</option>
+            <option value="bn-IN">বাংলা</option>
+            <option value="ta-IN">தமிழ்</option>
+            <option value="te-IN">తెలుగు</option>
+            <option value="kn-IN">ಕನ್ನಡ</option>
+            <option value="ml-IN">മലയാളം</option>
+            <option value="pa-IN">ਪੰਜਾਬੀ</option>
+            <option value="od-IN">ଓଡ଼ିଆ</option>
           </select>
         </div>
         <p class="hint-text" data-i18n="photoPrivacy">The photo goes to Sarvam Document AI to read the handwriting. Aaj does not store the image; Sarvam keeps Document AI data for up to 8 days. You check and edit the text before anything is saved.</p>
@@ -169,14 +177,14 @@
         <p class="inline-msg" id="photoMsg" role="status" aria-live="polite"></p>
       </div>
     </div>
-      <div class="photo-entry" id="dubPanel">
+      <div class="photo-entry" id="dubPanel" hidden>
         <p class="detail-label">Hear it in another language — your voice (Sarvam Content Studio)</p>
         <div class="photo-row">
           <label class="chip-btn photo-label" for="dubInput">Choose a short recording (1–60s)</label>
           <input type="file" id="dubInput" accept="audio/*" hidden>
-          <select class="select photo-lang" id="dubSourceLang" aria-label="Recording language"><option value="en-IN">English</option><option value="gu-IN">ગુજરાતી</option><option value="hi-IN">हिन्दी</option></select>
+          <select class="select photo-lang" id="dubSourceLang" aria-label="Recording language"><option value="en-IN">English</option><option value="gu-IN">ગુજરાતી</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option><option value="bn-IN">বাংলা</option><option value="ta-IN">தமிழ்</option><option value="te-IN">తెలుగు</option><option value="kn-IN">ಕನ್ನಡ</option><option value="ml-IN">മലയാളം</option><option value="pa-IN">ਪੰਜਾਬੀ</option><option value="od-IN">ଓଡ଼ିଆ</option></select>
           <span aria-hidden="true">→</span>
-          <select class="select photo-lang" id="dubTargetLang" aria-label="Dub language"><option value="gu-IN">ગુજરાતી</option><option value="hi-IN">हिन्दी</option><option value="en-IN">English</option></select>
+          <select class="select photo-lang" id="dubTargetLang" aria-label="Dub language"><option value="gu-IN">ગુજરાતી</option><option value="hi-IN">हिन्दी</option><option value="en-IN">English</option><option value="mr-IN">मराठी</option><option value="bn-IN">বাংলা</option><option value="ta-IN">தமிழ்</option><option value="te-IN">తెలుగు</option><option value="kn-IN">ಕನ್ನಡ</option><option value="ml-IN">മലയാളം</option><option value="pa-IN">ਪੰਜਾਬੀ</option><option value="od-IN">ଓଡ଼ିଆ</option></select>
         </div>
         <label class="hint-text"><input type="checkbox" id="dubConsent"> I consent to Sarvam cloning my voice from this recording to dub it. This is my own voice / I have the speaker's permission. Cost about ₹40 per minute.</label>
         <p class="hint-text">Aaj does not store the recording. It is sent to Sarvam Content Studio for voice-cloned dubbing. Per Sarvam's privacy policy, user content is kept by default 30 days after last access (configurable) and voice samples/models until consent is withdrawn + 30 days. Only dub a voice you have rights to clone.</p>
@@ -223,7 +231,7 @@
         <button class="btn btn-primary btn-pill" type="submit" data-i18n="searchBtn">Search</button>
         <button class="chip-btn" type="button" id="searchClearBtn" data-i18n="searchClear" hidden>Clear</button>
       </div>
-      <label class="hint-text"><input type="checkbox" id="semanticSearchToggle"> Search by meaning (Sarvam Token Factory embeddings)</label>
+      <label class="hint-text" id="semanticSearchLabel"><input type="checkbox" id="semanticSearchToggle"> Search by meaning (Sarvam Token Factory embeddings)</label>
     </form>
 
     <div class="cal-card card">
@@ -295,7 +303,7 @@
       <div id="letterBody" hidden>
         <div class="letter-masthead">
           <p class="eyebrow" id="letterMeta"></p>
-          <img class="letter-seal-img" src="logo.png?v=20261227-v13" alt="" width="44" height="44" aria-hidden="true">
+          <img class="letter-seal-img" src="logo.png?v=20261228-v14" alt="" width="44" height="44" aria-hidden="true">
         </div>
         <div class="letter-text" id="letterText"></div>
         <div class="letter-player" id="letterPlayer" hidden>
@@ -494,6 +502,6 @@
   </a>
 </nav>
 
-<script src="app.js?v=20261227-v13"></script>
+<script src="app.js?v=20261228-v14"></script>
 </body>
 </html>

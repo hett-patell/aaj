@@ -1614,7 +1614,7 @@ function langName(code) {
 const state = {
   entries: [], streak: 0, total: 0, deleteGeneration: null, backendDown: false, keyConfigured: null,
   screen: "today", lastListScreen: "today", promptIdx: 0, calCursor: null,
-  calSelected: null, searchQ: "", insights: null, letter: null, detailId: null,
+  calSelected: null, searchQ: "", searchResults: null, features: null, insights: null, letter: null, detailId: null,
   detailTranslation: null, recording: null, micBusy: false, micError: "",
   micMime: "", micPermission: "unknown", lastBlobBytes: 0, lastRecMs: 0,
   lastHttpStatus: 0, privacyPending: null, personName: "", letterText: "",
@@ -1903,22 +1903,16 @@ function computeStreak(entries) {
 }
 let entriesAbort = null;
 let entriesReqSeq = 0;
+let searchAbort = null;
+let searchReqSeq = 0;
 async function loadEntries() {
   const seq = ++entriesReqSeq;
   if (entriesAbort) entriesAbort.abort();
   entriesAbort = new AbortController();
   const include = sampleCleared() ? 0 : 1;
-  const q = state.searchQ ? "&q=" + encodeURIComponent(state.searchQ) : "";
   try {
-    const semantic = state.searchQ && document.querySelector("#semanticSearchToggle")?.checked;
-    const data = semantic
-      ? await apiJSON("/api/search/semantic", { method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query: state.searchQ, include_sample: include }),
-          signal: entriesAbort.signal }, 30000)
-          .then((r) => ({ entries: (r.results || []).map((x) => x.entry), generation: state.deleteGeneration }))
-      : await apiJSON("/api/entries?include_sample=" + include + q,
-          { signal: entriesAbort.signal }, 12000);
+    const data = await apiJSON("/api/entries?include_sample=" + include,
+      { signal: entriesAbort.signal }, 12000);
     if (seq !== entriesReqSeq) return;
     state.backendDown = false;
     state.deleteGeneration = Number.isSafeInteger(data.generation) ? data.generation : null;
@@ -1935,21 +1929,68 @@ async function loadEntries() {
     if (seq !== entriesReqSeq) return;
     state.backendDown = true;
     state.micError = "entries: " + e.message;
-    let all = localEntries().concat(sampleCleared() ? [] : embeddedSamples());
-    if (state.searchQ) {
-      const needle = state.searchQ.toLowerCase();
-      all = all.filter((en) => JSON.stringify(en).toLowerCase().includes(needle));
-    }
+    const all = localEntries().concat(sampleCleared() ? [] : embeddedSamples());
     state.entries = all.sort((a, b) => String(b.date).localeCompare(String(a.date)));
     state.streak = computeStreak(state.entries);
     state.total = state.entries.filter((e) => !e.is_sample).length;
   }
   refreshBanner(); updateMicDiag();
 }
+async function loadSearchResults(useSemantic) {
+  const q = state.searchQ;
+  if (!q) { state.searchResults = null; return; }
+  const seq = ++searchReqSeq;
+  if (searchAbort) searchAbort.abort();
+  searchAbort = new AbortController();
+  const include = sampleCleared() ? 0 : 1;
+  try {
+    const data = useSemantic
+      ? await apiJSON("/api/search/semantic", { method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query: q, include_sample: include }),
+          signal: searchAbort.signal }, 30000)
+          .then((r) => ({ entries: (r.results || []).map((x) => x.entry) }))
+      : await apiJSON("/api/entries?include_sample=" + include + "&q=" + encodeURIComponent(q),
+          { signal: searchAbort.signal }, 12000);
+    if (seq !== searchReqSeq) return;
+    const remote = Array.isArray(data.entries) ? data.entries : [];
+    const ids = new Set(remote.map((e) => String(e.id)));
+    const needle = q.toLowerCase();
+    const localHits = localEntries().filter((e) =>
+      !ids.has(String(e.id)) && JSON.stringify(e).toLowerCase().includes(needle));
+    state.searchResults = remote.concat(localHits);
+  } catch (e) {
+    if (e && e.name === "AbortError") return;
+    if (seq !== searchReqSeq) return;
+    const needle = q.toLowerCase();
+    state.searchResults = state.entries.filter((en) =>
+      JSON.stringify(en).toLowerCase().includes(needle));
+  }
+}
+function applyFeatureFlags() {
+  const f = state.features;
+  if (!f) return;
+  const dubPanel = $("#dubPanel");
+  if (dubPanel) dubPanel.hidden = f.dubbing !== true;
+  const photoEntry = $("#photoEntry");
+  if (photoEntry) photoEntry.hidden = f.document_ai === false;
+  const dictateRow = $("#dictateRow");
+  if (dictateRow) dictateRow.hidden = f.dictate === false;
+  const semLabel = $("#semanticSearchLabel");
+  if (semLabel) {
+    semLabel.hidden = f.embeddings === false;
+    if (f.embeddings === false) {
+      const cb = $("#semanticSearchToggle");
+      if (cb) cb.checked = false;
+    }
+  }
+}
 async function loadHealth() {
   try {
     const h = await apiJSON("/health", {}, 8000);
     state.keyConfigured = h.key_configured !== false;
+    state.features = h.features || null;
+    applyFeatureFlags();
   } catch (e) { state.keyConfigured = null; }
   refreshBanner();
 }
@@ -2289,8 +2330,8 @@ function renderCalendar() {
   $("#calGrid").innerHTML = html;
   $$("[data-cal-date]").forEach((el) => el.addEventListener("click", () => {
     state.calSelected = state.calSelected === el.dataset.calDate ? null : el.dataset.calDate;
-    state.searchQ = ""; $("#searchInput").value = ""; $("#searchClearBtn").hidden = true;
-    loadEntries().then(renderCalendar);
+    state.searchQ = ""; state.searchResults = null; $("#searchInput").value = ""; $("#searchClearBtn").hidden = true;
+    renderCalendar();
   }));
   $("#calLegend").innerHTML =
     '<span><span class="cal-dot mood-pos"></span>' + esc(t("legendPos")) + "</span>" +
@@ -2299,6 +2340,7 @@ function renderCalendar() {
     '<span><span class="cal-dot sample"></span>' + esc(t("legendSample")) + "</span>";
   let list = state.entries, title = t("calAllTitle"), empty = t("calEmptyAll");
   if (state.searchQ) {
+    list = Array.isArray(state.searchResults) ? state.searchResults : [];
     title = list.length === 1 ? t("calSearchTitleOne", { q: state.searchQ }) : t("calSearchTitle", { q: state.searchQ, n: list.length });
     empty = t("calEmptySearch", { q: state.searchQ });
   } else if (state.calSelected) {
@@ -2815,7 +2857,7 @@ let shareLogoImg = null;
 function getShareLogo() {
   if (shareLogoImg) return shareLogoImg;
   const img = new Image();
-  img.src = "logo.png?v=20261225-v5";
+  img.src = "logo.png?v=20261228-v14";
   img.onload = () => {
     const p = $("#sharePanel");
     if (p && !p.hidden) drawShareCard();
@@ -2884,7 +2926,7 @@ function drawShareCard() {
   ctx.fillText(t("shareCardFooter"), W / 2, H - 180);
   ctx.fillStyle = "#B84A2B";
   ctx.font = "600 32px 'Hind Vadodara', sans-serif";
-  ctx.fillText("arm.kingfisher-typhon.ts.net", W / 2, H - 118);
+  ctx.fillText((location && location.host) || "aaj", W / 2, H - 118);
   return canvas;
 }
 function renderSharePanel() {
@@ -2923,8 +2965,10 @@ async function shareShareCard() {
     const blob = await shareCardBlob();
     const file = new File([blob], "aaj-letter-card.png", { type: "image/png" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      const originSuffix = (location && location.origin && location.origin !== "null")
+        ? (" — " + location.origin) : "";
       await navigator.share({ files: [file], title: "Aaj",
-        text: t("shareCardFooter") + " — https://arm.kingfisher-typhon.ts.net" });
+        text: t("shareCardFooter") + originSuffix });
       toast(t("shareDone"));
     } else {
       downloadBlob(blob, "aaj-letter-card.png");
@@ -3741,6 +3785,7 @@ async function syncLocalEntries(includeFailed = false) {
           transcript: local.transcript, client_id: clientId,
           delete_generation: local.delete_generation,
           explicit_date: local.date, written_at: local.written_at || local.created_at,
+          language: local.language || undefined,
           source: local.source || "text",
           clean_copy: local.clean_copy || "",
           clean_corrections: local.clean_corrections || [],
@@ -3876,10 +3921,11 @@ async function handlePhotoFile(file) {
       if (!Number.isSafeInteger(state.deleteGeneration))
         throw new Error("Diary generation unavailable. Please retry.");
     }
+    const clientId = uuid();
     const form = new FormData();
     form.append("photo", file, file.name || "page.jpg");
     form.append("language", $("#photoLangSelect").value || "gu-IN");
-    form.append("client_id", uuid());
+    form.append("client_id", clientId);
     form.append("delete_generation", String(state.deleteGeneration));
     const data = await apiJSON("/api/entries/photo",
       { method: "POST", body: form }, 150000);
@@ -3891,7 +3937,7 @@ async function handlePhotoFile(file) {
       token: data.preview_token,
       deleteGeneration: data.delete_generation,
       language: (data.preview || {}).language || "gu-IN",
-      clientId: uuid(),
+      clientId: clientId,
     };
     $("#photoPreviewText").value = (data.preview || {}).transcript || "";
     $("#photoPreviewNote").textContent = (data.preview || {}).partial
@@ -3906,10 +3952,10 @@ async function handlePhotoFile(file) {
 }
 function discardPhotoPreview() {
   state.photoPreview = null;
-  $("#photoPreview").hidden = true;
-  $("#photoPreviewText").value = "";
-  $("#photoInput").value = "";
-  $("#photoMsg").textContent = "";
+  const preview = $("#photoPreview"); if (preview) preview.hidden = true;
+  const text = $("#photoPreviewText"); if (text) text.value = "";
+  const input = $("#photoInput"); if (input) input.value = "";
+  const msg = $("#photoMsg"); if (msg) msg.textContent = "";
 }
 async function confirmPhotoPreview() {
   const preview = state.photoPreview;
@@ -4198,6 +4244,8 @@ async function deleteAll(btn) {
     state.backendDown = false; refreshBanner();
     const micMsg = $("#micMsg"); if (micMsg) micMsg.textContent = "";
     closeEntry();
+    discardPhotoPreview();
+    state.searchQ = ""; state.searchResults = null;
     state.letter = null; state.letterText = ""; resetLetterAudio();
     $("#letterBody").hidden = true; $("#letterEmpty").hidden = false;
     toast(t("deleteAllDone"));
@@ -4411,18 +4459,46 @@ function init() {
   if (photoDiscardBtn) photoDiscardBtn.addEventListener("click", discardPhotoPreview);
   $("#clearSampleBtn").addEventListener("click", clearSamples);
   let searchTimer = null;
-  const runSearch = () => {
-    state.searchQ = $("#searchInput").value.trim();
+  const runSearch = (submitted) => {
+    const q = $("#searchInput").value.trim();
+    const semantic = Boolean(document.querySelector("#semanticSearchToggle")?.checked);
     state.calSelected = null;
-    $("#searchClearBtn").hidden = !state.searchQ;
-    loadEntries().then(renderCalendar);
+    if (!q) {
+      state.searchQ = "";
+      state.searchResults = null;
+      $("#searchClearBtn").hidden = true;
+      renderCalendar();
+      return;
+    }
+    if (semantic) {
+      if (!submitted) {
+        $("#searchClearBtn").hidden = false;
+        return;
+      }
+      if (!privacyAccepted()) {
+        ensurePrivacy(() => runSearch(true));
+        return;
+      }
+    }
+    state.searchQ = q;
+    $("#searchClearBtn").hidden = false;
+    loadSearchResults(semantic).then(renderCalendar);
   };
-  $("#searchForm").addEventListener("submit", (ev) => { ev.preventDefault(); runSearch(); });
+  $("#searchForm").addEventListener("submit", (ev) => {
+    ev.preventDefault(); clearTimeout(searchTimer); runSearch(true);
+  });
   $("#searchInput").addEventListener("input", () => {
-    clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 450);
+    clearTimeout(searchTimer);
+    if (!$("#searchInput").value.trim()) { runSearch(false); return; }
+    if (document.querySelector("#semanticSearchToggle")?.checked) {
+      $("#searchClearBtn").hidden = false;
+      return;
+    }
+    searchTimer = setTimeout(() => runSearch(false), 450);
   });
   $("#searchClearBtn").addEventListener("click", () => {
-    $("#searchInput").value = ""; runSearch();
+    clearTimeout(searchTimer);
+    $("#searchInput").value = ""; runSearch(false);
   });
   $("#calPrevBtn").addEventListener("click", () => {
     state.calCursor.m--; if (state.calCursor.m < 0) { state.calCursor.m = 11; state.calCursor.y--; }
@@ -4438,13 +4514,13 @@ function init() {
     const d = new Date(todayIso + "T12:00:00");
     state.calCursor = { y: d.getFullYear(), m: d.getMonth() };
     state.calSelected = null;
-    state.searchQ = ""; $("#searchInput").value = ""; $("#searchClearBtn").hidden = true;
-    loadEntries().then(renderCalendar);
+    state.searchQ = ""; state.searchResults = null; $("#searchInput").value = ""; $("#searchClearBtn").hidden = true;
+    renderCalendar();
   });
   $("#calAllBtn").addEventListener("click", () => {
-    state.calSelected = null; state.searchQ = "";
+    state.calSelected = null; state.searchQ = ""; state.searchResults = null;
     $("#searchInput").value = ""; $("#searchClearBtn").hidden = true;
-    loadEntries().then(renderCalendar);
+    renderCalendar();
   });
   $("#letterGenBtn").addEventListener("click", () =>
     ensurePrivacy(() => generateLetter(false)));
@@ -4564,11 +4640,13 @@ document.addEventListener("DOMContentLoaded", () => { init(); initPhase4(); });
 // Content Studio dubbing (opt-in, explicit consent)
 (function(){
  const btn=document.querySelector("#dubBtn"); if(!btn) return;
- btn.addEventListener("click", async()=>{
+ async function runDub(){
   const msg=document.querySelector("#dubMsg"), dl=document.querySelector("#dubDownload");
   const file=document.querySelector("#dubInput").files[0];
   if(!file){msg.textContent="Choose a short recording first.";return;}
+  if(file.size>4*1024*1024){msg.textContent="Recording must be 4 MB or smaller.";return;}
   if(!document.querySelector("#dubConsent").checked){msg.textContent="Consent required: dubbing clones your voice.";return;}
+  if(!privacyAccepted()){ensurePrivacy(runDub);return;}
   btn.disabled=true; msg.textContent="Dubbing… this can take a few minutes.";
   try{
    const fd=new FormData(); fd.append("audio",file);
@@ -4577,16 +4655,19 @@ document.addEventListener("DOMContentLoaded", () => { init(); initPhase4(); });
    fd.append("consent","1");
    const r=await api("/api/dub",{method:"POST",body:fd},120000);
    const job=await r.json(); if(!r.ok) throw new Error(job.detail||"Dubbing failed");
+   let completed=false;
    for(let i=0;i<60;i++){
      await new Promise(res=>setTimeout(res,10000));
      const sr=await api("/api/dub/"+encodeURIComponent(job.job_id));
      const st=await sr.json(); if(!sr.ok) throw new Error(st.detail||"Status failed");
      msg.textContent="Dubbing status: "+st.status+(st.progress!=null?" ("+st.progress+"%)":"");
      const audio=(st.downloads||[]).find(d=>d.export_type==="audio")||(st.downloads||[])[0];
-     if(audio){dl.innerHTML="";const a=document.createElement("a");a.href=audio.download_url;a.textContent="Download dubbed audio";a.rel="noopener";dl.appendChild(a);msg.textContent="Dub ready.";break;}
+     if(audio){dl.innerHTML="";const a=document.createElement("a");a.href=audio.download_url;a.textContent="Download dubbed audio";a.rel="noopener";dl.appendChild(a);msg.textContent="Dub ready.";completed=true;break;}
      if(["failed","error","cancelled"].includes(String(st.status).toLowerCase())) throw new Error("Dubbing "+st.status);
    }
+   if(!completed){msg.textContent="Dubbing timed out before finishing. Please try again later.";}
   }catch(e){msg.textContent=e.message||"Dubbing failed.";}
   btn.disabled=false;
- });
+ }
+ btn.addEventListener("click", runDub);
 })();

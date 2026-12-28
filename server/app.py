@@ -241,9 +241,10 @@ class _IngressMiddleware:
             scope["aaj_ingress_gen_error"] = True
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] == "http" and scope.get("method") == "POST":
+        method = scope.get("method")
+        if scope["type"] == "http" and method in ("POST", "PATCH", "PUT"):
             path = scope.get("path")
-            if path == "/api/voice-agent/webhook":
+            if method == "POST" and path == "/api/voice-agent/webhook":
                 # Authenticate from headers before reading attacker-controlled
                 # JSON or touching SQLite. The endpoint repeats this check.
                 headers = dict(scope.get("headers") or ())
@@ -272,22 +273,27 @@ class _IngressMiddleware:
                     if not message.get("more_body", False):
                         break
                 body = b"".join(chunks)
+                payload = None
                 try:
-                    payload = json.loads(body.decode("utf-8"))
-                    if not isinstance(payload, dict):
-                        raise ValueError("invalid webhook payload")
-                    webhook_config = payload.get("webhook_config") or {}
-                    metadata = webhook_config.get("metadata") or {}
-                    device = str(metadata.get("device_id") or "")
-                    if (not isinstance(metadata, dict) or not DEVICE_ID_RE.fullmatch(device)
-                            or device in RESERVED_DEVICES or device == SAMPLE_DEVICE):
-                        raise ValueError("invalid webhook device")
-                    with closing(_db()) as conn:
-                        scope["aaj_ingress_gen"] = _device_generation(conn, device)
-                    scope["aaj_ingress_device"] = device
+                    parsed = json.loads(body.decode("utf-8"))
+                    if isinstance(parsed, dict):
+                        payload = parsed
                 except Exception:
-                    log.exception("Could not capture voice webhook delete generation")
-                    scope["aaj_ingress_gen_error"] = True
+                    # Let the endpoint return 422 Invalid JSON instead of 503.
+                    payload = None
+                if payload is not None and payload.get("status") == "connected":
+                    webhook_config = payload.get("webhook_config")
+                    metadata = webhook_config.get("metadata") if isinstance(webhook_config, dict) else None
+                    device = str(metadata.get("device_id") or "") if isinstance(metadata, dict) else ""
+                    if (DEVICE_ID_RE.fullmatch(device)
+                            and device not in RESERVED_DEVICES and device != SAMPLE_DEVICE):
+                        try:
+                            with closing(_db()) as conn:
+                                scope["aaj_ingress_gen"] = _device_generation(conn, device)
+                            scope["aaj_ingress_device"] = device
+                        except Exception:
+                            log.exception("Could not capture voice webhook delete generation")
+                            scope["aaj_ingress_gen_error"] = True
                 replayed = False
                 async def replay_receive():
                     nonlocal replayed
@@ -297,11 +303,14 @@ class _IngressMiddleware:
                     return {"type": "http.request", "body": b"", "more_body": False}
                 await self.app(scope, replay_receive, send)
                 return
-            if path in self._INGRESS_GEN_PATHS:
+            if method == "POST" and path in self._INGRESS_GEN_PATHS:
                 self._capture_ingress_generation(scope)
             if path and path.startswith("/api/"):
-                upload_limit, too_large_detail = self._UPLOAD_LIMITS.get(
-                    path, (MAX_JSON_BODY_BYTES, "Request body is too large."))
+                upload_limit, too_large_detail = (
+                    self._UPLOAD_LIMITS.get(path, (MAX_JSON_BODY_BYTES, "Request body is too large."))
+                    if method == "POST"
+                    else (MAX_JSON_BODY_BYTES, "Request body is too large.")
+                )
                 headers = dict(scope.get("headers") or ())
                 raw_cl = headers.get(b"content-length")
                 if raw_cl is not None:
@@ -399,7 +408,9 @@ def client_ip(request: Request) -> str:
     if os.environ.get("TRUST_PROXY", "0").strip() == "1":
         forwarded = request.headers.get("x-forwarded-for", "")
         if forwarded:
-            return forwarded.split(",")[0].strip() or "unknown"
+            parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+            if parts:
+                return parts[-1]
     return request.client.host if request.client else "unknown"
 
 
@@ -457,6 +468,37 @@ def count_if_live(request: Request) -> bool:
         check_and_count(request)
         return True
     return False
+
+
+def count_global_if_live(units: int = 1) -> bool:
+    """Atomically count against the global daily live budget (e.g. webhooks).
+    Returns False if live mode is off or the daily global cap is exhausted."""
+    if not live_enabled():
+        return False
+    today = ist_now().date().isoformat()
+    global_bucket = "live:__global__"
+    gl_limit = global_cap()
+    with closing(_db(isolation_level=None)) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute("DELETE FROM quota_counters WHERE day < ?", (today,))
+            gl_row = conn.execute(
+                "SELECT count FROM quota_counters WHERE day=? AND bucket=?",
+                (today, global_bucket),
+            ).fetchone()
+            if (gl_row[0] if gl_row else 0) + units > gl_limit:
+                conn.execute("ROLLBACK")
+                return False
+            conn.execute(
+                "INSERT INTO quota_counters(day, bucket, count) VALUES(?, ?, ?) "
+                "ON CONFLICT(day, bucket) DO UPDATE SET count = count + ?",
+                (today, global_bucket, units, units),
+            )
+            conn.execute("COMMIT")
+            return True
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
 
 
 # ---------------------------------------------------------------------------
@@ -569,12 +611,24 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+def _restrict_sqlite_permissions(path: Path) -> None:
+    """Ensure the SQLite DB and any WAL/SHM sidecar files are owner-only (0600)."""
+    for candidate in (path, Path(f"{path}-wal"), Path(f"{path}-shm")):
+        try:
+            st = candidate.stat()
+            if st.st_mode & 0o077:
+                os.chmod(candidate, 0o600)
+        except FileNotFoundError:
+            pass
+
+
 def _db(isolation_level: str | None = "") -> sqlite3.Connection:
     path = _db_path().resolve()
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
-    os.close(fd)
-    os.chmod(path, 0o600)
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+        os.close(fd)
+    _restrict_sqlite_permissions(path)
     conn = sqlite3.connect(path, timeout=10.0, isolation_level=isolation_level)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout=5000")
@@ -588,6 +642,7 @@ def _db(isolation_level: str | None = "") -> sqlite3.Connection:
                 _ensure_schema(conn)
                 if isolation_level is None and conn.in_transaction:
                     conn.execute("COMMIT")
+                _restrict_sqlite_permissions(path)
                 _initialized_dbs.add(db_sig)
     return conn
 
@@ -1404,7 +1459,7 @@ class TextEntry(BaseModel):
     diary_date: str | None = None
     date: str | None = None
     language: str | None = None
-    duration_ms: int | None = None
+    duration_ms: int | None = Field(None, ge=0, le=600_000)
     client_id: str | None = Field(None, max_length=128)
     delete_generation: int | None = Field(None, ge=0)
     written_at: str | None = None
@@ -1505,7 +1560,7 @@ def _sanitize_clean_corrections(raw) -> list[dict]:
 async def create_audio_entry(
         request: Request,
         audio: UploadFile | None = File(None),
-        duration_ms: int | None = Form(None),
+        duration_ms: int | None = Form(None, ge=0, le=600_000),
         tz_date: str | None = Form(None),
         tz_date_explicit: bool = Form(False),
         explicit_date: str | None = Form(None),
@@ -1645,6 +1700,31 @@ def _reserve_preview_nonce(device: str, nonce: str) -> str | None:
     with closing(_db(isolation_level=None)) as conn:
         conn.execute("BEGIN IMMEDIATE")
         try:
+            # Opportunistically prune expired photo_nonce rows so meta stays bounded.
+            prune_before = now - (PHOTO_PREVIEW_TTL_SECONDS + PHOTO_CONFIRM_RESERVATION_SECONDS)
+            for row in conn.execute(
+                "SELECT key, value FROM meta WHERE device_id=? AND key LIKE 'photo_nonce:%'",
+                (device,),
+            ).fetchall():
+                val = str(row["value"] or "")
+                ts: int | None = None
+                if val.startswith("done:"):
+                    try:
+                        ts = int(val.split(":", 1)[1])
+                    except ValueError:
+                        ts = 0
+                elif val.startswith("processing:"):
+                    try:
+                        ts = int(val.split(":", 2)[1])
+                    except (ValueError, IndexError):
+                        ts = 0
+                else:
+                    try:
+                        ts = int(val)
+                    except ValueError:
+                        ts = 0
+                if ts is not None and ts < prune_before:
+                    _meta_delete(conn, device, row["key"])
             key = f"photo_nonce:{nonce}"
             existing = _meta_get(conn, device, key)
             if existing is not None:
@@ -1887,6 +1967,7 @@ class EntryPatch(BaseModel):
     title: str | None = Field(None, max_length=120)
     explicit_date: str | None = None
     diary_date: str | None = None
+    language: str | None = None
 
 
 @app.patch("/api/entries/{entry_id}")
@@ -1896,39 +1977,55 @@ async def patch_entry(entry_id: int, payload: EntryPatch, request: Request,
     warning = None
     with closing(_db()) as conn:
         entry = fetch_own_entry(conn, device, entry_id)
-        if entry["is_sample"] or device == SAMPLE_DEVICE:
-            raise HTTPException(status_code=403,
-                                detail="Sample entries are read-only.")
-        updates: dict[str, object] = {}
-        if payload.transcript is not None:
-            transcript = payload.transcript.strip()
-            if not transcript:
-                raise HTTPException(status_code=422,
-                                    detail="transcript cannot be empty.")
-            try:
-                live = count_if_live(request)
-            except HTTPException as exc:
-                if exc.status_code != 429:
-                    raise
-                live = False
-                warning = exc.detail
-            analysis = await analyse(transcript, live)
-            updates.update({
-                "transcript": transcript,
-                "language": heuristic.detect_language(transcript),
-                "title": analysis["title"], "summary": analysis["summary"],
-                "mood_label": analysis["mood_label"],
-                "mood_score": analysis["mood_score"],
-                "people": json.dumps(analysis["people"], ensure_ascii=False),
-                "themes": json.dumps(analysis["themes"], ensure_ascii=False),
-                "win": analysis["win"], "intention": analysis["intention"],
-                "mood_source": str(analysis.get("mood_source") or ""),
-            })
-        if payload.title is not None and payload.title.strip():
-            updates["title"] = payload.title.strip()[:80]
-        new_date = payload.explicit_date or payload.diary_date
-        if new_date:
-            updates["date"] = resolve_entry_date(new_date, None, False).isoformat()
+    if entry["is_sample"] or device == SAMPLE_DEVICE:
+        raise HTTPException(status_code=403,
+                            detail="Sample entries are read-only.")
+    explicit_lang = _require_supported_language(payload.language) if payload.language else None
+    updates: dict[str, object] = {}
+    if payload.transcript is not None:
+        transcript = payload.transcript.strip()
+        if not transcript:
+            raise HTTPException(status_code=422,
+                                detail="transcript cannot be empty.")
+        try:
+            live = count_if_live(request)
+        except HTTPException as exc:
+            if exc.status_code != 429:
+                raise
+            live = False
+            warning = exc.detail
+        analysis = await analyse(transcript, live)
+        detected_lang = heuristic.detect_language(transcript)
+        if explicit_lang:
+            resolved_lang = explicit_lang
+        elif entry.get("language") == "mr-IN" and detected_lang == "hi-IN":
+            # Preserve Marathi when editing Devanagari text (shared script with Hindi).
+            resolved_lang = "mr-IN"
+        else:
+            resolved_lang = detected_lang
+        updates.update({
+            "transcript": transcript,
+            "language": resolved_lang,
+            "title": analysis["title"], "summary": analysis["summary"],
+            "mood_label": analysis["mood_label"],
+            "mood_score": analysis["mood_score"],
+            "people": json.dumps(analysis["people"], ensure_ascii=False),
+            "themes": json.dumps(analysis["themes"], ensure_ascii=False),
+            "win": analysis["win"], "intention": analysis["intention"],
+            "mood_source": str(analysis.get("mood_source") or ""),
+            "clean_copy": "",
+            "clean_corrections": "[]",
+        })
+    elif explicit_lang:
+        updates["language"] = explicit_lang
+    if payload.title is not None and payload.title.strip():
+        updates["title"] = payload.title.strip()[:80]
+    new_date = payload.explicit_date or payload.diary_date
+    if new_date:
+        updates["date"] = resolve_entry_date(new_date, None, False).isoformat()
+    with closing(_db()) as conn:
+        # Re-check existence in case entry was deleted while analysis ran.
+        fetch_own_entry(conn, device, entry_id)
         if updates:
             assignments = ", ".join(f"{k}=?" for k in updates)
             conn.execute(f"UPDATE entries SET {assignments} "
@@ -2426,6 +2523,8 @@ async def semantic_search(payload: SemanticSearchPayload, request: Request,
     vectors are cached locally and deleted with their entries."""
     device = device_id_header(x_device_id)
     query = payload.query.strip()
+    if not query:
+        raise HTTPException(status_code=422, detail="Search query cannot be empty.")
     with closing(_db()) as conn:
         entries = fetch_entries(conn, device, payload.include_sample == 1)
     # Search the complete diary; uncached documents are embedded in bounded
@@ -2439,9 +2538,15 @@ async def semantic_search(payload: SemanticSearchPayload, request: Request,
     ).hexdigest() for e in entries}
     cached: dict[int, list[float]] = {}
     with closing(_db()) as conn:
-        for row in conn.execute(
+        if payload.include_sample == 1:
+            emb_rows = conn.execute(
                 "SELECT entry_id, content_hash, vector FROM entry_embeddings "
-                "WHERE device_id=?", (device,)):
+                "WHERE device_id IN (?, ?)", (device, SAMPLE_DEVICE))
+        else:
+            emb_rows = conn.execute(
+                "SELECT entry_id, content_hash, vector FROM entry_embeddings "
+                "WHERE device_id=?", (device,))
+        for row in emb_rows:
             if hashes.get(row["entry_id"]) == row["content_hash"]:
                 try:
                     vector = json.loads(row["vector"])
@@ -2487,7 +2592,10 @@ async def semantic_search(payload: SemanticSearchPayload, request: Request,
             conn.executemany(
                 "INSERT OR REPLACE INTO entry_embeddings"
                 "(entry_id,device_id,content_hash,vector) VALUES(?,?,?,?)",
-                [(entry["id"], device, hashes[entry["id"]], json.dumps(vector))
+                [(entry["id"],
+                  SAMPLE_DEVICE if (entry.get("is_sample") or entry["id"] < 0) else device,
+                  hashes[entry["id"]],
+                  json.dumps(vector))
                  for entry, vector in pending_vectors])
             conn.commit()
     scored = sorted(((_cosine(qvec, cached[e["id"]]), e) for e in entries
@@ -2496,6 +2604,11 @@ async def semantic_search(payload: SemanticSearchPayload, request: Request,
                for score, e in scored if score >= 0.25][:payload.limit]
     return {"mode": "semantic", "model": sarvam_client.EMBED_MODEL,
             "results": results}
+
+
+_DUB_STATUS_CACHE_TTL = 5.0
+_dub_status_cache: dict[str, tuple[float, dict]] = {}
+_dub_status_lock = threading.Lock()
 
 
 def _dub_enabled() -> bool:
@@ -2547,6 +2660,8 @@ async def create_dub(request: Request,
     if not await sarvam_client.dub_start(created["job_id"]):
         raise HTTPException(status_code=503, detail="Dubbing job could not be started.")
     with closing(_db()) as conn:
+        dub_prune_cutoff = (ist_now() - timedelta(days=7)).isoformat()
+        conn.execute("DELETE FROM dub_jobs WHERE created_at < ?", (dub_prune_cutoff,))
         conn.execute("INSERT OR REPLACE INTO dub_jobs(job_id,device_id,"
                      "target_lang,created_at) VALUES(?,?,?,?)",
                      (created["job_id"], device, tgt, ist_now().isoformat()))
@@ -2554,17 +2669,32 @@ async def create_dub(request: Request,
     return {"job_id": created["job_id"], "target_lang": tgt, "status": "queued"}
 
 @app.get("/api/dub/{job_id}")
-async def dub_job_status(job_id: str,
+async def dub_job_status(job_id: str, request: Request,
                          x_device_id: str | None = Header(None)) -> dict:
     device = device_id_header(x_device_id)
+    if not _dub_enabled() or kill_switch_on() or not sarvam_client.key_configured():
+        raise HTTPException(status_code=503, detail=(
+            "Dubbing is not enabled on this deployment."))
     with closing(_db()) as conn:
         row = conn.execute("SELECT device_id, target_lang FROM dub_jobs "
                            "WHERE job_id=?", (job_id,)).fetchone()
     if not row or row["device_id"] != device:
         raise HTTPException(status_code=404, detail="Dubbing job not found.")
+    now_mono = _time.monotonic()
+    with _dub_status_lock:
+        cached = _dub_status_cache.get(job_id)
+        if cached and now_mono - cached[0] < _DUB_STATUS_CACHE_TTL:
+            return {"job_id": job_id, "target_lang": row["target_lang"], **cached[1]}
+    check_and_count(request, units=1)
     status = await sarvam_client.dub_status(job_id)
     if status is None:
         raise HTTPException(status_code=503, detail="Dubbing status unavailable.")
+    with _dub_status_lock:
+        if len(_dub_status_cache) > 500:
+            cutoff = now_mono - _DUB_STATUS_CACHE_TTL
+            for k in [k for k, (ts, _) in _dub_status_cache.items() if ts < cutoff]:
+                _dub_status_cache.pop(k, None)
+        _dub_status_cache[job_id] = (now_mono, status)
     return {"job_id": job_id, "target_lang": row["target_lang"], **status}
 
 
@@ -2615,8 +2745,8 @@ async def voice_agent_call(payload: VoiceAgentCallPayload, request: Request,
         raise HTTPException(status_code=503, detail="Voice-agent template is invalid.")
     if not isinstance(template, dict):
         raise HTTPException(status_code=503, detail="Voice-agent template is invalid.")
-    check_and_count(request, units=20)
-    # Reserve before contacting Sarvam. A phone-level cap prevents bypass by
+    # Reserve before charging quota or contacting Sarvam so rate-limited retries
+    # do not burn 20 daily quota units. A phone-level cap prevents bypass by
     # rotating device IDs; per-device caps also constrain repeated requests.
     now = datetime.now(timezone.utc)
     now_s = now.isoformat()
@@ -2658,6 +2788,13 @@ async def voice_agent_call(payload: VoiceAgentCallPayload, request: Request,
         except Exception:
             conn.execute("ROLLBACK")
             raise
+    try:
+        check_and_count(request, units=20)
+    except Exception:
+        with closing(_db()) as conn:
+            conn.execute("DELETE FROM voice_agent_calls WHERE call_id=?", (call_id,))
+            conn.commit()
+        raise
     try:
         result = await sarvam_client.voice_agent_call(org, ws, template)
     except Exception:
@@ -2731,7 +2868,15 @@ async def voice_agent_webhook(request: Request) -> dict:
     attempt = str(payload.get("attempt_id") or payload.get("interaction_id") or "").strip()
     if not attempt or len(attempt) > 100 or not re.fullmatch(r"[A-Za-z0-9._:-]+", attempt):
         raise HTTPException(status_code=422, detail="Missing or invalid webhook attempt identifier.")
-    analysis = await analyse(user_text, live_enabled())
+    client_key = f"voice-agent:{attempt}"
+    with closing(_db()) as conn:
+        existing = find_by_client_id(conn, device, client_key)
+    if existing:
+        return {"ok": True, "saved": True, "entry_id": existing["id"], "deduped": True}
+    # Account against global daily budget; degrade to heuristic on exhaustion
+    # so call transcripts are never lost.
+    live = count_global_if_live(units=1)
+    analysis = await analyse(user_text, live)
     language_hint = payload.get("language_code") or payload.get("language")
     if is_translation and not any(
             isinstance(turn, dict) and str(turn.get("role") or "user").lower()
@@ -2747,11 +2892,11 @@ async def voice_agent_webhook(request: Request) -> dict:
     else:
         language = _supported_language(language_hint) or heuristic.detect_language(user_text)
         source = "voice_agent"
-    with closing(_db()) as conn:
+    with closing(_db(isolation_level=None)) as conn:
         entry = insert_entry(
             conn, device, diary_today(), user_text,
             language, analysis, None,
-            client_id=f"voice-agent:{attempt}",
+            client_id=client_key,
             expected_gen=expected_gen,
             source=source)
     return {"ok": True, "saved": True, "entry_id": entry["id"]}
