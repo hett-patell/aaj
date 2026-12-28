@@ -108,10 +108,13 @@ def test_all_frontend_api_routes_wired_and_working(client):
     res_letter = client.post(
         "/api/letter",
         headers=headers,
-        json={"lang": "en-IN", "voice": "priya", "force": True, "include_sample": 1},
+        json={"lang": "en-IN", "voice": "priya", "force": False, "include_sample": 1},
     )
     assert res_letter.status_code == 200
-    assert "letter" in res_letter.json()
+    letter_body = res_letter.json()
+    assert letter_body["not_enough"] is False
+    assert letter_body["letter"]
+    assert letter_body["entry_count"] >= 2
 
     # Patch, translate (?to=...), merge ({from, to}), delete single & all
     res_patch = client.patch(

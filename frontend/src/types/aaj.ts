@@ -67,11 +67,15 @@ export interface InsightsResponse {
 export interface LetterResponse {
   letter: string;
   entry_count: number;
+  not_enough?: boolean;
   audio_base64?: string | null;
   audio_chunks?: string[] | null;
   audio_error?: string | null;
   language?: string;
   voice?: string;
+  week_start?: string;
+  week_end?: string;
+  cached?: boolean;
   sample_only?: boolean;
   degraded?: boolean;
 }

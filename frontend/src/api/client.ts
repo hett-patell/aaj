@@ -423,6 +423,7 @@ export const aajApi = {
         lang: payload.language,
         voice: payload.voice,
         force: Boolean(payload.force),
+        make_now: Boolean(payload.force),
         include_sample: payload.allow_sample ? 1 : undefined,
       }),
       90000
@@ -441,11 +442,15 @@ export const aajApi = {
     return {
       letter: String(raw.letter ?? ""),
       entry_count: typeof raw.entry_count === "number" ? raw.entry_count : 0,
+      not_enough: Boolean(raw.not_enough),
       audio_base64: base64,
       audio_chunks: chunks,
       audio_error: typeof raw.audio_error === "string" ? raw.audio_error : null,
       language: typeof raw.lang === "string" ? raw.lang : typeof raw.language === "string" ? raw.language : undefined,
       voice: typeof raw.voice === "string" ? raw.voice : undefined,
+      week_start: typeof raw.week_start === "string" ? raw.week_start : undefined,
+      week_end: typeof raw.week_end === "string" ? raw.week_end : undefined,
+      cached: Boolean(raw.cached),
       sample_only: Boolean(raw.sample_only),
       degraded: Boolean(raw.degraded),
     };

@@ -2390,8 +2390,19 @@ async def letter(payload: LetterPayload, request: Request,
         # Letter is about *your* week: own entries unless sample explicitly
         # requested (frontend sends no include_sample).
         include = payload.include_sample == 1
-        entries = [e for e in fetch_entries(conn, device, include)
-            if week_start.isoformat() <= e["date"] <= week_end.isoformat()]
+        all_entries = fetch_entries(conn, device, include)
+        entries = [e for e in all_entries
+                   if week_start.isoformat() <= e["date"] <= week_end.isoformat()]
+        # When previewing with sample entries early in the week (e.g. Monday),
+        # fall back to a rolling 7-day window so the preview still works.
+        if include and len(entries) < 2:
+            rolling_start = today - timedelta(days=6)
+            rolling = [e for e in all_entries
+                       if rolling_start.isoformat() <= e["date"] <= today.isoformat()]
+            if len(rolling) > len(entries):
+                entries = rolling
+                week_start = rolling_start
+                week_end = today
     entries.sort(key=lambda e: (e["date"], e["created_at"]))
     if len(entries) < 2 and not ((payload.force or payload.make_now) and entries):
         return {"not_enough": True, "letter": "", "audio_b64": None,

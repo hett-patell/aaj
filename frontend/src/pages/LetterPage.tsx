@@ -48,6 +48,7 @@ export const LetterPage: React.FC = () => {
   const [letterText, setLetterText] = useState("");
   const [letterCount, setLetterCount] = useState(0);
   const [letterMsg, setLetterMsg] = useState("");
+  const [notEnough, setNotEnough] = useState(false);
   const [audioChunks, setAudioChunks] = useState<string[]>([]);
   const [chunkIndex, setChunkIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -94,17 +95,29 @@ export const LetterPage: React.FC = () => {
   const handleGenerateLetter = async (force = false) => {
     setGenerating(true);
     setLetterMsg("");
+    setNotEnough(false);
     setPlaying(false);
     setChunkIndex(0);
     setCurrentTime(0);
+    const ownCount = entries.filter((e) => !e.is_sample).length;
     try {
       const res = await aajApi.letter({
         language: letterLang === "auto" ? undefined : letterLang,
         voice: getChosenVoice(),
         force,
-        allow_sample: true,
+        allow_sample: ownCount === 0,
       });
-      setLetterText(res.letter || "");
+      if (res.not_enough || !res.letter.trim()) {
+        setLetterText("");
+        setLetterCount(res.entry_count || 0);
+        setAudioChunks([]);
+        setTotalDuration(0);
+        setLetterMsg(t("letterNotEnough"));
+        setNotEnough(!force && res.entry_count > 0);
+        return;
+      }
+      setNotEnough(false);
+      setLetterText(res.letter);
       setLetterCount(res.entry_count || 0);
       const chunks =
         res.audio_chunks && res.audio_chunks.length
@@ -115,12 +128,17 @@ export const LetterPage: React.FC = () => {
       setAudioChunks(chunks);
       const est = chunks.reduce((acc, c) => acc + wavDurationFromBase64(c), 0);
       setTotalDuration(est);
-      if (res.audio_error) setLetterMsg(res.audio_error);
+      if (res.audio_error) {
+        setLetterMsg(res.audio_error);
+      } else if (chunks.length === 0) {
+        setLetterMsg(t("letterNoAudio"));
+      }
     } catch {
       const local = buildLocalLetter(entries, lang);
       setLetterText(local.letter);
       setLetterCount(local.entry_count);
       setAudioChunks([]);
+      setTotalDuration(0);
       setLetterMsg("Generated locally while offline.");
     } finally {
       setGenerating(false);
@@ -284,17 +302,30 @@ export const LetterPage: React.FC = () => {
             <p className="text-sm sm:text-base max-w-md mx-auto leading-relaxed" style={{ color: "var(--ink-soft)" }}>
               {t("letterEmpty")}
             </p>
-            <ClickSpark sparkColor="var(--warm)" sparkCount={6} sparkRadius={18}>
-              <button
-                type="button"
-                disabled={generating}
-                onClick={() => handleGenerateLetter(false)}
-                className="px-6 py-2.5 rounded-full text-sm font-semibold cursor-pointer disabled:opacity-50"
-                style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
-              >
-                {generating ? "Writing your letter…" : t("letterGen")}
-              </button>
-            </ClickSpark>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <ClickSpark sparkColor="var(--warm)" sparkCount={6} sparkRadius={18}>
+                <button
+                  type="button"
+                  disabled={generating}
+                  onClick={() => handleGenerateLetter(false)}
+                  className="px-6 py-2.5 rounded-full text-sm font-semibold cursor-pointer disabled:opacity-50"
+                  style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+                >
+                  {generating ? "Writing your letter…" : t("letterGen")}
+                </button>
+              </ClickSpark>
+              {notEnough && (
+                <button
+                  type="button"
+                  disabled={generating}
+                  onClick={() => handleGenerateLetter(true)}
+                  className="px-5 py-2.5 rounded-full text-sm font-medium border cursor-pointer disabled:opacity-50"
+                  style={{ borderColor: "var(--border-strong)", color: "var(--ink)" }}
+                >
+                  {t("letterMakeNow")}
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <div className="space-y-6">
