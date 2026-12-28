@@ -46,10 +46,12 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import ipaddress
 import secrets
 import time as _time
 import json
 import logging
+import math as _math
 import os
 import re
 import sqlite3
@@ -60,11 +62,12 @@ from contextlib import asynccontextmanager, closing
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Path as FastAPIPath, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.routing import Match
 
 SERVER_DIR = Path(__file__).resolve().parent
 ROOT_DIR = SERVER_DIR.parent
@@ -143,17 +146,36 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Aaj", version="1.0.0", lifespan=lifespan)
 
 _cors_raw = os.environ.get("AAJ_CORS_ORIGINS", "").strip()
-if _cors_raw:
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=[o.strip() for o in _cors_raw.split(",") if o.strip()],
-        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["X-Device-Id", "X-Sarvam-Api-Key", "Content-Type"],
-    )
+
+_SINGLE_VALUE_HEADERS = frozenset({
+    b"x-device-id",
+    b"x-sarvam-api-key",
+    b"x-aaj-webhook-secret",
+    b"x-aaj-call-token",
+    b"content-length",
+})
 
 
-def _extract_byok_key(request: Request) -> str | None:
-    raw = request.headers.get("x-sarvam-api-key")
+def _has_duplicate_single_header(raw_headers) -> bool:
+    seen: set[bytes] = set()
+    for name, _val in raw_headers:
+        low = name.lower()
+        if low in _SINGLE_VALUE_HEADERS:
+            if low in seen:
+                return True
+            seen.add(low)
+    return False
+
+
+def _first_header(raw_headers, target: bytes) -> bytes | None:
+    target_low = target.lower()
+    for name, val in raw_headers:
+        if name.lower() == target_low:
+            return val
+    return None
+
+
+def _extract_byok_key_value(raw: str | None) -> str | None:
     if raw is None:
         return None
     cleaned = raw.strip()
@@ -172,58 +194,95 @@ def _extract_byok_key(request: Request) -> str | None:
     return cleaned
 
 
-@app.middleware("http")
-async def add_security_headers(request: Request, call_next):
-    try:
-        byok_key = _extract_byok_key(request)
-    except HTTPException as exc:
-        return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
-    key_token = sarvam_client.set_request_api_key(byok_key)
-    try:
-        response = await call_next(request)
-    finally:
-        sarvam_client.reset_request_api_key(key_token)
-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    if request.url.path.startswith("/api/") or request.url.path == "/health":
-        response.headers.setdefault("Cache-Control", "no-store")
-    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    response.headers.setdefault("X-Frame-Options", "DENY")
-    response.headers.setdefault(
-        "Permissions-Policy", "camera=(self), geolocation=(), microphone=(self)")
-    if not request.url.path.startswith("/api/"):
-        response.headers.setdefault(
-            "Content-Security-Policy",
-            "default-src 'self'; script-src 'self'; "
-            "style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; "
-            "font-src 'self' https://fonts.gstatic.com; "
-            "img-src 'self' data: blob:; media-src 'self' data: blob:; "
-            "connect-src 'self'; frame-ancestors 'none'; "
-            "base-uri 'self'; form-action 'self'",
+def _extract_byok_key(request: Request) -> str | None:
+    return _extract_byok_key_value(request.headers.get("x-sarvam-api-key"))
+
+
+def _apply_security_headers(headers: list[tuple[bytes, bytes]], path: str) -> list[tuple[bytes, bytes]]:
+    present = {k.lower() for k, _ in headers}
+
+    def _setdefault(key: bytes, val: bytes) -> None:
+        low = key.lower()
+        if low not in present:
+            headers.append((key, val))
+            present.add(low)
+
+    _setdefault(b"x-content-type-options", b"nosniff")
+    if path.startswith("/api/") or path == "/health":
+        _setdefault(b"cache-control", b"no-store")
+    _setdefault(b"referrer-policy", b"strict-origin-when-cross-origin")
+    _setdefault(b"x-frame-options", b"DENY")
+    _setdefault(b"permissions-policy", b"camera=(self), geolocation=(), microphone=(self)")
+    if not path.startswith("/api/"):
+        _setdefault(
+            b"content-security-policy",
+            b"default-src 'self'; script-src 'self'; "
+            b"style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; "
+            b"font-src 'self' https://fonts.gstatic.com; "
+            b"img-src 'self' data: blob:; media-src 'self' data: blob:; "
+            b"connect-src 'self'; object-src 'none'; frame-ancestors 'none'; "
+            b"base-uri 'self'; form-action 'self'",
         )
-    return response
+    return headers
 
 
 class _BodyTooLargeError(Exception):
     """Sentinel raised inside ASGI receive wrapper before buffering finishes."""
 
 
-async def _send_json_error(send, status: int, detail: str) -> None:
+async def _send_json_error(send, status: int, detail: str, path: str = "/api/") -> None:
     body = json.dumps({"detail": detail}).encode("utf-8")
+    headers = _apply_security_headers([
+        (b"content-type", b"application/json"),
+        (b"content-length", str(len(body)).encode("ascii")),
+    ], path)
     await send({
         "type": "http.response.start",
         "status": status,
-        "headers": [
-            (b"content-type", b"application/json"),
-            (b"content-length", str(len(body)).encode("ascii")),
-            (b"x-content-type-options", b"nosniff"),
-            (b"x-frame-options", b"DENY"),
-        ],
+        "headers": headers,
     })
     await send({"type": "http.response.body", "body": body})
 
 
 async def _send_413(send, detail: str = "Audio is larger than 4MB.") -> None:
     await _send_json_error(send, 413, detail)
+
+
+class _SecurityMiddleware:
+    """Pure ASGI middleware for BYOK extraction, duplicate-header rejection,
+    and response security headers (avoids BaseHTTPMiddleware task-group quirks)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        raw_headers = scope.get("headers") or ()
+        path = scope.get("path") or ""
+        if _has_duplicate_single_header(raw_headers):
+            await _send_json_error(send, 400, "Duplicate header is not allowed.", path)
+            return
+        raw_key_bytes = _first_header(raw_headers, b"x-sarvam-api-key")
+        raw_key = raw_key_bytes.decode("latin-1") if raw_key_bytes is not None else None
+        try:
+            byok_key = _extract_byok_key_value(raw_key)
+        except HTTPException as exc:
+            await _send_json_error(send, exc.status_code, str(exc.detail), path)
+            return
+        key_token = sarvam_client.set_request_api_key(byok_key)
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers") or ())
+                message = {**message, "headers": _apply_security_headers(headers, path)}
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_with_headers)
+        finally:
+            sarvam_client.reset_request_api_key(key_token)
 
 
 class _IngressMiddleware:
@@ -252,8 +311,7 @@ class _IngressMiddleware:
         self.app = app
 
     def _capture_ingress_generation(self, scope) -> None:
-        headers = dict(scope.get("headers") or ())
-        raw_dev = headers.get(b"x-device-id")
+        raw_dev = _first_header(scope.get("headers") or (), b"x-device-id")
         if raw_dev is None:
             return
         device = raw_dev.decode("latin-1").strip()
@@ -269,16 +327,24 @@ class _IngressMiddleware:
             scope["aaj_ingress_gen_error"] = True
 
     async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            raw_headers = scope.get("headers") or ()
+            if _has_duplicate_single_header(raw_headers):
+                await _send_json_error(send, 400, "Duplicate header is not allowed.", scope.get("path") or "/api/")
+                return
         method = scope.get("method")
         if scope["type"] == "http" and method in ("POST", "PATCH", "PUT"):
             path = scope.get("path")
+            raw_headers = scope.get("headers") or ()
             if method == "POST" and path == "/api/voice-agent/webhook":
                 # Authenticate from headers before reading attacker-controlled
                 # JSON or touching SQLite. The endpoint repeats this check.
-                headers = dict(scope.get("headers") or ())
                 secret = os.environ.get("AAJ_VOICE_AGENT_SECRET", "").strip()
-                provided = headers.get(b"x-aaj-webhook-secret", b"").decode("latin-1")
-                if not secret or not hmac.compare_digest(provided, secret):
+                raw_provided = _first_header(raw_headers, b"x-aaj-webhook-secret") or b""
+                provided = raw_provided.decode("latin-1")
+                if not secret or not hmac.compare_digest(
+                    provided.encode("utf-8"), secret.encode("utf-8")
+                ):
                     await _send_json_error(send, 401, "Unauthorized.")
                     return
                 # The device ID is in webhook JSON metadata, not a header.
@@ -339,8 +405,7 @@ class _IngressMiddleware:
                     if method == "POST"
                     else (MAX_JSON_BODY_BYTES, "Request body is too large.")
                 )
-                headers = dict(scope.get("headers") or ())
-                raw_cl = headers.get(b"content-length")
+                raw_cl = _first_header(raw_headers, b"content-length")
                 if raw_cl is not None:
                     try:
                         if int(raw_cl) > upload_limit:
@@ -381,6 +446,14 @@ class _IngressMiddleware:
 
 
 app.add_middleware(_IngressMiddleware)
+app.add_middleware(_SecurityMiddleware)
+if _cors_raw:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=[o.strip() for o in _cors_raw.split(",") if o.strip()],
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["X-Device-Id", "X-Sarvam-Api-Key", "X-Aaj-Call-Token", "Content-Type"],
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -432,21 +505,99 @@ def diary_today(now: datetime | None = None) -> date:
     return day
 
 
+def _normalize_ip(raw: str) -> str | None:
+    cand = raw.strip()
+    if not cand:
+        return None
+    if cand.startswith("[") and "]" in cand:
+        cand = cand[1:cand.index("]")]
+    elif cand.count(":") == 1 and "." in cand:
+        cand = cand.split(":", 1)[0]
+    try:
+        ip = ipaddress.ip_address(cand)
+    except ValueError:
+        return None
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            return str(ip.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{ip}/64", strict=False).network_address)
+    return str(ip)
+
+
+def _peer_is_trusted_proxy(peer_host: str) -> bool:
+    raw_cidrs = os.environ.get("AAJ_TRUSTED_PROXIES", "").strip()
+    if not raw_cidrs:
+        return True
+    try:
+        peer_ip = ipaddress.ip_address(peer_host)
+    except ValueError:
+        return False
+    if isinstance(peer_ip, ipaddress.IPv6Address) and peer_ip.ipv4_mapped is not None:
+        peer_ip = peer_ip.ipv4_mapped
+    for entry in raw_cidrs.split(","):
+        cidr = entry.strip()
+        if not cidr:
+            continue
+        try:
+            if peer_ip in ipaddress.ip_network(cidr, strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def client_ip(request: Request) -> str:
-    if os.environ.get("TRUST_PROXY", "0").strip() == "1":
-        forwarded = request.headers.get("x-forwarded-for", "")
-        if forwarded:
-            parts = [p.strip() for p in forwarded.split(",") if p.strip()]
-            if parts:
-                return parts[-1]
-    return request.client.host if request.client else "unknown"
+    peer = request.client.host if request.client else "unknown"
+    if os.environ.get("TRUST_PROXY", "0").strip() == "1" and _peer_is_trusted_proxy(peer):
+        header_vals = request.headers.getlist("x-forwarded-for")
+        parts = [p.strip() for val in header_vals for p in val.split(",") if p.strip()]
+        if parts:
+            hops = max(1, _env_int(("AAJ_TRUST_PROXY_HOPS",), 1))
+            idx = max(0, len(parts) - hops)
+            norm = _normalize_ip(parts[idx])
+            if norm is not None:
+                return norm
+    return _normalize_ip(peer) or peer[:64]
 
 
-def check_and_count(request: Request, units: int = 1) -> None:
+def check_compute_quota(request: Request, units: int = 1) -> None:
+    """Per-IP daily throttle for FFmpeg/heavy upload decoding, enforced even
+    in BYOK mode so unauthenticated fake keys cannot bypass DoS guards."""
+    limit = _env_int(("AAJ_COMPUTE_DAILY_CAP",), 120)
+    today = ist_now().date().isoformat()
+    bucket = f"compute:{client_ip(request)}"
+    with closing(_db(isolation_level=None)) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute("DELETE FROM quota_counters WHERE day < ?", (today,))
+            row = conn.execute(
+                "SELECT count FROM quota_counters WHERE day=? AND bucket=?",
+                (today, bucket),
+            ).fetchone()
+            if (row[0] if row else 0) + units > limit:
+                conn.execute("ROLLBACK")
+                raise HTTPException(status_code=429, detail=(
+                    "Daily audio processing limit reached for this connection. "
+                    "Typed entries still work; audio resumes tomorrow."))
+            conn.execute(
+                "INSERT INTO quota_counters(day, bucket, count) VALUES(?, ?, ?) "
+                "ON CONFLICT(day, bucket) DO UPDATE SET count = count + ?",
+                (today, bucket, units, units),
+            )
+            conn.execute("COMMIT")
+        except HTTPException:
+            raise
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+
+
+def check_and_count(request: Request, units: int = 1, ignore_byok: bool = False) -> None:
     """Atomically enforce per-IP + global daily live-call caps in SQLite; raise 429.
     ``units`` lets a pricier operation (Document AI photo = 2) count more.
-    Requests carrying a user-supplied BYOK key bypass the host's demo budget."""
-    if sarvam_client.using_request_key():
+    Requests carrying a user-supplied BYOK key bypass the host's demo budget
+    unless ``ignore_byok=True`` (operator-owned Voice Agent calls)."""
+    if not ignore_byok and sarvam_client.using_request_key():
         return
     today = ist_now().date().isoformat()
     ip_bucket = f"live:{client_ip(request)}"
@@ -503,8 +654,8 @@ def count_if_live(request: Request) -> bool:
 
 def count_global_if_live(units: int = 1) -> bool:
     """Atomically count against the global daily live budget (e.g. webhooks).
-    Returns False if live mode is off or the daily global cap is exhausted."""
-    if not live_enabled():
+    Uses the operator server key only; returns False if off or capped."""
+    if not (sarvam_client.server_key_configured() and not kill_switch_on()):
         return False
     today = ist_now().date().isoformat()
     global_bucket = "live:__global__"
@@ -629,7 +780,8 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
         );
         CREATE TABLE IF NOT EXISTS dub_jobs (
             job_id TEXT PRIMARY KEY, device_id TEXT NOT NULL,
-            target_lang TEXT NOT NULL, created_at TEXT NOT NULL
+            target_lang TEXT NOT NULL, created_at TEXT NOT NULL,
+            is_byok INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS voice_agent_calls (
             call_id TEXT PRIMARY KEY, device_id TEXT NOT NULL,
@@ -649,6 +801,9 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
     call_cols = {r[1] for r in conn.execute("PRAGMA table_info(voice_agent_calls)")}
     if "status" not in call_cols:
         conn.execute("ALTER TABLE voice_agent_calls ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'")
+    dub_cols = {r[1] for r in conn.execute("PRAGMA table_info(dub_jobs)")}
+    if "is_byok" not in dub_cols:
+        conn.execute("ALTER TABLE dub_jobs ADD COLUMN is_byok INTEGER NOT NULL DEFAULT 0")
     cols = {r[1] for r in conn.execute("PRAGMA table_info(entries)")}
     # Back-compat: pre-Phase-1 DBs may lack newer columns; add any
     # missing one in place so old entries keep opening/search/export.
@@ -700,6 +855,7 @@ def _db(isolation_level: str | None = "") -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout=5000")
     conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute("PRAGMA secure_delete=ON")
     st = path.stat()
     db_sig = (path, st.st_dev, st.st_ino)
     if db_sig not in _initialized_dbs:
@@ -839,10 +995,10 @@ def _load_seed_file() -> tuple[list[dict], list[dict], str]:
 
 
 def ensure_sample(conn: sqlite3.Connection) -> int:
-    """(Re)load sample entries re-dated to the last 7 diary days.
+    """(Re)load sample entries re-dated so undated entries span today-N+1..today.
 
-    Reloads when the diary day rolls over or the seed file changes, so a
-    seed file dropped in by the content stream is picked up live."""
+    Reloads inside BEGIN IMMEDIATE when the diary day rolls over or the seed
+    file changes so concurrent readers never crash on read->write upgrade."""
     today = diary_today()
     entries, _prompts, signature = _load_seed_file()
     stamp = f"{today.isoformat()}:{signature}:{len(entries)}"
@@ -851,35 +1007,52 @@ def ensure_sample(conn: sqlite3.Connection) -> int:
             "SELECT COUNT(*) AS n FROM entries WHERE device_id=?",
             (SAMPLE_DEVICE,)).fetchone()
         return int(row["n"])
-    conn.execute("DELETE FROM entries WHERE device_id=?", (SAMPLE_DEVICE,))
-    n = len(entries)
-    for i, seed in enumerate(entries):
-        transcript = str(seed.get("transcript") or "")[:MAX_TRANSCRIPT_CHARS]
-        if isinstance(seed.get("days_ago"), (int, float)):
-            entry_date = today - timedelta(days=int(seed["days_ago"]))
-        else:  # listed oldest-first across the last n diary days
-            entry_date = today - timedelta(days=(n - 1 - i))
-        created = datetime.combine(entry_date, time(21, 0), tzinfo=IST)
-        raw_created = str(seed.get("created_at") or "")
-        m = re.search(r"T(\d{2}):(\d{2})", raw_created)
-        if m:
-            created = created.replace(hour=int(m.group(1)), minute=int(m.group(2)))
-        analysis = heuristic.validate_analysis(seed, transcript)
-        language = _supported_language(seed.get("language")) or heuristic.detect_language(transcript)
-        conn.execute(
-            "INSERT INTO entries(id,device_id,date,created_at,transcript,"
-            "language,title,summary,mood_label,mood_score,people,themes,win,"
-            "intention,duration_ms,is_sample) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)",
-            (-(i + 1), SAMPLE_DEVICE, entry_date.isoformat(),
-             created.isoformat(), transcript, language,
-             analysis["title"], analysis["summary"], analysis["mood_label"],
-             analysis["mood_score"], json.dumps(analysis["people"], ensure_ascii=False),
-             json.dumps(analysis["themes"], ensure_ascii=False),
-             analysis["win"], analysis["intention"],
-             seed.get("duration_ms") if isinstance(seed.get("duration_ms"), int) else None))
-    _meta_set(conn, SAMPLE_DEVICE, "seed_stamp", stamp)
-    conn.commit()
-    return n
+    with closing(_db(isolation_level=None)) as wconn:
+        wconn.execute("BEGIN IMMEDIATE")
+        try:
+            if _meta_get(wconn, SAMPLE_DEVICE, "seed_stamp") == stamp:
+                row = wconn.execute(
+                    "SELECT COUNT(*) AS n FROM entries WHERE device_id=?",
+                    (SAMPLE_DEVICE,)).fetchone()
+                wconn.execute("COMMIT")
+                return int(row["n"])
+            wconn.execute("DELETE FROM entries WHERE device_id=?", (SAMPLE_DEVICE,))
+            wconn.execute("DELETE FROM entry_embeddings WHERE device_id=?", (SAMPLE_DEVICE,))
+            undated_total = sum(
+                1 for s in entries if not isinstance(s.get("days_ago"), (int, float))
+            )
+            undated_idx = 0
+            for i, seed in enumerate(entries):
+                transcript = str(seed.get("transcript") or "")[:MAX_TRANSCRIPT_CHARS]
+                if isinstance(seed.get("days_ago"), (int, float)):
+                    entry_date = today - timedelta(days=int(seed["days_ago"]))
+                else:  # undated core demo week listed oldest-first ending today
+                    entry_date = today - timedelta(days=(undated_total - 1 - undated_idx))
+                    undated_idx += 1
+                created = datetime.combine(entry_date, time(21, 0), tzinfo=IST)
+                raw_created = str(seed.get("created_at") or "")
+                m = re.search(r"T(\d{2}):(\d{2})", raw_created)
+                if m:
+                    created = created.replace(hour=int(m.group(1)), minute=int(m.group(2)))
+                analysis = heuristic.validate_analysis(seed, transcript)
+                language = _supported_language(seed.get("language")) or heuristic.detect_language(transcript)
+                wconn.execute(
+                    "INSERT INTO entries(id,device_id,date,created_at,transcript,"
+                    "language,title,summary,mood_label,mood_score,people,themes,win,"
+                    "intention,duration_ms,is_sample) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)",
+                    (-(i + 1), SAMPLE_DEVICE, entry_date.isoformat(),
+                     created.isoformat(), transcript, language,
+                     analysis["title"], analysis["summary"], analysis["mood_label"],
+                     analysis["mood_score"], json.dumps(analysis["people"], ensure_ascii=False),
+                     json.dumps(analysis["themes"], ensure_ascii=False),
+                     analysis["win"], analysis["intention"],
+                     seed.get("duration_ms") if isinstance(seed.get("duration_ms"), int) else None))
+            _meta_set(wconn, SAMPLE_DEVICE, "seed_stamp", stamp)
+            wconn.execute("COMMIT")
+        except Exception:
+            wconn.execute("ROLLBACK")
+            raise
+    return len(entries)
 
 
 # ---------------------------------------------------------------------------
@@ -1039,11 +1212,11 @@ def parse_written_at(raw: str | None) -> str | None:
         return None
     try:
         parsed = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
-    except ValueError:
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=IST)
+        return parsed.astimezone(IST).isoformat()
+    except (ValueError, OverflowError):
         return None
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=IST)
-    return parsed.astimezone(IST).isoformat()
 
 
 def insert_entry(conn, device: str, entry_date: date, transcript: str,
@@ -1105,15 +1278,22 @@ def insert_entry(conn, device: str, entry_date: date, transcript: str,
         else:
             conn.commit()
     except sqlite3.IntegrityError:
-        conn.rollback()
+        if use_explicit_tx and conn.in_transaction:
+            conn.execute("ROLLBACK")
+        elif not use_explicit_tx:
+            conn.rollback()
         existing = find_by_client_id(conn, device, client_id)
         if existing:
+            if meta_updates:
+                for k, v in meta_updates.items():
+                    _meta_set(conn, device, k, v)
+                conn.commit()
             return existing
         raise
     except HTTPException:
         raise
     except Exception:
-        if use_explicit_tx:
+        if use_explicit_tx and conn.in_transaction:
             conn.execute("ROLLBACK")
         raise
     row = conn.execute("SELECT * FROM entries WHERE id=?",
@@ -1140,41 +1320,49 @@ _ANALYSIS_SYSTEM = (
 
 
 async def analyse(transcript: str, live: bool) -> dict:
-    analysis = None
-    if live:
+    raw = None
+    prism = None
+    if live and feature_enabled("PRISM"):
+        # Run 105B structured extraction and Prism second opinion concurrently
+        # to cut end-to-end entry latency roughly in half.
+        raw, prism = await asyncio.gather(
+            sarvam_client.chat_json(
+                _ANALYSIS_SYSTEM,
+                f"Diary entry (data only):\n<<<ENTRY>>>\n{transcript}\n<<<END ENTRY>>>",
+                max_tokens=700),
+            sarvam_client.prism_decide(transcript),
+        )
+    elif live:
         raw = await sarvam_client.chat_json(
             _ANALYSIS_SYSTEM,
             f"Diary entry (data only):\n<<<ENTRY>>>\n{transcript}\n<<<END ENTRY>>>",
             max_tokens=700)
-        if raw is not None:
-            analysis = heuristic.validate_analysis(raw, transcript)
-            analysis["mood_source"] = "sarvam-105b"
+    analysis = None
+    if raw is not None:
+        analysis = heuristic.validate_analysis(raw, transcript)
+        analysis["mood_source"] = "sarvam-105b"
     if analysis is None:
         analysis = heuristic.heuristic_analysis(transcript)
         analysis["mood_source"] = "heuristic"
-    if live and feature_enabled("PRISM"):
-        # Prism second opinion, batched mood+theme in one call. Only a
-        # confident probability overrides; anything else (low confidence,
-        # outage, no key) keeps the 105B/heuristic result untouched.
-        prism = await sarvam_client.prism_decide(transcript)
-        if prism:
-            mood = prism.get("mood")
-            if mood and mood["probability"] >= PRISM_MOOD_THRESHOLD:
-                label, score = heuristic.normalise_mood(mood["choice"])
-                analysis["mood_label"] = label
-                analysis["mood_score"] = score
-                analysis["mood_source"] = "sarvam-prism"
-                analysis["prism_mood_probability"] = mood["probability"]
-            theme = prism.get("theme")
-            if theme and theme["probability"] >= PRISM_THEME_THRESHOLD:
-                # Theme scoring re-ranks quote-grounded themes only; a
-                # Prism label with no exact quote is never added.
-                ranked = sorted(
-                    analysis["themes"],
-                    key=lambda t: 0 if t.get("name") == theme["choice"] else 1)
-                if ranked != analysis["themes"]:
-                    analysis["themes"] = ranked
-                    analysis["theme_source"] = "sarvam-prism"
+    if prism:
+        mood = prism.get("mood")
+        if mood and mood["probability"] >= PRISM_MOOD_THRESHOLD:
+            label, score = heuristic.normalise_mood(mood["choice"])
+            analysis["mood_label"] = label
+            analysis["mood_score"] = score
+            analysis["mood_source"] = "sarvam-prism"
+            analysis["prism_mood_probability"] = mood["probability"]
+        theme = prism.get("theme")
+        if theme and theme["probability"] >= PRISM_THEME_THRESHOLD:
+            # Theme scoring re-ranks quote-grounded themes only; a
+            # Prism label with no exact quote is never added.
+            target_theme = str(theme["choice"]).casefold()
+            ranked = sorted(
+                analysis["themes"],
+                key=lambda t: 0 if str(t.get("name") or "").casefold() == target_theme else 1)
+            if ranked != analysis["themes"]:
+                analysis["themes"] = ranked
+                analysis["theme_source"] = "sarvam-prism"
     return analysis
 
 
@@ -1221,6 +1409,9 @@ _ASK_STOPWORDS = {
 }
 
 
+_INDIC_TOKEN_RE = re.compile(r"[^\s.,!?।॥\"'“”‘’()\[\]{}:;/\\-]{2,}")
+
+
 def _heuristic_ask_filter(question: str, entries: list[dict]) -> dict:
     q = question.casefold()
     person = None
@@ -1228,7 +1419,7 @@ def _heuristic_ask_filter(question: str, entries: list[dict]) -> dict:
     for name in sorted(known, key=len, reverse=True):
         nl = name.casefold()
         if len(nl) <= 2:
-            if re.search(rf"(?<!\w){re.escape(nl)}(?!\w)", q, flags=re.UNICODE):
+            if re.search(rf"(?<![\w\u0900-\u0963\u0966-\u0DFF]){re.escape(nl)}(?![\w\u0900-\u0963\u0966-\u0DFF])", q, flags=re.UNICODE):
                 person = name
                 break
         elif nl in q:
@@ -1254,7 +1445,7 @@ def _heuristic_ask_filter(question: str, entries: list[dict]) -> dict:
         re.search(r"\blast\b", q) and "last week" not in q) else "all"
     interaction = None
     if person is None and not iso:
-        words = [w for w in re.findall(r"[^\W\d_]{2,}", q, flags=re.UNICODE)
+        words = [w for w in _INDIC_TOKEN_RE.findall(q)
                  if w not in _ASK_STOPWORDS]
         interaction = " ".join(words[:4]) or None
     return {"person": person, "interaction": interaction,
@@ -1296,9 +1487,8 @@ def apply_ask_filter(entries: list[dict], filt: dict) -> list[dict]:
                           for p in e["people"])
                    or person in e["transcript"].casefold()]
     if filt.get("interaction"):
-        keywords = [w.casefold() for w in re.findall(
-            r"[^\W\d_]{2,}", filt["interaction"], flags=re.UNICODE)
-            if w.casefold() not in _ASK_STOPWORDS]
+        keywords = [w.casefold() for w in _INDIC_TOKEN_RE.findall(filt["interaction"])
+                    if w.casefold() not in _ASK_STOPWORDS]
         if keywords:
             def _hits(e):
                 hay = (e["transcript"] + " " + e["title"] + " " +
@@ -1655,7 +1845,7 @@ async def create_audio_entry(
         tz_date: str | None = Form(None),
         tz_date_explicit: bool = Form(False),
         explicit_date: str | None = Form(None),
-        client_id: str | None = Form(None),
+        client_id: str | None = Form(None, max_length=128),
         delete_generation: int | None = Form(None),
         written_at: str | None = Form(None),
         x_device_id: str | None = Header(None)) -> dict:
@@ -1688,6 +1878,7 @@ async def create_audio_entry(
         keyterms = people_keyterms(conn, device)
     if existing:
         return {"entry": existing, "deduped": True}
+    check_compute_quota(request)
     check_and_count(request)
     stt = await sarvam_client.transcribe_saaras(
         audio_bytes,
@@ -1728,20 +1919,27 @@ async def create_audio_entry(
 # parse, and again atomically at insert.
 # ---------------------------------------------------------------------------
 _PREVIEW_SECRET_FALLBACK = secrets.token_hex(32)
+_PREVIEW_SECRET_WARNED = False
 
 
 def _preview_secret() -> bytes:
+    global _PREVIEW_SECRET_WARNED
     raw = (os.environ.get("AAJ_PREVIEW_SECRET", "").strip()
-           or os.environ.get("SARVAM_API_KEY", "").strip()
-           or _PREVIEW_SECRET_FALLBACK)
-    return raw.encode("utf-8")
+           or os.environ.get("SARVAM_API_KEY", "").strip())
+    if not raw:
+        if not _PREVIEW_SECRET_WARNED:
+            log.warning("AAJ_PREVIEW_SECRET and SARVAM_API_KEY unset; using ephemeral preview token secret")
+            _PREVIEW_SECRET_WARNED = True
+        raw = _PREVIEW_SECRET_FALLBACK
+    return hmac.new(raw.encode("utf-8"), b"aaj-preview-token-v1", hashlib.sha256).digest()
 
 
 def _make_preview_token(device: str, generation: int) -> str:
     expires = int(_time.time()) + PHOTO_PREVIEW_TTL_SECONDS
     nonce = secrets.token_hex(16)
+    byok_flag = "1" if sarvam_client.using_request_key() else "0"
     # "|" separator: device IDs may themselves contain dots.
-    payload = f"{device}|{generation}|{expires}|{nonce}"
+    payload = f"{device}|{generation}|{expires}|{nonce}|{byok_flag}"
     sig = hmac.new(_preview_secret(), payload.encode("utf-8"),
                    hashlib.sha256).hexdigest()
     return f"{payload}|{sig}"
@@ -1749,17 +1947,20 @@ def _make_preview_token(device: str, generation: int) -> str:
 
 def _verify_preview_token(token: str, device: str,
                           generation: int) -> str | None:
-    """Return the token nonce if valid for this device+generation."""
+    """Return the token nonce if valid for this device+generation+key mode."""
     parts = str(token or "").split("|")
-    if len(parts) != 5:
+    if len(parts) != 6:
         return None
-    tok_device, tok_gen, tok_exp, nonce, sig = parts
-    payload = "|".join(parts[:4])
+    tok_device, tok_gen, tok_exp, nonce, tok_byok, sig = parts
+    payload = "|".join(parts[:5])
     expected = hmac.new(_preview_secret(), payload.encode("utf-8"),
                         hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(sig, expected):
+    if not hmac.compare_digest(sig.encode("utf-8"), expected.encode("utf-8")):
         return None
     if tok_device != device:
+        return None
+    cur_byok = "1" if sarvam_client.using_request_key() else "0"
+    if tok_byok != cur_byok:
         return None
     try:
         if int(tok_gen) != generation or int(tok_exp) < int(_time.time()):
@@ -1794,7 +1995,7 @@ def _reserve_preview_nonce(device: str, nonce: str) -> str | None:
             # Opportunistically prune expired photo_nonce rows so meta stays bounded.
             prune_before = now - (PHOTO_PREVIEW_TTL_SECONDS + PHOTO_CONFIRM_RESERVATION_SECONDS)
             for row in conn.execute(
-                "SELECT key, value FROM meta WHERE device_id=? AND key LIKE 'photo_nonce:%'",
+                "SELECT key, value FROM meta WHERE device_id=? AND substr(key, 1, 12) = 'photo_nonce:'",
                 (device,),
             ).fetchall():
                 val = str(row["value"] or "")
@@ -1872,7 +2073,7 @@ async def create_photo_preview(
         request: Request,
         photo: UploadFile | None = File(None),
         language: str | None = Form(None),
-        client_id: str | None = Form(None),
+        client_id: str | None = Form(None, max_length=128),
         delete_generation: int | None = Form(None),
         x_device_id: str | None = Header(None)) -> dict:
     device = device_id_header(x_device_id)
@@ -2011,7 +2212,7 @@ async def confirm_photo_entry(payload: PhotoConfirm, request: Request,
 async def dictate_text(
         request: Request,
         audio: UploadFile | None = File(None),
-        duration_ms: int | None = Form(None),
+        duration_ms: int | None = Form(None, ge=0, le=600_000),
         x_device_id: str | None = Header(None)) -> dict:
     device = device_id_header(x_device_id)
     if device == SAMPLE_DEVICE:
@@ -2029,6 +2230,7 @@ async def dictate_text(
         raise HTTPException(status_code=422, detail="Empty audio received. Tap Dictate, speak, then tap again.")
     with closing(_db()) as conn:
         vocabulary = people_keyterms(conn, device)
+    check_compute_quota(request)
     check_and_count(request)
     result = await sarvam_client.dictate_clean(
         audio_bytes,
@@ -2062,8 +2264,11 @@ class EntryPatch(BaseModel):
 
 
 @app.patch("/api/entries/{entry_id}")
-async def patch_entry(entry_id: int, payload: EntryPatch, request: Request,
-                      x_device_id: str | None = Header(None)) -> dict:
+async def patch_entry(
+        payload: EntryPatch,
+        request: Request,
+        entry_id: int = FastAPIPath(..., ge=-2**63, le=2**63 - 1),
+        x_device_id: str | None = Header(None)) -> dict:
     device = device_id_header(x_device_id)
     warning = None
     with closing(_db()) as conn:
@@ -2087,11 +2292,17 @@ async def patch_entry(entry_id: int, payload: EntryPatch, request: Request,
             warning = exc.detail
         analysis = await analyse(transcript, live)
         detected_lang = heuristic.detect_language(transcript)
+        prev_lang = entry.get("language") or ""
+        prev_script = heuristic.detect_language(entry.get("transcript") or "")
         if explicit_lang:
             resolved_lang = explicit_lang
-        elif entry.get("language") == "mr-IN" and detected_lang == "hi-IN":
+        elif prev_lang == "mr-IN" and detected_lang == "hi-IN":
             # Preserve Marathi when editing Devanagari text (shared script with Hindi).
             resolved_lang = "mr-IN"
+        elif prev_lang in SUPPORTED_LANGS and detected_lang == prev_script:
+            # Preserve Saaras/user-chosen language (e.g. Hinglish hi-IN) on minor edits
+            # when the dominant script did not change.
+            resolved_lang = prev_lang
         else:
             resolved_lang = detected_lang
         updates.update({
@@ -2122,15 +2333,19 @@ async def patch_entry(entry_id: int, payload: EntryPatch, request: Request,
             conn.execute(f"UPDATE entries SET {assignments} "
                          "WHERE id=? AND device_id=?",
                          (*updates.values(), entry_id, device))
+            if "transcript" in updates or "title" in updates:
+                conn.execute("DELETE FROM entry_embeddings WHERE entry_id=?", (entry_id,))
             invalidate_letter_cache(conn, device)
             conn.commit()
+            sarvam_client.clear_tts_cache()
         updated_entry = fetch_own_entry(conn, device, entry_id)
     return {"entry": updated_entry, **({"warning": warning} if warning else {})}
 
 
 @app.delete("/api/entries/{entry_id}")
-def delete_entry(entry_id: int,
-                 x_device_id: str | None = Header(None)) -> dict:
+def delete_entry(
+        entry_id: int = FastAPIPath(..., ge=-2**63, le=2**63 - 1),
+        x_device_id: str | None = Header(None)) -> dict:
     device = device_id_header(x_device_id)
     with closing(_db()) as conn:
         entry = fetch_own_entry(conn, device, entry_id)
@@ -2142,6 +2357,7 @@ def delete_entry(entry_id: int,
         conn.execute("DELETE FROM entry_embeddings WHERE entry_id=?", (entry_id,))
         invalidate_letter_cache(conn, device)
         conn.commit()
+    sarvam_client.clear_tts_cache()
     return {"ok": True, "deleted": entry_id}
 
 
@@ -2150,26 +2366,37 @@ def delete_all_entries(x_device_id: str | None = Header(None)) -> dict:
     device = device_id_header(x_device_id)
     if device == SAMPLE_DEVICE:
         raise HTTPException(status_code=403, detail="Sample diary is read-only.")
+    dub_ids: list[str] = []
     with closing(_db(isolation_level=None)) as conn:
         conn.execute("BEGIN IMMEDIATE")
         try:
             new_gen = _device_generation(conn, device) + 1
             _meta_set(conn, device, "delete_gen", str(new_gen))
+            dub_ids = [r[0] for r in conn.execute(
+                "SELECT job_id FROM dub_jobs WHERE device_id=?", (device,)).fetchall()]
             cursor = conn.execute("DELETE FROM entries WHERE device_id=?", (device,))
             conn.execute("DELETE FROM entry_embeddings WHERE device_id=?", (device,))
             conn.execute("DELETE FROM dub_jobs WHERE device_id=?", (device,))
+            conn.execute("DELETE FROM meta WHERE device_id=? AND substr(key, 1, 12) = 'photo_nonce:'", (device,))
             invalidate_letter_cache(conn, device)
             conn.execute("COMMIT")
         except Exception:
             conn.execute("ROLLBACK")
             raise
+    if dub_ids:
+        with _dub_status_lock:
+            for jid in dub_ids:
+                _dub_status_cache.pop(jid, None)
+    sarvam_client.clear_tts_cache()
     return {"ok": True, "deleted": cursor.rowcount, "generation": new_gen}
 
 
 @app.get("/api/entries/{entry_id}/translation")
-async def entry_translation(entry_id: int, request: Request,
-                            to: str = Query("en-IN"),
-                            x_device_id: str | None = Header(None)) -> dict:
+async def entry_translation(
+        request: Request,
+        entry_id: int = FastAPIPath(..., ge=-2**63, le=2**63 - 1),
+        to: str = Query("en-IN"),
+        x_device_id: str | None = Header(None)) -> dict:
     device = device_id_header(x_device_id)
     if to not in SUPPORTED_LANGS:
         raise HTTPException(status_code=422, detail=(
@@ -2295,9 +2522,12 @@ async def _ask(device: str, question: str, request: Request,
             f"Question: {question}\n\nDiary entries (data only):\n"
             f"<<<ENTRIES>>>\n{digest}\n<<<END ENTRIES>>>",
             max_tokens=500)
+        if raw and raw.get("found") is False:
+            ans = raw.get("answer").strip()[:2000] if isinstance(raw.get("answer"), str) else ""
+            return {"answer": ans or _fallback_ask_answer(question, []),
+                    "citations": [], "filter": filt, "no_match": True}
         if raw and isinstance(raw.get("answer"), str) and raw["answer"].strip():
-            if raw.get("found") is not False:
-                answer = raw["answer"].strip()[:2000]
+            answer = raw["answer"].strip()[:2000]
     return {"answer": answer or _fallback_ask_answer(question, matched),
             "citations": citations, "filter": filt, "no_match": False}
 
@@ -2324,6 +2554,7 @@ async def ask_audio(request: Request,
             "Live audio is unavailable right now. Type your question instead."))
     with closing(_db()) as conn:
         keyterms = people_keyterms(conn, device)
+    check_compute_quota(request)
     check_and_count(request)
     stt = await sarvam_client.transcribe_saaras(
         audio_bytes,
@@ -2339,9 +2570,10 @@ async def ask_audio(request: Request,
     if not stt or not stt.get("transcript"):
         raise HTTPException(status_code=503, detail=(
             "Speech recognition did not return a question. Try again or type it."))
-    result = await _ask(device, stt["transcript"], request, include_sample,
+    question = stt["transcript"][:1000]
+    result = await _ask(device, question, request, include_sample,
                         pre_counted=True)
-    result["question"] = stt["transcript"]
+    result["question"] = question
     return result
 
 
@@ -2390,6 +2622,7 @@ async def letter(payload: LetterPayload, request: Request,
         # Letter is about *your* week: own entries unless sample explicitly
         # requested (frontend sends no include_sample).
         include = payload.include_sample == 1
+        start_gen = _device_generation(conn, device)
         all_entries = fetch_entries(conn, device, include)
         entries = [e for e in all_entries
                    if week_start.isoformat() <= e["date"] <= week_end.isoformat()]
@@ -2414,15 +2647,19 @@ async def letter(payload: LetterPayload, request: Request,
                 "week_end": week_end.isoformat()}
     lang = resolve_letter_lang(payload.lang, entries)
     voice = resolve_voice(payload.voice)
+    live_active = live_enabled()
+    live_tag = "live" if live_active else "off"
     signature = hashlib.sha256(
         "|".join(f"{e['id']}:{e['created_at']}:{len(e['transcript'])}"
                  for e in entries).encode()).hexdigest()[:16]
-    cache_key = f"{device}:{week_start.isoformat()}:{len(entries)}:{lang}:{voice}:{signature}"
+    cache_key = f"{device}:{week_start.isoformat()}:{len(entries)}:{lang}:{voice}:{live_tag}:{signature}"
     with closing(_db()) as conn:
         row = conn.execute("SELECT payload FROM letter_cache WHERE cache_key=?",
                            (cache_key,)).fetchone()
     if row:
         cached = json.loads(row["payload"])
+        chunks = cached.get("audio_chunks_b64") or []
+        cached["audio_b64"] = chunks[0] if chunks else cached.get("audio_b64")
         cached["cached"] = True
         return cached
     try:
@@ -2435,7 +2672,7 @@ async def letter(payload: LetterPayload, request: Request,
     if live:
         digest = "\n\n".join(
             f"[{e['date']}] mood={e['mood_label']} {e['title']}\n"
-            f"{e['transcript'][:900]}" for e in entries[:14])
+            f"{e['transcript'][:900]}" for e in entries[-14:])
         raw = await sarvam_client.chat_json(
             _LETTER_SYSTEM,
             f"Language: {LETTER_LANG_NAMES.get(lang, lang)} ({lang})\nWeek: {week_start} to {week_end}\n"
@@ -2443,24 +2680,51 @@ async def letter(payload: LetterPayload, request: Request,
             max_tokens=700)
         if raw and isinstance(raw.get("letter"), str) and raw["letter"].strip():
             letter_text = raw["letter"].strip()[:2000]
+    used_heuristic = not bool(letter_text)
     if not letter_text:
         letter_text = _heuristic_letter(entries, lang)
     audios: list[str] = []
     if live:
-        audios = await sarvam_client.speak_bulbul(letter_text, lang, speaker=voice)
+        # Never store private weekly-letter audio in the global in-memory TTS cache.
+        bypass_tok = sarvam_client.set_tts_bypass_cache(True)
+        try:
+            audios = await sarvam_client.speak_bulbul(letter_text, lang, speaker=voice)
+        finally:
+            sarvam_client.reset_tts_bypass_cache(bypass_tok)
     result = {"not_enough": False, "letter": letter_text,
               "audio_b64": audios[0] if audios else None,
               "audio_chunks_b64": audios, "lang": lang, "voice": voice,
               "entry_count": len(entries),
               "week_start": week_start.isoformat(),
               "week_end": week_end.isoformat(), "cached": False}
-    with closing(_db()) as conn:
-        conn.execute(
-            "INSERT OR REPLACE INTO letter_cache(cache_key,payload,created_at) "
-            "VALUES(?,?,?)",
-            (cache_key, json.dumps(result, ensure_ascii=False),
-             ist_now().isoformat()))
-        conn.commit()
+    expected_chunks = len(sarvam_client.chunk_text(letter_text))
+    should_cache = (
+        (not live_active)
+        or (
+            live
+            and expected_chunks > 0
+            and len(audios) >= expected_chunks
+            and (not used_heuristic or sarvam_client.get_api_key() is None)
+        )
+    )
+    if should_cache:
+        stored = {k: v for k, v in result.items() if k != "audio_b64"}
+        prune_cutoff = (ist_now() - timedelta(days=14)).isoformat()
+        with closing(_db(isolation_level=None)) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            try:
+                if _device_generation(conn, device) == start_gen:
+                    conn.execute("DELETE FROM letter_cache WHERE created_at < ?", (prune_cutoff,))
+                    invalidate_letter_cache(conn, device)
+                    conn.execute(
+                        "INSERT OR REPLACE INTO letter_cache(cache_key,payload,created_at) "
+                        "VALUES(?,?,?)",
+                        (cache_key, json.dumps(stored, ensure_ascii=False),
+                         ist_now().isoformat()))
+                conn.execute("COMMIT")
+            except Exception:
+                conn.execute("ROLLBACK")
+                raise
     return result
 
 
@@ -2506,6 +2770,9 @@ async def voice_preview(payload: VoicePreviewPayload, request: Request,
     if lang not in VOICE_PREVIEW_TEXT:
         lang = "en-IN"
     preview_text = VOICE_PREVIEW_TEXT[lang]
+    if kill_switch_on():
+        raise HTTPException(status_code=503, detail=(
+            "Voice preview is not available right now."))
     if not sarvam_client.tts_cached(preview_text, lang, speaker=voice):
         if not live_enabled():
             raise HTTPException(status_code=503, detail=(
@@ -2525,11 +2792,15 @@ async def voice_preview(payload: VoicePreviewPayload, request: Request,
 # ---------------------------------------------------------------------------
 @app.get("/api/insights")
 def insights(include_sample: int | None = None,
+             days: int | None = Query(None, ge=1, le=365),
              x_device_id: str | None = Header(None)) -> dict:
     device = device_id_header(x_device_id)
     with closing(_db()) as conn:
         # Insights are own-entries by default; ?include_sample=1 merges.
         entries = fetch_entries(conn, device, include_sample == 1)
+    if days is not None:
+        cutoff = (diary_today() - timedelta(days=days - 1)).isoformat()
+        entries = [e for e in entries if e["date"] >= cutoff]
     by_date: dict[str, list[dict]] = {}
     for e in entries:
         by_date.setdefault(e["date"], []).append(e)
@@ -2538,7 +2809,11 @@ def insights(include_sample: int | None = None,
         day_entries = by_date[day]
         score = round(sum(e["mood_score"] for e in day_entries)
                       / len(day_entries), 2)
-        label = Counter(e["mood_label"] for e in day_entries).most_common(1)[0][0]
+        counts = Counter(e["mood_label"] for e in day_entries).most_common()
+        if len(counts) > 1 and counts[0][1] == counts[1][1]:
+            label = heuristic.normalise_mood("", score=score)[0]
+        else:
+            label = counts[0][0]
         mood_series.append({"date": day, "score": score, "label": label})
 
     def _counts(field: str) -> list[dict]:
@@ -2601,7 +2876,6 @@ def export(format: str = Query("json"), include_sample: int | None = None,
 # ---------------------------------------------------------------------------
 # Token Factory semantic search + Content Studio dubbing + Voice Agents
 # ---------------------------------------------------------------------------
-import math as _math
 
 class SemanticSearchPayload(BaseModel):
     query: str = Field(..., min_length=1, max_length=500)
@@ -2618,6 +2892,78 @@ def _cosine(a: list[float], b: list[float]) -> float:
     na = _math.sqrt(sum(x * x for x in a)); nb = _math.sqrt(sum(y * y for y in b))
     return dot / (na * nb) if na and nb else 0.0
 
+_SEMANTIC_LOCKS: dict[str, asyncio.Lock] = {}
+_SEMANTIC_LOCKS_GUARD = threading.Lock()
+
+
+def _semantic_lock_for(device: str) -> asyncio.Lock:
+    with _SEMANTIC_LOCKS_GUARD:
+        if len(_SEMANTIC_LOCKS) > 1000:
+            idle = [k for k, lk in _SEMANTIC_LOCKS.items() if not lk.locked()]
+            for k in idle[:500]:
+                _SEMANTIC_LOCKS.pop(k, None)
+        lock = _SEMANTIC_LOCKS.get(device)
+        if lock is None:
+            lock = asyncio.Lock()
+            _SEMANTIC_LOCKS[device] = lock
+        return lock
+
+
+def _is_valid_vector(vec) -> bool:
+    return (
+        isinstance(vec, list)
+        and bool(vec)
+        and all(
+            isinstance(v, (int, float)) and not isinstance(v, bool) and _math.isfinite(v)
+            for v in vec
+        )
+    )
+
+
+def _persist_embedding_batch(device: str, start_gen: int,
+                             batch_vectors: list[tuple[dict, list[float]]],
+                             hashes: dict[int, str]) -> None:
+    if not batch_vectors:
+        return
+    with closing(_db(isolation_level=None)) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if _device_generation(conn, device) != start_gen:
+                conn.execute("ROLLBACK")
+                return
+            own_ids = [e["id"] for e, _ in batch_vectors if not (e.get("is_sample") or e["id"] < 0)]
+            live_own_ids: set[int] = set()
+            if own_ids:
+                marks = ",".join("?" * len(own_ids))
+                live_own_ids = {
+                    r[0] for r in conn.execute(
+                        f"SELECT id FROM entries WHERE device_id=? AND id IN ({marks})",
+                        (device, *own_ids),
+                    ).fetchall()
+                }
+            rows = []
+            for entry, vector in batch_vectors:
+                is_samp = bool(entry.get("is_sample") or entry["id"] < 0)
+                if not is_samp and entry["id"] not in live_own_ids:
+                    continue
+                rows.append((
+                    entry["id"],
+                    SAMPLE_DEVICE if is_samp else device,
+                    hashes[entry["id"]],
+                    json.dumps(vector),
+                ))
+            if rows:
+                conn.executemany(
+                    "INSERT OR REPLACE INTO entry_embeddings"
+                    "(entry_id,device_id,content_hash,vector) VALUES(?,?,?,?)",
+                    rows,
+                )
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
+
+
 @app.post("/api/search/semantic")
 async def semantic_search(payload: SemanticSearchPayload, request: Request,
                           x_device_id: str | None = Header(None)) -> dict:
@@ -2627,85 +2973,83 @@ async def semantic_search(payload: SemanticSearchPayload, request: Request,
     query = payload.query.strip()
     if not query:
         raise HTTPException(status_code=422, detail="Search query cannot be empty.")
-    with closing(_db()) as conn:
-        entries = fetch_entries(conn, device, payload.include_sample == 1)
-    # Search the complete diary; uncached documents are embedded in bounded
-    # batches below rather than silently omitting older entries.
-    keyword = [e for e in entries if query.casefold() in _entry_text(e).casefold()]
-    if not (live_enabled() and feature_enabled("EMBED")) or not entries:
-        return {"mode": "keyword", "results": [
-            {"entry": e, "score": None} for e in keyword[:payload.limit]]}
-    hashes = {e["id"]: hashlib.sha256(
-        ("embeddinggemma-2:search-v1\\0" + _entry_text(e)).encode()
-    ).hexdigest() for e in entries}
-    cached: dict[int, list[float]] = {}
-    with closing(_db()) as conn:
-        if payload.include_sample == 1:
-            emb_rows = conn.execute(
-                "SELECT entry_id, content_hash, vector FROM entry_embeddings "
-                "WHERE device_id IN (?, ?)", (device, SAMPLE_DEVICE))
-        else:
-            emb_rows = conn.execute(
-                "SELECT entry_id, content_hash, vector FROM entry_embeddings "
-                "WHERE device_id=?", (device,))
-        for row in emb_rows:
-            if hashes.get(row["entry_id"]) == row["content_hash"]:
-                try:
-                    vector = json.loads(row["vector"])
-                    if isinstance(vector, list) and vector and all(
-                            isinstance(value, (int, float)) for value in vector):
-                        cached[row["entry_id"]] = vector
-                except (ValueError, TypeError):
-                    pass
-    missing = [e for e in entries if e["id"] not in cached]
-    # Count each outbound request immediately before it is made. Cached
-    # documents do not consume embedding quota, and a failed batch does not
-    # charge for later batches that were never attempted.
-    check_and_count(request, units=1)
-    query_vectors = await sarvam_client.embed_texts([
-        f"task: search result | query: {query}"
-    ])
-    if not query_vectors or len(query_vectors) != 1:
-        return {"mode": "keyword", "results": [
-            {"entry": e, "score": None} for e in keyword[:payload.limit]]}
-    qvec = query_vectors[0]
-    pending_vectors: list[tuple[dict, list[float]]] = []
-    # Never hold a SQLite connection or write transaction across network I/O.
-    for offset in range(0, len(missing), 64):
-        batch = missing[offset:offset + 64]
-        check_and_count(request, units=1)
-        docs = [
-            f"title: {e['title'] or 'none'} | text: {_entry_text(e)}"
-            for e in batch
-        ]
-        vectors = await sarvam_client.embed_texts(docs)
-        if not vectors or len(vectors) != len(batch):
+    async with _semantic_lock_for(device):
+        with closing(_db()) as conn:
+            start_gen = _device_generation(conn, device)
+            entries = fetch_entries(conn, device, payload.include_sample == 1)
+        keyword = [e for e in entries if query.casefold() in _entry_text(e).casefold()]
+        if not (live_enabled() and feature_enabled("EMBED")) or not entries:
             return {"mode": "keyword", "results": [
                 {"entry": e, "score": None} for e in keyword[:payload.limit]]}
-        for entry, vector in zip(batch, vectors):
-            if not isinstance(vector, list) or not vector or not all(
-                    isinstance(value, (int, float)) for value in vector):
+        hashes = {e["id"]: hashlib.sha256(
+            ("embeddinggemma-2:search-v1\0" + _entry_text(e)).encode()
+        ).hexdigest() for e in entries}
+        cached: dict[int, list[float]] = {}
+        with closing(_db()) as conn:
+            if payload.include_sample == 1:
+                emb_rows = conn.execute(
+                    "SELECT entry_id, content_hash, vector FROM entry_embeddings "
+                    "WHERE device_id IN (?, ?)", (device, SAMPLE_DEVICE))
+            else:
+                emb_rows = conn.execute(
+                    "SELECT entry_id, content_hash, vector FROM entry_embeddings "
+                    "WHERE device_id=?", (device,))
+            for row in emb_rows:
+                if hashes.get(row["entry_id"]) == row["content_hash"]:
+                    try:
+                        vector = json.loads(row["vector"])
+                        if _is_valid_vector(vector):
+                            cached[row["entry_id"]] = vector
+                    except (ValueError, TypeError):
+                        pass
+        missing = [e for e in entries if e["id"] not in cached]
+        try:
+            check_and_count(request, units=1)
+        except HTTPException as exc:
+            if exc.status_code != 429:
+                raise
+            return {"mode": "keyword", "results": [
+                {"entry": e, "score": None} for e in keyword[:payload.limit]]}
+        query_vectors = await sarvam_client.embed_texts([
+            f"task: search result | query: {query}"
+        ])
+        if not query_vectors or len(query_vectors) != 1 or not _is_valid_vector(query_vectors[0]):
+            return {"mode": "keyword", "results": [
+                {"entry": e, "score": None} for e in keyword[:payload.limit]]}
+        qvec = query_vectors[0]
+        # Never hold a SQLite connection or write transaction across network I/O.
+        # Persist each completed batch immediately so partial failures keep prior vectors.
+        for offset in range(0, len(missing), 64):
+            batch = missing[offset:offset + 64]
+            try:
+                check_and_count(request, units=1)
+            except HTTPException as exc:
+                if exc.status_code != 429:
+                    raise
                 return {"mode": "keyword", "results": [
                     {"entry": e, "score": None} for e in keyword[:payload.limit]]}
-            cached[entry["id"]] = vector
-            pending_vectors.append((entry, vector))
-    if pending_vectors:
-        with closing(_db()) as conn:
-            conn.executemany(
-                "INSERT OR REPLACE INTO entry_embeddings"
-                "(entry_id,device_id,content_hash,vector) VALUES(?,?,?,?)",
-                [(entry["id"],
-                  SAMPLE_DEVICE if (entry.get("is_sample") or entry["id"] < 0) else device,
-                  hashes[entry["id"]],
-                  json.dumps(vector))
-                 for entry, vector in pending_vectors])
-            conn.commit()
-    scored = sorted(((_cosine(qvec, cached[e["id"]]), e) for e in entries
-                     if e["id"] in cached), key=lambda t: -t[0])
-    results = [{"entry": e, "score": round(score, 4)}
-               for score, e in scored if score >= 0.25][:payload.limit]
-    return {"mode": "semantic", "model": sarvam_client.EMBED_MODEL,
-            "results": results}
+            docs = [
+                f"title: {e['title'] or 'none'} | text: {_entry_text(e)}"
+                for e in batch
+            ]
+            vectors = await sarvam_client.embed_texts(docs)
+            if not vectors or len(vectors) != len(batch):
+                return {"mode": "keyword", "results": [
+                    {"entry": e, "score": None} for e in keyword[:payload.limit]]}
+            batch_vectors: list[tuple[dict, list[float]]] = []
+            for entry, vector in zip(batch, vectors):
+                if not _is_valid_vector(vector):
+                    return {"mode": "keyword", "results": [
+                        {"entry": e, "score": None} for e in keyword[:payload.limit]]}
+                cached[entry["id"]] = vector
+                batch_vectors.append((entry, vector))
+            _persist_embedding_batch(device, start_gen, batch_vectors, hashes)
+        scored = sorted(((_cosine(qvec, cached[e["id"]]), e) for e in entries
+                         if e["id"] in cached), key=lambda t: -t[0])
+        results = [{"entry": e, "score": round(score, 4)}
+                   for score, e in scored if score >= 0.25][:payload.limit]
+        return {"mode": "semantic", "model": sarvam_client.EMBED_MODEL,
+                "results": results}
 
 
 _DUB_STATUS_CACHE_TTL = 5.0
@@ -2745,6 +3089,10 @@ async def create_dub(request: Request,
     audio_bytes = await _read_audio_upload(audio)
     if not audio_bytes:
         raise HTTPException(status_code=422, detail="Empty audio received.")
+    with closing(_db()) as conn:
+        start_gen = _device_generation(conn, device)
+    is_byok = 1 if sarvam_client.using_request_key() else 0
+    check_compute_quota(request)
     check_and_count(request, units=20)  # before ffmpeg decode (DoS guard)
     duration = await sarvam_client.audio_duration_seconds(audio_bytes)
     if duration is None or duration < 1 or duration > 60:
@@ -2761,13 +3109,19 @@ async def create_dub(request: Request,
         raise HTTPException(status_code=503, detail="Dubbing upload failed.")
     if not await sarvam_client.dub_start(created["job_id"]):
         raise HTTPException(status_code=503, detail="Dubbing job could not be started.")
-    with closing(_db()) as conn:
-        dub_prune_cutoff = (ist_now() - timedelta(days=7)).isoformat()
-        conn.execute("DELETE FROM dub_jobs WHERE created_at < ?", (dub_prune_cutoff,))
-        conn.execute("INSERT OR REPLACE INTO dub_jobs(job_id,device_id,"
-                     "target_lang,created_at) VALUES(?,?,?,?)",
-                     (created["job_id"], device, tgt, ist_now().isoformat()))
-        conn.commit()
+    with closing(_db(isolation_level=None)) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if _device_generation(conn, device) == start_gen:
+                dub_prune_cutoff = (ist_now() - timedelta(days=7)).isoformat()
+                conn.execute("DELETE FROM dub_jobs WHERE created_at < ?", (dub_prune_cutoff,))
+                conn.execute("INSERT OR REPLACE INTO dub_jobs(job_id,device_id,"
+                             "target_lang,created_at,is_byok) VALUES(?,?,?,?,?)",
+                             (created["job_id"], device, tgt, ist_now().isoformat(), is_byok))
+            conn.execute("COMMIT")
+        except Exception:
+            conn.execute("ROLLBACK")
+            raise
     return {"job_id": created["job_id"], "target_lang": tgt, "status": "queued"}
 
 @app.get("/api/dub/{job_id}")
@@ -2777,10 +3131,11 @@ async def dub_job_status(job_id: str, request: Request,
     if not _dub_enabled() or kill_switch_on() or not sarvam_client.key_configured():
         raise HTTPException(status_code=503, detail=(
             "Dubbing is not enabled on this deployment."))
+    is_byok = 1 if sarvam_client.using_request_key() else 0
     with closing(_db()) as conn:
-        row = conn.execute("SELECT device_id, target_lang FROM dub_jobs "
+        row = conn.execute("SELECT device_id, target_lang, is_byok FROM dub_jobs "
                            "WHERE job_id=?", (job_id,)).fetchone()
-    if not row or row["device_id"] != device:
+    if not row or row["device_id"] != device or int(row["is_byok"] or 0) != is_byok:
         raise HTTPException(status_code=404, detail="Dubbing job not found.")
     now_mono = _time.monotonic()
     with _dub_status_lock:
@@ -2796,6 +3151,10 @@ async def dub_job_status(job_id: str, request: Request,
             cutoff = now_mono - _DUB_STATUS_CACHE_TTL
             for k in [k for k, (ts, _) in _dub_status_cache.items() if ts < cutoff]:
                 _dub_status_cache.pop(k, None)
+            if len(_dub_status_cache) > 500:
+                oldest = sorted(_dub_status_cache.items(), key=lambda kv: kv[1][0])[:100]
+                for k, _ in oldest:
+                    _dub_status_cache.pop(k, None)
         _dub_status_cache[job_id] = (now_mono, status)
     return {"job_id": job_id, "target_lang": row["target_lang"], **status}
 
@@ -2819,11 +3178,13 @@ async def voice_agent_call(payload: VoiceAgentCallPayload, request: Request,
     webhook_secret = os.environ.get("AAJ_VOICE_AGENT_SECRET", "").strip()
     call_token = os.environ.get("AAJ_VOICE_AGENT_CALL_TOKEN", "").strip()
     if (os.environ.get("AAJ_VOICE_AGENT_CALL_ENABLED", "0").strip() != "1"
-            or kill_switch_on() or not sarvam_client.key_configured()
+            or kill_switch_on() or not sarvam_client.server_key_configured()
             or not (org and ws and template_raw and webhook_secret and call_token)):
         raise HTTPException(status_code=503, detail=(
             "Voice-agent calling is disabled or not configured on this deployment."))
-    if not x_aaj_call_token or not hmac.compare_digest(x_aaj_call_token, call_token):
+    if not x_aaj_call_token or not hmac.compare_digest(
+        x_aaj_call_token.encode("utf-8"), call_token.encode("utf-8")
+    ):
         raise HTTPException(status_code=401, detail="Unauthorized.")
     if not payload.consent:
         raise HTTPException(status_code=422,
@@ -2891,7 +3252,7 @@ async def voice_agent_call(payload: VoiceAgentCallPayload, request: Request,
             conn.execute("ROLLBACK")
             raise
     try:
-        check_and_count(request, units=20)
+        check_and_count(request, units=20, ignore_byok=True)
     except Exception:
         with closing(_db()) as conn:
             conn.execute("DELETE FROM voice_agent_calls WHERE call_id=?", (call_id,))
@@ -2927,7 +3288,9 @@ async def voice_agent_webhook(request: Request) -> dict:
             "Could not safely capture diary generation. Retry the webhook."))
     secret = os.environ.get("AAJ_VOICE_AGENT_SECRET", "").strip()
     provided = request.headers.get("x-aaj-webhook-secret", "")
-    if not secret or not hmac.compare_digest(provided, secret):
+    if not secret or not hmac.compare_digest(
+        provided.encode("utf-8"), secret.encode("utf-8")
+    ):
         raise HTTPException(status_code=401, detail="Unauthorized.")
     try:
         payload = await request.json()
@@ -2935,7 +3298,10 @@ async def voice_agent_webhook(request: Request) -> dict:
         raise HTTPException(status_code=422, detail="Invalid JSON.")
     if not isinstance(payload, dict) or payload.get("status") != "connected":
         return {"ok": True, "saved": False}
-    meta = ((payload.get("webhook_config") or {}).get("metadata") or {})
+    webhook_cfg = payload.get("webhook_config")
+    meta = webhook_cfg.get("metadata") if isinstance(webhook_cfg, dict) else None
+    if not isinstance(meta, dict):
+        meta = {}
     device = str(meta.get("device_id") or "")
     if not DEVICE_ID_RE.fullmatch(device) or device in RESERVED_DEVICES \
             or device == SAMPLE_DEVICE:
@@ -2946,7 +3312,8 @@ async def voice_agent_webhook(request: Request) -> dict:
     if not isinstance(expected_gen, int):
         raise HTTPException(status_code=503, detail=(
             "Could not safely capture diary generation. Retry the webhook."))
-    turns = payload.get("interaction_transcript") or []
+    raw_turns = payload.get("interaction_transcript")
+    turns = raw_turns if isinstance(raw_turns, list) else []
     transcript_parts = []
     is_translation = False
     for turn in turns:
@@ -2963,7 +3330,8 @@ async def voice_agent_webhook(request: Request) -> dict:
     user_text = " ".join(transcript_parts).strip()[:MAX_TRANSCRIPT_CHARS]
     if not user_text:
         # Fall back to extracted agent variables if the agent collected a summary.
-        variables = payload.get("final_agent_variables") or {}
+        raw_vars = payload.get("final_agent_variables")
+        variables = raw_vars if isinstance(raw_vars, dict) else {}
         user_text = str(variables.get("diary_entry") or "").strip()[:MAX_TRANSCRIPT_CHARS]
     if not user_text:
         return {"ok": True, "saved": False}
@@ -2978,7 +3346,12 @@ async def voice_agent_webhook(request: Request) -> dict:
     # Account against global daily budget; degrade to heuristic on exhaustion
     # so call transcripts are never lost.
     live = count_global_if_live(units=1)
-    analysis = await analyse(user_text, live)
+    # Isolate operator webhook analysis from any request-supplied BYOK header.
+    req_tok = sarvam_client.set_request_api_key(None)
+    try:
+        analysis = await analyse(user_text, live)
+    finally:
+        sarvam_client.reset_request_api_key(req_tok)
     language_hint = payload.get("language_code") or payload.get("language")
     if is_translation and not any(
             isinstance(turn, dict) and str(turn.get("role") or "user").lower()
@@ -3002,6 +3375,29 @@ async def voice_agent_webhook(request: Request) -> dict:
             expected_gen=expected_gen,
             source=source)
     return {"ok": True, "saved": True, "entry_id": entry["id"]}
+
+# Unknown /api/* routes must return JSON 404 (or 405 on wrong method) rather than StaticFiles plain text.
+@app.api_route("/api", methods=["GET", "POST", "PATCH", "PUT", "DELETE", "HEAD"], include_in_schema=False)
+@app.api_route("/api/{rest:path}", methods=["GET", "POST", "PATCH", "PUT", "DELETE", "HEAD"], include_in_schema=False)
+def api_not_found(request: Request, rest: str = ""):
+    allowed: set[str] = set()
+    for route in request.app.routes:
+        if getattr(route, "endpoint", None) is api_not_found:
+            continue
+        route_methods = getattr(route, "methods", None)
+        if not route_methods:
+            continue
+        match, _child_scope = route.matches(request.scope)
+        if match == Match.PARTIAL:
+            allowed.update(route_methods)
+    if allowed:
+        raise HTTPException(
+            status_code=405,
+            detail="Method Not Allowed",
+            headers={"Allow": ", ".join(sorted(allowed))},
+        )
+    raise HTTPException(status_code=404, detail="Not found.")
+
 
 # ---------------------------------------------------------------------------
 # Static web frontend (mounted last so API routes win)

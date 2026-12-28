@@ -8,6 +8,7 @@ quote MUST be an exact substring of the transcript or the item is dropped.
 
 from __future__ import annotations
 
+import math
 import re
 
 MOOD_SCORES = {
@@ -41,7 +42,7 @@ def normalise_mood(label, score=None) -> tuple[str, int]:
     if text in _MOOD_SYNONYMS:
         label2 = _MOOD_SYNONYMS[text]
         return label2, MOOD_SCORES[label2]
-    if isinstance(score, (int, float)):
+    if isinstance(score, (int, float)) and not isinstance(score, bool) and math.isfinite(score):
         s = max(-2, min(2, int(round(score))))
         by_score = {2: "happy", 1: "calm", 0: "mixed", -1: "tired", -2: "sad"}
         return by_score[s], s
@@ -61,7 +62,7 @@ _ROMAN_HI = {"aaj", "kal", "bahut", "accha", "acha", "mera", "meri", "mujhe",
 
 # Script ranges for the Bulbul/Mayura language set. Devanagari is shared
 # by Hindi and Marathi: typed text defaults to Hindi here (the client sends
-# mr-IN explicitly when the UI language is Marathi; voice uses Saaras).
+# mr-IN explicitly when the user selects Marathi; voice uses Saaras).
 _SCRIPT_RANGES = [
     ("\u0a80", "\u0aff", "gu-IN"), ("\u0980", "\u09ff", "bn-IN"),
     ("\u0a00", "\u0a7f", "pa-IN"), ("\u0b00", "\u0b7f", "od-IN"),
@@ -69,18 +70,22 @@ _SCRIPT_RANGES = [
     ("\u0c80", "\u0cff", "kn-IN"), ("\u0d00", "\u0d7f", "ml-IN"),
     ("\u0900", "\u097f", "hi-IN"),
 ]
+_PUNCT_DANDA = {"\u0964", "\u0965"}  # । ॥ are shared across Indic scripts
 
 
 def detect_language(text: str) -> str:
     counts: dict[str, int] = {}
     for c in text:
+        if c in _PUNCT_DANDA:
+            continue
         for lo, hi, code in _SCRIPT_RANGES:
             if lo <= c <= hi:
                 counts[code] = counts.get(code, 0) + 1
                 break
-    if counts:
-        return max(counts, key=lambda k: counts[k])
     latin = sum(1 for c in text if c.isascii() and c.isalpha())
+    indic_total = sum(counts.values())
+    if counts and (latin == 0 or indic_total >= 3 or indic_total * 5 >= latin):
+        return max(counts, key=lambda k: counts[k])
     if latin:
         words = set(re.findall(r"[a-z']+", text.lower()))
         gu_hits = len(words & (_ROMAN_GU - _ROMAN_HI))
@@ -143,16 +148,21 @@ def _sentence_with(text: str, needle: str) -> str:
 # ---------------------------------------------------------------------------
 def _find_term(word: str, text: str, exact_ascii: bool = True) -> re.Match | None:
     """Match a keyword/person term without matching inside unrelated words
-    (e.g. 'mom' inside 'moment', 'bus' inside 'busy', 'બા' inside 'બાળપણ')."""
+    (e.g. 'mom' inside 'moment', 'bus' inside 'busy', 'બા' inside 'બાળપણ',
+    or Devanagari/Gujarati matras triggering mid-word matches like 'निशांत')."""
     if word.isascii():
-        pat = rf"\b{re.escape(word)}\b" if exact_ascii else rf"\b{re.escape(word)}"
+        pat = (rf"(?<![A-Za-z0-9_]){re.escape(word)}(?![A-Za-z0-9_])(?!['’]t\b)"
+               if exact_ascii else rf"(?<![A-Za-z0-9_]){re.escape(word)}")
         return re.search(pat, text, flags=re.IGNORECASE)
+    # Python's \w treats Indic vowel signs/matras, viramas, and anusvaras as \W,
+    # so include the Indic script blocks explicitly (excluding dandas \u0964-\u0965).
+    left = r"(?<![\w\u0900-\u0963\u0966-\u0DFF])"
     if len(word) <= 2:
         return re.search(
-            rf"(?<!\w){re.escape(word)}(?=(?:\s|$|[.,!?।\n\"'”’)]|(?:ને|એ|ની|નું|નો|ના|થી|માં)(?:\s|$|[.,!?।\n])))",
+            rf"{left}{re.escape(word)}(?=(?:\s|$|[.,!?।\n\"'”’)]|(?:ને|એ|ની|નું|નો|ના|થી|માં|ે)(?:\s|$|[.,!?।\n])))",
             text,
         )
-    return re.search(rf"(?<!\w){re.escape(word)}", text)
+    return re.search(rf"{left}{re.escape(word)}", text)
 
 
 _MOOD_WORDS = {
@@ -179,7 +189,7 @@ _THEME_KEYWORDS = {
              "જમવાનું", "ચા", "khana", "खाना", "चाय"],
     "money": ["money", "salary", "bill", "bills", "budget", "પૈસા", "paisa", "पैसा"],
     "study": ["study", "studying", "studied", "exam", "exams", "learn", "course",
-              "book", "books", "ભણ", "पढ़ाई", "padhai"],
+              "book", "books", "ભણ", "ભણવ", "ભણ્ય", "ભણત", "पढ़ाई", "padhai"],
     "travel": ["travel", "trip", "train", "bus", "flight", "મુસાફરી",
                "सफ़र", "safar"],
     "sleep": ["sleep", "slept", "sleeping", "ઊંઘ", "neend", "नींद"],
@@ -213,13 +223,12 @@ _STOP_CAPS = {
 
 def heuristic_analysis(transcript: str) -> dict:
     text = transcript.strip()
-    lower = text.lower()
     sentences = _sentences(text)
 
     scores = {label: 0 for label in MOOD_SCORES if label != "mixed"}
     for label, words in _MOOD_WORDS.items():
         for w in words:
-            if _find_term(w, text, exact_ascii=False):
+            if _find_term(w, text, exact_ascii=True):
                 scores[label] += 1
     best = max(scores, key=lambda k: scores[k])
     mood_label = best if scores[best] > 0 else "mixed"
@@ -261,10 +270,9 @@ def heuristic_analysis(transcript: str) -> dict:
     win = ""
     intention = ""
     for sent in sentences:
-        slow = sent.lower()
-        if not win and any(w in slow for w in _WIN_WORDS):
+        if not win and any(_find_term(w, sent, exact_ascii=True) for w in _WIN_WORDS):
             win = sent[:300]
-        if not intention and any(w in slow for w in _INTENTION_WORDS):
+        if not intention and any(_find_term(w, sent, exact_ascii=True) for w in _INTENTION_WORDS):
             intention = sent[:300]
 
     title = (sentences[0] if sentences else text)[:60].strip()
@@ -289,14 +297,19 @@ def _ground_span(raw_val, transcript: str, fallback: str) -> str:
     cand = " ".join(str(raw_val or "").split()).strip()[:300]
     if not cand:
         return ""
+    if len(cand) < 2 or not re.search(r"[\w\u0900-\u0963\u0966-\u0DFF]", cand):
+        return fallback
+    if cand in transcript:
+        return cand
     norm_tx = " ".join(transcript.split())
+    if cand in norm_tx:
+        return cand
     norm_cf = norm_tx.casefold()
     cand_cf = cand.casefold()
-    if cand_cf in norm_cf:
-        if len(norm_cf) == len(norm_tx):
-            idx = norm_cf.find(cand_cf)
+    if len(norm_cf) == len(norm_tx) and len(cand_cf) == len(cand):
+        idx = norm_cf.find(cand_cf)
+        if idx >= 0:
             return norm_tx[idx:idx + len(cand)][:300]
-        return cand
     return fallback
 
 
