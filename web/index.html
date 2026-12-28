@@ -16,15 +16,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Noto+Serif+Gujarati:wght@500;600;700&family=Noto+Serif+Devanagari:wght@500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Shrikhand&family=Hind+Vadodara:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&family=Noto+Sans+Gurmukhi:wght@400;600;700&family=Noto+Sans+Oriya:wght@400;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
-<script src="boot.js?v=20261228-v14"></script>
-<link rel="stylesheet" href="styles.css?v=20261228-v14">
+<script src="boot.js?v=20261228-v15"></script>
+<link rel="stylesheet" href="styles.css?v=20261228-v15">
 </head>
 <body>
 <a class="skip" href="#main" data-i18n="skip">Skip to your diary</a>
 
 <header class="topbar">
   <a class="brand" href="#/today" data-i18n-aria="brandAria" aria-label="Aaj home">
-    <span class="brand-pill"><img class="brand-logo" src="logo-nav.png?v=20261228-v14" alt="Aaj" width="98" height="48"></span>
+    <span class="brand-pill"><img class="brand-logo" src="logo-nav.png?v=20261228-v15" alt="Aaj" width="98" height="48"></span>
   </a>
   <nav class="topnav" data-i18n-aria="navAria" aria-label="Main">
     <a href="#/today" data-route="today" data-i18n="navToday">Today</a>
@@ -69,7 +69,6 @@
   <!-- ============ TODAY ============ -->
   <section class="screen" id="screen-today" data-screen="today" aria-labelledby="todayTitle">
     <div class="today-hero hero-card spotlight">
-      <div class="hero-ambient" aria-hidden="true"></div>
       <div class="hero-top">
         <div class="hero-intro">
           <p class="kicker eyebrow hero-kicker" id="todayDate"></p>
@@ -145,10 +144,15 @@
           <p class="inline-msg" id="dictateMsg" role="status" aria-live="polite"></p>
         </form>
       </details>
+    </div>
 
-      <div class="photo-entry" id="photoEntry">
+    <div class="capture-tray">
+      <div class="photo-entry capture-card card" id="photoEntry">
         <div class="photo-row">
-          <label class="chip-btn photo-label" for="photoInput" data-i18n="photoBtn">Photograph a handwritten page</label>
+          <label class="chip-btn photo-label" for="photoInput">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span data-i18n="photoBtn">Photograph a handwritten page</span>
+          </label>
           <input type="file" id="photoInput" accept="image/jpeg,image/png" capture="environment" hidden>
           <select class="select photo-lang" id="photoLangSelect" data-i18n-aria="photoLangAria" aria-label="Page language">
             <option value="gu-IN">ગુજરાતી</option>
@@ -176,22 +180,23 @@
         </div>
         <p class="inline-msg" id="photoMsg" role="status" aria-live="polite"></p>
       </div>
-    </div>
-      <div class="photo-entry" id="dubPanel" hidden>
+
+      <div class="photo-entry capture-card card" id="dubPanel" hidden>
         <p class="detail-label">Hear it in another language — your voice (Sarvam Content Studio)</p>
         <div class="photo-row">
           <label class="chip-btn photo-label" for="dubInput">Choose a short recording (1–60s)</label>
           <input type="file" id="dubInput" accept="audio/*" hidden>
           <select class="select photo-lang" id="dubSourceLang" aria-label="Recording language"><option value="en-IN">English</option><option value="gu-IN">ગુજરાતી</option><option value="hi-IN">हिन्दी</option><option value="mr-IN">मराठी</option><option value="bn-IN">বাংলা</option><option value="ta-IN">தமிழ்</option><option value="te-IN">తెలుగు</option><option value="kn-IN">ಕನ್ನಡ</option><option value="ml-IN">മലയാളം</option><option value="pa-IN">ਪੰਜਾਬੀ</option><option value="od-IN">ଓଡ଼ିଆ</option></select>
-          <span aria-hidden="true">→</span>
+          <span class="dub-arrow" aria-hidden="true">→</span>
           <select class="select photo-lang" id="dubTargetLang" aria-label="Dub language"><option value="gu-IN">ગુજરાતી</option><option value="hi-IN">हिन्दी</option><option value="en-IN">English</option><option value="mr-IN">मराठी</option><option value="bn-IN">বাংলা</option><option value="ta-IN">தமிழ்</option><option value="te-IN">తెలుగు</option><option value="kn-IN">ಕನ್ನಡ</option><option value="ml-IN">മലയാളം</option><option value="pa-IN">ਪੰਜਾਬੀ</option><option value="od-IN">ଓଡ଼ିଆ</option></select>
         </div>
-        <label class="hint-text"><input type="checkbox" id="dubConsent"> I consent to Sarvam cloning my voice from this recording to dub it. This is my own voice / I have the speaker's permission. Cost about ₹40 per minute.</label>
+        <label class="hint-text check-row"><input type="checkbox" id="dubConsent"> <span>I consent to Sarvam cloning my voice from this recording to dub it. This is my own voice / I have the speaker's permission. Cost about ₹40 per minute.</span></label>
         <p class="hint-text">Aaj does not store the recording. It is sent to Sarvam Content Studio for voice-cloned dubbing. Per Sarvam's privacy policy, user content is kept by default 30 days after last access (configurable) and voice samples/models until consent is withdrawn + 30 days. Only dub a voice you have rights to clone.</p>
         <div class="detail-actions"><button type="button" class="btn btn-primary btn-pill" id="dubBtn">Dub my recording</button></div>
         <p class="inline-msg" id="dubMsg" role="status" aria-live="polite"></p>
         <p id="dubDownload"></p>
       </div>
+    </div>
 
     <div id="sampleBar" class="sample-bar card" hidden>
       <p><strong data-i18n="sampleBarTitle">These are sample entries</strong></p>
@@ -303,7 +308,7 @@
       <div id="letterBody" hidden>
         <div class="letter-masthead">
           <p class="eyebrow" id="letterMeta"></p>
-          <img class="letter-seal-img" src="logo.png?v=20261228-v14" alt="" width="44" height="44" aria-hidden="true">
+          <img class="letter-seal-img" src="logo.png?v=20261228-v15" alt="" width="44" height="44" aria-hidden="true">
         </div>
         <div class="letter-text" id="letterText"></div>
         <div class="letter-player" id="letterPlayer" hidden>
@@ -370,7 +375,7 @@
     </div>
 
     <div class="settings-stack" id="settingsDetails">
-      <div class="card export-card spotlight">
+      <div class="card export-card">
         <h2 class="subsection-title serif-title" data-i18n="exportTitle">Your diary, in your hands</h2>
         <p class="screen-sub" data-i18n="exportBody">Download every entry. No lock-in.</p>
         <div class="export-btns">
@@ -381,7 +386,7 @@
         <p class="inline-msg" id="exportMsg" role="status" aria-live="polite"></p>
       </div>
 
-      <div class="card voice-card spotlight">
+      <div class="card voice-card">
         <h2 class="subsection-title serif-title" data-i18n="voiceTitle">Letter voice</h2>
         <p class="screen-sub" data-i18n="voiceBody">Who reads your Sunday letter aloud?</p>
         <div class="voice-list" id="voiceList" role="radiogroup" data-i18n-aria="voiceTitle" aria-label="Letter voice"></div>
@@ -389,7 +394,7 @@
         <audio id="voicePreviewAudio" preload="none"></audio>
       </div>
 
-      <div class="card reminder-card spotlight">
+      <div class="card reminder-card">
         <h2 class="subsection-title serif-title" data-i18n="reminderTitle">Nightly reminder</h2>
         <p class="screen-sub" data-i18n="reminderBody">A gentle nudge to speak your day. Works while Aaj is open or installed.</p>
         <div class="typed-row">
@@ -401,7 +406,7 @@
         <p class="hint-text" id="installHint" data-i18n="installHint"></p>
       </div>
 
-      <div class="card recovery-card spotlight">
+      <div class="card recovery-card">
         <h2 class="subsection-title serif-title" data-i18n="recoveryTitle">Recovery code</h2>
         <p class="screen-sub" data-i18n="recoveryBody">Save this code somewhere safe. Paste it in Settings on a new browser to restore this diary. Anyone with the code can open the diary — treat it like a password.</p>
         <div class="typed-row">
@@ -438,6 +443,7 @@
 <!-- ============ ENTRY DETAIL MODAL ============ -->
 <div class="modal-backdrop" id="entryModal" hidden>
   <div class="modal card" role="dialog" aria-modal="true" aria-labelledby="entryTitle">
+    <span class="sheet-handle" aria-hidden="true"></span>
     <button type="button" class="modal-close chip-btn" id="entryCloseBtn" data-i18n-aria="close" aria-label="Close">✕</button>
     <div id="entryDetail"></div>
   </div>
@@ -502,6 +508,6 @@
   </a>
 </nav>
 
-<script src="app.js?v=20261228-v14"></script>
+<script src="app.js?v=20261228-v15"></script>
 </body>
 </html>

@@ -318,7 +318,7 @@ def test_frontend_audit_fixes_present():
     index_html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
     app_js = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
     assert "arm.kingfisher-typhon.ts.net" not in app_js
-    assert "logo.png?v=20261228-v14" in app_js
+    assert "logo.png?v=20261228-v15" in app_js
     assert 'id="dubPanel" hidden' in index_html
     assert "language: local.language" in app_js
     assert "discardPhotoPreview();" in app_js

@@ -2515,11 +2515,11 @@ async function renderInsights() {
   $("#insightsBody").innerHTML =
     (preview ? '<p class="hint-text" style="margin:0 0 1.2rem">' + esc(t("samplePreview")) + "</p>" : "") +
     '<div class="stat-row">' +
-      '<div class="card stat-card spotlight"><span class="stat-num" data-count="' + (preview ? days : state.streak) + '">' + (preview ? days : state.streak) +
+      '<div class="card stat-card"><span class="stat-num" data-count="' + (preview ? days : state.streak) + '">' + (preview ? days : state.streak) +
         '</span><span class="stat-label">' + esc(t("statStreak")) + "</span></div>" +
-      '<div class="card stat-card spotlight"><span class="stat-num" data-count="' + (ins.total != null ? ins.total : own.length) + '">' + (ins.total != null ? ins.total : own.length) +
+      '<div class="card stat-card"><span class="stat-num" data-count="' + (ins.total != null ? ins.total : own.length) + '">' + (ins.total != null ? ins.total : own.length) +
         '</span><span class="stat-label">' + esc(t("statTotal")) + "</span></div>" +
-      '<div class="card stat-card spotlight"><span class="stat-num" data-count="' + days + '">' + days +
+      '<div class="card stat-card"><span class="stat-num" data-count="' + days + '">' + days +
         '</span><span class="stat-label">' + esc(t("statDays")) + "</span></div>" +
     "</div>" +
     '<div class="insight-grid" style="margin-top:1.1rem">' + weeklyInsightHTML() +
@@ -2857,7 +2857,7 @@ let shareLogoImg = null;
 function getShareLogo() {
   if (shareLogoImg) return shareLogoImg;
   const img = new Image();
-  img.src = "logo.png?v=20261228-v14";
+  img.src = "logo.png?v=20261228-v15";
   img.onload = () => {
     const p = $("#sharePanel");
     if (p && !p.hidden) drawShareCard();
