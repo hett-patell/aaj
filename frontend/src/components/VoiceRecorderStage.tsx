@@ -126,10 +126,11 @@ export const VoiceRecorderStage: React.FC = () => {
 
   const uploadAudioBlob = async (blob: Blob, durationMs: number, mimeType: string) => {
     if (durationMs < MIN_REC_MS || blob.size < MIN_BLOB_BYTES) {
-      setMicMsg(t("recTooShort") || "That was too short — hold or speak for at least a second.");
+      setMicMsg(t("noAudio") || "That was too short — hold or speak for at least a second.");
       setSaveStep(null);
       return;
     }
+    try { localStorage.setItem("aaj_last_recording", JSON.stringify({ size: blob.size, durationMs: Math.round(durationMs), at: Date.now() })); } catch { /* ignore */ }
     setSaveStep("understanding");
     setMicMsg("");
     try {
@@ -146,12 +147,14 @@ export const VoiceRecorderStage: React.FC = () => {
       form.append("tz_date", diaryDate(0));
       if (gen !== undefined) form.append("delete_generation", String(gen));
       await aajApi.createAudioEntry(form);
+      try { const r = JSON.parse(localStorage.getItem("aaj_last_recording") || "{}"); r.status = 200; r.error = ""; localStorage.setItem("aaj_last_recording", JSON.stringify(r)); } catch { /* ignore */ }
       setSaveStep("saved");
       playSaveChime();
       await refreshEntries();
       showToast(t("entrySaved") || "Saved to today's diary");
       window.setTimeout(() => setSaveStep(null), 1600);
     } catch (err) {
+      try { const r = JSON.parse(localStorage.getItem("aaj_last_recording") || "{}"); r.error = err instanceof Error ? err.message : "upload failed"; localStorage.setItem("aaj_last_recording", JSON.stringify(r)); } catch { /* ignore */ }
       await queuePendingAudio(blob, durationMs);
       setSaveStep(null);
       setMicMsg(
@@ -532,7 +535,7 @@ export const VoiceRecorderStage: React.FC = () => {
                 <Mic className="w-8 h-8" strokeWidth={1.9} />
               )}
               <span className="text-[11px] font-semibold tracking-tight tabular-nums">
-                {recording ? fmtAudioTime(elapsed) : saveStep === "saved" ? t("stepSaved") : t("micIdle") || "Speak"}
+                {recording ? fmtAudioTime(elapsed) : saveStep === "saved" ? t("stepSaved") : t("micTap") || "Speak"}
               </span>
             </button>
           </Magnet>
@@ -678,6 +681,7 @@ export const VoiceRecorderStage: React.FC = () => {
               maxLength={4000}
               value={typedText}
               onChange={(e) => setTypedText(e.target.value)}
+              onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); void handleTypedSubmit(e as unknown as React.FormEvent); } }}
               placeholder={t("typedPlaceholder")}
               className="w-full rounded-xl border p-3.5 text-sm leading-relaxed"
               style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink)" }}

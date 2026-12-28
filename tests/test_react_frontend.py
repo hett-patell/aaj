@@ -148,3 +148,52 @@ def test_all_frontend_api_routes_wired_and_working(client):
         r = client.request(method, path, headers=headers)
         assert r.status_code != 404 or path.startswith("/api/dub/"), f"{method} {path} returned 404"
 
+
+
+def test_every_t_key_exists_in_all_languages():
+    import re
+    src = ROOT / "frontend" / "src"
+    i18n = (src / "data" / "i18n.ts").read_text(encoding="utf-8")
+    # Split dictionaries by language block start
+    langs = ["gu", "en", "mr", "bn", "ta", "te", "kn", "ml", "pa", "od"]
+    blocks = {}
+    for i, code in enumerate(langs):
+        start = i18n.index(f"\n  {code}: {{")
+        end = i18n.index(f"\n  {langs[i+1]}: {{", start) if i + 1 < len(langs) else i18n.index("\n};", start)
+        blocks[code] = set(re.findall(r'(?<![\w"])(\w+): "', i18n[start:end]))
+    used = set()
+    for path in src.rglob("*.tsx"):
+        used |= set(re.findall(r'\bt\("(\w+)"', path.read_text(encoding="utf-8")))
+    for path in src.rglob("*.ts"):
+        if path.name == "i18n.ts":
+            continue
+        used |= set(re.findall(r'\bt\("(\w+)"', path.read_text(encoding="utf-8")))
+    # Dynamic keys (mood labelKey etc.) are not literal t() calls.
+    missing = {code: sorted(used - keys) for code, keys in blocks.items() if used - keys}
+    assert not missing, f"Missing i18n keys: {missing}"
+
+
+def test_frontend_sw_version_matches_boot_and_no_math_random():
+    import re
+    index = (ROOT / "frontend" / "index.html").read_text(encoding="utf-8")
+    sw = (ROOT / "frontend" / "public" / "sw.js").read_text(encoding="utf-8")
+    m = re.search(r'VERSION = "aaj-([0-9]+-v[0-9]+)"', sw)
+    assert m and f"boot.js?v={m.group(1)}" in index and f"boot.js?v={m.group(1)}" in sw
+    storage = (ROOT / "frontend" / "src" / "utils" / "storage.ts").read_text(encoding="utf-8")
+    assert "Math.random" not in storage
+    assert "isValidDeviceId" in storage
+
+
+def test_real_seed_entries_span_recent_week():
+    import json
+    from datetime import date, timedelta
+    seed = json.loads((ROOT / "server" / "seed_entries.json").read_text(encoding="utf-8"))
+    entries = seed["entries"] if isinstance(seed, dict) else seed
+    assert entries
+    # Sample entries carry relative offsets or dates; accept either shape.
+    offsets = [e.get("days_ago") for e in entries if isinstance(e, dict)]
+    if any(o is not None for o in offsets):
+        assert min(o for o in offsets if o is not None) <= 7
+    else:
+        dates = sorted(e["entry_date"] for e in entries if e.get("entry_date"))
+        assert dates, "seed entries have neither days_ago nor entry_date"

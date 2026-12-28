@@ -25,7 +25,8 @@ import {
   loadJSON,
   saveJSON,
   setChosenVoice,
-  setDeviceId,
+  isValidDeviceId,
+  getLocalEntries,
   VOICES,
 } from "../utils/storage";
 import { chunkSrc, pickRecorderMime } from "../utils/audio";
@@ -49,6 +50,8 @@ export const SettingsPage: React.FC = () => {
     removeSarvamKey,
     refreshAll,
     deleteAllLocalAndRemote,
+    restoreDeviceId,
+    pendingAudioCount,
     showToast,
   } = useAaj();
 
@@ -144,8 +147,25 @@ export const SettingsPage: React.FC = () => {
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       showToast(`Exported ${format.toUpperCase()}`);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "Export failed.");
+    } catch {
+      // Offline fallback: serialize in-memory entries locally.
+      try {
+        const own = entries.filter((e) => !e.is_sample);
+        const pool = own.length ? own : entries;
+        const content = format === "json"
+          ? JSON.stringify(pool, null, 2)
+          : pool.map((e) => `## ${e.entry_date}${e.title ? ` — ${e.title}` : ""}\n\n${e.transcript}\n`).join("\n");
+        const blob = new Blob([content], { type: format === "json" ? "application/json" : "text/markdown" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = format === "md" ? "aaj-diary.md" : "aaj-diary.json";
+        a.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast(`Exported ${format.toUpperCase()} (offline copy)`);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : "Export failed.");
+      }
     }
   };
 
@@ -203,15 +223,18 @@ export const SettingsPage: React.FC = () => {
 
   const handleRestoreCode = async () => {
     const trimmed = restoreInput.trim();
-    if (trimmed.length < 12) {
-      setRestoreMsg("Please paste a valid recovery code.");
+    if (!isValidDeviceId(trimmed)) {
+      setRestoreMsg(t("recoveryBad"));
       return;
     }
-    setDeviceId(trimmed);
+    const unsynced = getLocalEntries().length + pendingAudioCount;
+    if (unsynced > 0 && !window.confirm("Restoring will discard unsynced offline entries on this device. Continue?")) {
+      return;
+    }
+    await restoreDeviceId(trimmed);
     setDeviceCode(trimmed);
     setRestoreInput("");
     setRestoreMsg("Diary restored. Loading entries…");
-    await refreshAll(true);
   };
 
   const handleDeleteAll = async () => {
@@ -233,6 +256,18 @@ export const SettingsPage: React.FC = () => {
 
   const mimeSupported = pickRecorderMime() || "Browser default";
   const hasMicApi = Boolean(typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia);
+  const [micPerm, setMicPerm] = useState("unknown");
+  useEffect(() => {
+    let alive = true;
+    try {
+      navigator.permissions?.query({ name: "microphone" as PermissionName }).then((st) => {
+        if (alive) setMicPerm(st.state);
+        st.onchange = () => alive && setMicPerm(st.state);
+      }).catch(() => alive && setMicPerm("unknown"));
+    } catch { /* ignore */ }
+    return () => { alive = false; };
+  }, []);
+  const lastRec = (() => { try { return JSON.parse(localStorage.getItem("aaj_last_recording") || "null"); } catch { return null; } })();
 
   return (
     <div className="space-y-6">
@@ -622,6 +657,15 @@ export const SettingsPage: React.FC = () => {
         )}
       </section>
 
+      <section className="rounded-2xl border p-5 sm:p-6 space-y-2" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
+        <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>Demo</h2>
+        <p className="text-sm" style={{ color: "var(--ink-soft)" }}>Restore the sample week for a demo reset. Your own entries are untouched.</p>
+        <button type="button" className="px-4 py-2 rounded-full text-sm font-semibold border cursor-pointer" style={{ borderColor: "var(--border)", color: "var(--ink)" }}
+          onClick={async () => { try { localStorage.removeItem("aaj_sample_cleared"); } catch { /* ignore */ } await refreshAll(true); showToast("Sample entries restored"); }}>
+          Restore sample entries
+        </button>
+      </section>
+
       {/* Danger zone */}
       <section className="rounded-2xl border p-5 sm:p-6 space-y-3" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
         <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--record)" }}>
@@ -659,6 +703,16 @@ export const SettingsPage: React.FC = () => {
           <dd>{mimeSupported}</dd>
           <dt className="font-medium">Secure context</dt>
           <dd>{typeof window !== "undefined" && window.isSecureContext ? "Yes" : "No"}</dd>
+          <dt className="font-medium">Server</dt>
+          <dd>{health ? `Reachable (${health.status || "ok"})` : "Unreachable / offline"}</dd>
+          <dt className="font-medium">Mic permission</dt>
+          <dd className="capitalize">{micPerm}</dd>
+          <dt className="font-medium">Last recording</dt>
+          <dd>{lastRec ? `${Math.round((lastRec.size || 0) / 1024)} KB · ${((lastRec.durationMs || 0) / 1000).toFixed(1)}s` : "None yet"}</dd>
+          <dt className="font-medium">Last HTTP status</dt>
+          <dd>{lastRec?.status ?? "—"}</dd>
+          <dt className="font-medium">Last error</dt>
+          <dd>{lastRec?.error || "—"}</dd>
         </dl>
       </details>
     </div>

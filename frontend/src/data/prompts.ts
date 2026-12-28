@@ -8,6 +8,42 @@ export interface PromptItem {
 }
 
 export const PROMPTS_EXTRA: Record<string, string[]> = {
+ "en": [
+  "What was the best thing that happened today?",
+  "Who made you laugh today?",
+  "What was hard today, and what did you do?",
+  "How does your body feel — tired, energetic, slept well?",
+  "Who did you talk to today? What about?",
+  "Did you learn something new today?",
+  "What small win did you get today?",
+  "What thought keeps going around in your mind?",
+  "What did you eat today? How was it?",
+  "What one thing do you want to do better tomorrow?",
+  "Who are you grateful for today?",
+  "Today in one word?",
+  "Where did you go today? What did you see there?",
+  "What did you think about money or work today?",
+  "What calmed your mind today?",
+  "What do you want to tell yourself a year from now?"
+ ],
+ "gu": [
+  "આજે સૌથી સારી વાત શું થઈ?",
+  "આજે તમને કોણે હસાવ્યા?",
+  "આજે શું અઘરું હતું, અને તમે શું કર્યું?",
+  "શરીર કેવું લાગે છે — થાક, ઊર્જા, ઊંઘ?",
+  "આજે કોની સાથે વાત થઈ? શું વાત થઈ?",
+  "આજે કંઈ નવું શીખ્યા?",
+  "આજે કઈ નાની જીત મળી?",
+  "મનમાં કયો વિચાર ફરતો રહે છે?",
+  "આજે શું ખાધું? કેવું લાગ્યું?",
+  "કાલે એક વસ્તુ શું સારી કરવી છે?",
+  "આજે કોના માટે આભારી છો?",
+  "આજનો દિવસ એક શબ્દમાં?",
+  "આજે ક્યાં ગયા હતા? ત્યાં શું જોયું?",
+  "આજે પૈસા કે કામ વિશે શું વિચાર્યું?",
+  "આજે કઈ વાતથી મન શાંત થયું?",
+  "એક વર્ષ પછીના પોતાને આજે શું કહેવું છે?"
+ ],
  "mr": [
   "आज सर्वांत चांगली गोष्ट कोणती घडली?",
   "आज कोणी तुम्हाला हसवलं?",
@@ -178,6 +214,13 @@ export function getPromptText(p: PromptItem | null | undefined, lang: UiLang): s
 }
 
 export const LOCAL_LETTER: Record<string, string[]> = {
+ "gu": [
+  "પ્રિય મિત્ર,",
+  "આ અઠવાડિયે તમે {n} વાર બોલ્યા.",
+  "તમારી વાતોમાં {people} વારંવાર આવ્યા.",
+  "બોલતા રહો — હું સાંભળું છું.",
+  "— તમારી ડાયરી, આજ"
+ ],
  "mr": [
   "प्रिय मित्र,",
   "या आठवड्यात तुम्ही {n} वेळा बोललात.",

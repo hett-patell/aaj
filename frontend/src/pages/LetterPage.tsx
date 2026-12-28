@@ -43,7 +43,7 @@ export const LetterPage: React.FC = () => {
   const { entries, lang, t, resolvedTheme, openEntryModal, showToast, ensurePrivacy } = useAaj();
 
   // Letter state
-  const [letterLang, setLetterLang] = useState("auto");
+  const [letterLang, setLetterLang] = useState(() => { try { return localStorage.getItem("aaj_letter_lang") || "auto"; } catch { return "auto"; } });
   const [generating, setGenerating] = useState(false);
   const [letterText, setLetterText] = useState("");
   const [letterCount, setLetterCount] = useState(0);
@@ -283,7 +283,7 @@ export const LetterPage: React.FC = () => {
             <select
               id="letterLangSelect"
               value={letterLang}
-              onChange={(e) => setLetterLang(e.target.value)}
+              onChange={(e) => { setLetterLang(e.target.value); try { localStorage.setItem("aaj_letter_lang", e.target.value); } catch { /* ignore */ } }}
               className="rounded-xl border px-3 py-1.5 text-sm"
               style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)", color: "var(--ink)" }}
             >
@@ -417,7 +417,7 @@ export const LetterPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => printWeeklyLetter(letterText, `From ${letterCount} entries`)}
+                onClick={() => printWeeklyLetter(letterText, `From ${letterCount} entries`, lang)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium border cursor-pointer"
                 style={{ borderColor: "var(--border)", color: "var(--ink)" }}
               >

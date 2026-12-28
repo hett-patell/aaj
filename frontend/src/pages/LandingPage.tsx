@@ -100,6 +100,15 @@ function renderHighlighted(text: string, quote: string | null) {
 
 export const LandingPage: React.FC = () => {
   const { resolvedTheme, cycleTheme } = useAaj();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable)) return;
+      if ((e.key === "t" || e.key === "T") && !e.metaKey && !e.ctrlKey && !e.altKey) cycleTheme();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [cycleTheme]);
   const [menuOpen, setMenuOpen] = useState(false);
 
   // Hero interactive diary sheet state
@@ -187,7 +196,7 @@ export const LandingPage: React.FC = () => {
               className="inline-flex items-center justify-center rounded-xl px-2 py-1 border"
               style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}
             >
-              <img src="/logo-nav.png" alt="Aaj" className="h-7 w-auto" width={72} height={35} />
+              <img src="/logo-nav.png" alt="Aaj" className="brand-logo h-7 w-auto" width={72} height={35} />
             </span>
           </a>
 

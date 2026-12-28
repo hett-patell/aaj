@@ -62,7 +62,6 @@ const AajRouter: React.FC = () => {
       </AppShell>
       <EntryDetailModal />
       <PrivacyModal />
-      <div id="printArea" className="print-area" aria-hidden="true" />
     </>
   );
 };

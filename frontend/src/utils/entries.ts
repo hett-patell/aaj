@@ -1,7 +1,7 @@
 import type { AskResponse, DiaryEntry, GroundedTag, InsightsResponse, MoodKey } from "../types/aaj";
 import type { UiLang } from "../data/i18n";
 import { LOCAL_LETTER } from "../data/prompts";
-import { computeStreak, daysAgo } from "./dates";
+import { computeStreak, daysAgo, diaryDate } from "./dates";
 
 export const MOODS: Record<MoodKey, { score: number; labelKey: string }> = {
   good: { score: 0.7, labelKey: "moodGood" },
@@ -47,17 +47,25 @@ export function personMentions(entries: DiaryEntry[], name: string): Array<{ ent
 export function onThisDayPick(entries: DiaryEntry[]): DiaryEntry | null {
   const own = entries.filter((e) => !e.is_sample);
   const pool = own.length ? own : entries;
-  const candidates = pool.filter((e) => {
-    const diff = daysAgo(e.entry_date);
-    return diff >= 7;
+  const sorted = [...pool].sort((a, b) => b.entry_date.localeCompare(a.entry_date));
+  const today = diaryDate(0);
+  const [, tm, td] = today.split("-").map(Number);
+  // Exact anniversaries first: same month/day in earlier years (leap-safe:
+  // Feb 29 matches Feb 28 in non-leap years), then ~30d, then 7d.
+  const anniversary = sorted.find((e) => {
+    const [, m, d] = e.entry_date.split("-").map(Number);
+    const leapMatch = tm === 2 && td === 28 && m === 2 && d === 29;
+    return daysAgo(e.entry_date) >= 300 && ((m === tm && d === td) || leapMatch);
   });
-  if (!candidates.length) return null;
-  // Prefer anniversaries (365, 30, 7 days ago)
-  const exact = candidates.find((e) => {
-    const d = daysAgo(e.entry_date);
-    return d === 365 || d === 30 || d === 7;
-  });
-  return exact || candidates[0];
+  if (anniversary) return anniversary;
+  for (const target of [30, 7]) {
+    const hit = sorted.find((e) => daysAgo(e.entry_date) === target);
+    if (hit) return hit;
+  }
+  const older = sorted.find((e) => daysAgo(e.entry_date) >= 7);
+  if (older) return older;
+  // Earlier this week tier for new users.
+  return sorted.find((e) => { const d = daysAgo(e.entry_date); return d >= 1 && d < 7; }) || null;
 }
 
 export function computeLocalInsights(entries: DiaryEntry[]): InsightsResponse {
@@ -109,8 +117,18 @@ export function computeLocalInsights(entries: DiaryEntry[]): InsightsResponse {
     .slice(0, 8)
     .map(([name, v]) => ({ name, count: v.count, quote: v.quote }));
 
+  const langCount = new Map<string, number>();
+  for (const e of pool) {
+    const code = e.language || "unknown";
+    langCount.set(code, (langCount.get(code) || 0) + 1);
+  }
+  const languages = Array.from(langCount.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([code, count]) => ({ code, count }));
+
   return {
     days: 30,
+    languages,
     entry_count: pool.length,
     own_entry_count: own.length,
     streak: computeStreak(entries),
@@ -152,12 +170,12 @@ export function buildLocalLetter(entries: DiaryEntry[], lang: UiLang): { letter:
   const tpl = LOCAL_LETTER[lang] || defaultLines;
   const people = Array.from(new Set(pool.flatMap((e) => normTags(e.people).map((p) => p.name)))).slice(0, 3);
   const parts = tpl
+    .filter((line) => !(people.length === 0 && line.includes("{people}")))
     .map((line) =>
       line
         .replace("{n}", String(pool.length))
         .replace("{people}", people.join(", "))
-    )
-    .filter((line) => !(line.includes("{people}") || (people.length === 0 && line.includes(", "))));
+    );
   return { letter: parts.join("\n\n"), entry_count: pool.length };
 }
 

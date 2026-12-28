@@ -43,7 +43,7 @@ MAX_FILE_BYTES = 1 << 20  # 1 MiB
 
 SKIP_DIRS = {
     ".git", "__pycache__", "node_modules", ".venv", "venv",
-    ".mypy_cache", ".pytest_cache", ".tox", "dist", "build",
+    ".mypy_cache", ".pytest_cache", ".tox", "build",
 }
 BINARY_SUFFIXES = {
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip",
@@ -110,6 +110,21 @@ PATTERNS: list[tuple[str, re.Pattern, int | None]] = [
         None,
     ),
     (
+        "env-unquoted-secret",
+        re.compile(r"(?m)^[A-Z0-9_]*(?:KEY|SECRET|TOKEN|PASSWORD)[A-Z0-9_]*=([^\s#]{16,})"),
+        1,
+    ),
+    (
+        "json-secret-literal",
+        re.compile(r'"(?:api[_-]?key|secret|token|password|sarvam_api_key)"\s*:\s*"([^"\s]{16,})"'),
+        1,
+    ),
+    (
+        "sarvam-sk-underscore-key",
+        re.compile(r"\bsk_[A-Za-z0-9_\-]{20,}\b"),
+        None,
+    ),
+    (
         "generic-secret-assignment",
         re.compile(
             r"(?i)\b[A-Za-z0-9_]*(?:api[_-]?key|secret|token|password|passwd)"
@@ -129,8 +144,11 @@ def scan_file(path: Path) -> list[tuple[int, str]]:
     try:
         if path.stat().st_size > MAX_FILE_BYTES:
             return []
-        text = path.read_text(encoding="utf-8", errors="strict")
-    except (OSError, UnicodeDecodeError):
+        raw = path.read_bytes()
+        if b"\x00" in raw:
+            return []
+        text = raw.decode("utf-8", errors="replace")
+    except OSError:
         return []  # unreadable or binary: not a text secret carrier
     hits: list[tuple[int, str]] = []
     for lineno, line in enumerate(text.splitlines(), 1):
@@ -144,12 +162,13 @@ def scan_file(path: Path) -> list[tuple[int, str]]:
 
 
 def iter_files(root: Path):
-    for path in sorted(root.rglob("*")):
-        relative_parts = path.relative_to(root).parts
-        if any(part in SKIP_DIRS for part in relative_parts):
-            continue
-        if path.is_file() and path.suffix.lower() not in BINARY_SUFFIXES:
-            yield path
+    import os
+    for dirpath, dirs, files in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        for name in sorted(files):
+            path = Path(dirpath) / name
+            if path.suffix.lower() not in BINARY_SUFFIXES:
+                yield path
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -16,12 +16,14 @@ import {
   loadJSON,
   saveJSON,
   saveLocalEntries,
+  setDeviceId,
   setPendingLocalWipe,
   setSarvamApiKey,
 } from "../utils/storage";
 import { idbAll, idbClear, idbDelete, idbPut, type PendingAudioRecord } from "../utils/idb";
 import { audioFilename } from "../utils/audio";
 import { diaryDate, greetingKey } from "../utils/dates";
+import { clearPrintArea } from "../utils/print";
 
 export interface ToastItem {
   id: number;
@@ -65,6 +67,7 @@ interface AajContextValue {
   refreshAll: (announce?: boolean) => Promise<void>;
   refreshEntries: () => Promise<void>;
   deleteAllLocalAndRemote: () => Promise<void>;
+  restoreDeviceId: (nextId: string) => Promise<void>;
   clearSamples: () => Promise<void>;
   saveLocalOfflineEntry: (transcript: string, extra?: Partial<DiaryEntry>) => DiaryEntry;
   recordingSignal: number;
@@ -268,7 +271,7 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const enriched = (p.prompts || []).map((item, idx) => {
         const next: PromptItem = { ...item };
         for (const [code, list] of Object.entries(PROMPTS_EXTRA)) {
-          if (list[idx]) next[code] = list[idx];
+          if (!next[code] && list[idx]) next[code] = list[idx];
         }
         return next;
       });
@@ -414,12 +417,27 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       await aajApi.deleteAllEntries();
     } finally {
       saveLocalEntries([]);
+      clearPrintArea();
       await idbClear();
       setPendingLocalWipe(false);
       setPendingAudioCount(0);
     }
     await refreshEntries();
   }, [refreshEntries]);
+
+  const restoreDeviceId = useCallback(async (nextId: string) => {
+    // Wipe previous diary's offline queues BEFORE switching identity, with a
+    // pending-wipe barrier so a crash mid-restore still clears them.
+    setPendingLocalWipe(true);
+    saveLocalEntries([]);
+    clearPrintArea();
+    await idbClear();
+    try { localStorage.removeItem("aaj_sample_cleared"); } catch { /* ignore */ }
+    setPendingAudioCount(0);
+    setDeviceId(nextId);
+    setPendingLocalWipe(false);
+    await refreshAll(true);
+  }, [refreshAll]);
 
   const clearSamples = useCallback(async () => {
     await aajApi.clearSamples();
@@ -491,6 +509,7 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     refreshAll,
     refreshEntries,
     deleteAllLocalAndRemote,
+    restoreDeviceId,
     clearSamples,
     saveLocalOfflineEntry,
     recordingSignal,
