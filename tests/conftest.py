@@ -36,6 +36,7 @@ def install_mock_http(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def only_mock_http(monkeypatch):
+    monkeypatch.delenv("AAJ_DB_EXPECTED_ID", raising=False)
     install_mock_http(monkeypatch)
 
 
@@ -49,6 +50,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.delenv("GLOBAL_DAILY_CAP", raising=False)
     monkeypatch.delenv("DAILY_DEMO_CAP", raising=False)
     app_mod._dub_status_cache.clear()
+    app_mod.storage.provision_new(app_mod._db_path(), app_mod._ensure_schema, app_mod._restrict_sqlite_permissions)
     with TestClient(app_mod.app) as test_client:
         yield test_client
 

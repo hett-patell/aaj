@@ -8,11 +8,14 @@ import { diaryDate, fmtDate } from "../utils/dates";
 import { MOOD_ORDER, MOODS, moodOf } from "../utils/entries";
 import type { DiaryEntry, MoodKey } from "../types/aaj";
 import { LANG_INFO, langName } from "../data/languages";
+import { getDeviceId, hasPendingLocalWipe } from "../utils/storage";
 
 import { EMPTY_LENS, lensCorpus, lensOptions, matchesLens, memoryLanguage, memoryPool, resolveLensResults, resolveMeaningMode, takeNextLens, type LensFilters, type LensResolution } from "../utils/memoryLens";
 
+const PAGE_SIZE = 24;
+
 export const CalendarPage: React.FC = () => {
-  const { entries, hasOnlySamples, ensurePrivacy, lang, t, health } = useAaj();
+  const { entries, hasOnlySamples, ensurePrivacy, lang, t, health, hasSarvamKey, offline } = useAaj();
   const todayIso = diaryDate(0);
   const [todayY, todayM] = todayIso.split("-").map(Number);
 
@@ -22,12 +25,18 @@ export const CalendarPage: React.FC = () => {
 
   const [query, setQuery] = useState("");
   const [semantic,setSemantic] = useState(false);
+  const [consentOwner,setConsentOwner] = useState<string | null>(null);
+  const [pageIndex,setPageIndex] = useState(0);
   const [searching,setSearching] = useState(false);
   const [searchRun,setSearchRun] = useState<{mode:LensResolution;corpus:string;ids:string[]} | null>(null);
   const [searchedFor,setSearchedFor] = useState("");
   const [filters,setFilters] = useState<LensFilters>(EMPTY_LENS);
   const requestId = useRef(0);
-  const semanticAvailable = !hasOnlySamples && health?.features?.semantic_search !== false && !entries.some(e=>e.is_local);
+  const owner = getDeviceId();
+  const meaningConsent = consentOwner === owner;
+  const semanticAvailable = !offline && !hasOnlySamples && entries.some(e=>!e.is_sample) &&
+    Boolean(health?.sarvam_enabled || hasSarvamKey) && !health?.demo_kill_switch &&
+    health?.features?.semantic_search !== false && !entries.some(e=>e.is_local) && !hasPendingLocalWipe(owner);
   const pool = useMemo(()=>memoryPool(entries),[entries]);
   const people = useMemo(()=>lensOptions(pool,"people"),[pool]);
   const themes = useMemo(()=>lensOptions(pool,"themes"),[pool]);
@@ -78,20 +87,35 @@ export const CalendarPage: React.FC = () => {
     setViewYear(y);
   };
 
-  const clearSearch=()=>{requestId.current++;setQuery("");setSearchRun(null);setSearchedFor("");setSearching(false);};
-  const changeMode=(meaning:boolean)=>{requestId.current++;setSemantic(meaning);setSearchRun(null);setSearchedFor("");setSearching(false);};
+  const clearSearch=()=>{requestId.current++;setQuery("");setConsentOwner(null);setSearchRun(null);setSearchedFor("");setSearching(false);};
+  const changeMode=(meaning:boolean)=>{requestId.current++;setSemantic(meaning);setConsentOwner(null);setSearchRun(null);setSearchedFor("");setSearching(false);};
+  const updateQuery=(value:string)=>{
+    if(!value){clearSearch();return;}
+    requestId.current++;setConsentOwner(null);setSearching(false);setQuery(value);
+  };
   const handleSearch=(ev:React.FormEvent)=>{
     ev.preventDefault();const q=query.trim();if(!q){clearSearch();return;}
+    // Each networked meaning search needs a fresh, user-visible opt-in.
+    // On-device keyword matching needs neither consent nor a provider call.
+    if(semantic&&semanticAvailable&&!meaningConsent)return;
+    setConsentOwner(null);
     const id=++requestId.current,corpus=lensCorpus(pool);setSearchedFor(q);setSearchRun(null);
     if(!semantic||!semanticAvailable){setSearching(false);setSearchRun({mode:semantic?"fallback":"keyword",corpus,ids:[]});return;}
-    ensurePrivacy(()=>{if(id!==requestId.current)return;setSearching(true);void (async()=>{
-      try{const res=await aajApi.semanticSearch(q,false);if(id===requestId.current)setSearchRun({mode:resolveMeaningMode(res.mode),corpus,ids:(res.entries||[]).map(e=>e.id)});}
-      catch{if(id===requestId.current)setSearchRun({mode:"fallback",corpus,ids:[]});}
-      finally{if(id===requestId.current)setSearching(false);}
+    const current=()=>id===requestId.current&&getDeviceId()===owner&&!hasPendingLocalWipe(owner);
+    ensurePrivacy(()=>{if(!current())return;setSearching(true);void (async()=>{
+      try{const res=await aajApi.semanticSearch(q,false,true);if(current())setSearchRun({mode:resolveMeaningMode(res.mode),corpus,ids:(res.entries||[]).map(e=>e.id)});}
+      catch{if(current())setSearchRun({mode:"fallback",corpus,ids:[]});}
+      finally{if(current())setSearching(false);}
     })();});
   };
   const searchResults=useMemo(()=>searchRun?resolveLensResults(pool,searchedFor,searchRun):null,[pool,searchedFor,searchRun]);
   const displayedEntries=useMemo(()=>(searchResults?searchResults.entries:filteredPool).filter(e=>matchesLens(e,filters)&&(!selectedDate||e.entry_date===selectedDate)),[searchResults,filteredPool,filters,selectedDate]);
+  useEffect(()=>{setPageIndex(0);},[filters,selectedDate,searchRun,searchedFor,owner]);
+  const pageCount=Math.max(1,Math.ceil(displayedEntries.length/PAGE_SIZE));
+  const currentPage=Math.min(pageIndex,pageCount-1);
+  useEffect(()=>{if(pageIndex!==currentPage)setPageIndex(currentPage);},[pageIndex,currentPage]);
+  const start=currentPage*PAGE_SIZE;
+  const visibleEntries=displayedEntries.slice(start,start+PAGE_SIZE);
   const listHeading=searchResults?displayedEntries.length===1?t("calSearchTitleOne",{q:searchedFor}):t("calSearchTitle",{n:displayedEntries.length,q:searchedFor}):selectedDate?t("calDayTitle",{date:fmtDate(selectedDate,lang)}):hasFilters?t("lensMatches",{n:displayedEntries.length}):t("calAllTitle");
   const languageLabel=(code:string)=>code==="unknown"?t("recapUnknownLanguage"):langName(code);
   const resetAll=()=>{setFilters(EMPTY_LENS);setSelectedDate(null);clearSearch();};
@@ -149,7 +173,7 @@ export const CalendarPage: React.FC = () => {
             <input
               type="search"
               value={query}
-              onChange={(e) => {if (!e.target.value) clearSearch();else setQuery(e.target.value);}}
+              onChange={(e) => updateQuery(e.target.value)}
               placeholder={t("searchPlaceholder")}
               aria-label={t("searchLabel")}
               className="w-full h-11 pl-10 pr-9 rounded-xl border text-sm"
@@ -169,7 +193,7 @@ export const CalendarPage: React.FC = () => {
           </div>
           <button
             type="submit"
-            disabled={searching}
+            disabled={searching || (semantic && semanticAvailable && !meaningConsent)}
             aria-busy={searching}
             className="h-11 px-5 rounded-xl text-sm font-semibold cursor-pointer disabled:opacity-50"
             style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
@@ -178,9 +202,17 @@ export const CalendarPage: React.FC = () => {
           </button>
         </div>
 
+        {semantic&&semanticAvailable&&<div className="rounded-xl border p-3 space-y-3" style={{color:"var(--ink-soft)",backgroundColor:"var(--surface)",borderColor:"var(--border)"}}>
+          <p id="meaningSearchDisclosure" className="text-xs leading-relaxed">{t("lensConsentBody")}</p>
+          <label className="flex gap-2.5 items-start cursor-pointer text-sm font-medium" style={{color:"var(--ink)"}}>
+            <input type="checkbox" checked={meaningConsent} onChange={event=>setConsentOwner(event.target.checked?owner:null)}
+              aria-describedby="meaningSearchDisclosure" className="mt-0.5 w-4 h-4 shrink-0" style={{accentColor:"var(--accent)"}} />
+            <span>{t("lensConsentCheck")}</span>
+          </label>
+        </div>}
         {semantic&&!semanticAvailable&&<p className="text-xs rounded-lg border px-3 py-2" style={{color:"var(--ink-soft)",backgroundColor:"var(--warm-soft)",borderColor:"var(--border)"}}>{t("lensFallback")}</p>}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-          {([["mood",t("lensMood"),MOOD_ORDER.map(value=>({value,label:t(MOODS[value].labelKey)}))],["language",t("lensLanguage"),languages.map(value=>({value,label:languageLabel(value)}))],["person",t("detailPeople"),people],["theme",t("detailThemes"),themes]] as const).map(([key,label,options])=><label className="min-w-0 space-y-1.5" key={key}><span className="block text-xs font-medium" style={{color:"var(--ink-soft)"}}>{label}</span><select value={filters[key]} onChange={event=>setFilters(previous=>({...previous,[key]:event.target.value}))} className="w-full rounded-xl border px-2.5 py-2.5 text-sm" style={{backgroundColor:"var(--surface)",color:"var(--ink)",borderColor:filters[key]?"var(--accent)":"var(--border)"}}><option value="">{t("lensAny")}</option>{filters[key]&&!options.some(o=>o.value===filters[key])&&<option value={filters[key]}>{filters[key]}</option>}{options.map(o=><option value={o.value} key={o.value}>{o.label}</option>)}</select></label>)}
+          {([["mood",t("lensMood"),MOOD_ORDER.map(value=>({value,label:t(MOODS[value].labelKey)}))],["language",t("lensLanguage"),languages.map(value=>({value,label:languageLabel(value)}))],["person",t("detailPeople"),people],["theme",t("detailThemes"),themes]] as const).map(([key,label,options])=><label className="min-w-0 space-y-1.5" key={key}><span className="block text-xs font-medium" style={{color:"var(--ink-soft)"}}>{label}</span><select aria-label={label} value={filters[key]} onChange={event=>setFilters(previous=>({...previous,[key]:event.target.value}))} className="w-full rounded-xl border px-2.5 py-2.5 text-sm" style={{backgroundColor:"var(--surface)",color:"var(--ink)",borderColor:filters[key]?"var(--accent)":"var(--border)"}}><option value="">{t("lensAny")}</option>{filters[key]&&!options.some(o=>o.value===filters[key])&&<option value={filters[key]}>{filters[key]}</option>}{options.map(o=><option value={o.value} key={o.value}>{o.label}</option>)}</select></label>)}
         </div>
         {selectedDate&&<button type="button" onClick={()=>setSelectedDate(null)} className="inline-flex items-center gap-2 rounded-full text-xs px-3 py-2 border cursor-pointer" style={{borderColor:"var(--border)",color:"var(--ink-soft)"}}>{fmtDate(selectedDate,lang)}<X className="w-3.5 h-3.5" aria-hidden /></button>}
         {searchResults&&<p role="status" className="text-xs rounded-lg px-3 py-2" style={{backgroundColor:searchResults.mode==="fallback"?"var(--warm-soft)":"var(--accent-soft)",color:"var(--ink)"}}>{t(searchResults.mode==="fallback"?"lensFallback":searchResults.mode==="semantic"?"lensMeaningResults":"lensKeywordResults")}</p>}
@@ -343,12 +375,31 @@ export const CalendarPage: React.FC = () => {
           </div>
 
           {searching ? <p role="status" className="rounded-2xl border surface-sheet p-8 text-center">{t("askThinking")}</p> : displayedEntries.length > 0 ? (
-            <AnimatedList
-              items={displayedEntries}
-              keyExtractor={(e) => e.id}
-              enableArrowNavigation
-              renderItem={(entry) => <EntryCard entry={entry} highlightDate />}
-            />
+            <>
+              {pageCount>1&&<nav aria-label={t("calPageNav")} className="flex flex-wrap items-center justify-between gap-2">
+                <p role="status" className="text-xs tabular-nums" style={{color:"var(--ink-soft)"}}>
+                  {t("calPageRange",{start:start+1,end:Math.min(start+PAGE_SIZE,displayedEntries.length),total:displayedEntries.length})}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button type="button" aria-label={t("calPreviousPage")} aria-controls="calendarEntries"
+                    onClick={()=>setPageIndex(currentPage-1)} disabled={currentPage===0} className="inline-flex items-center justify-center gap-1 min-h-11 rounded-lg border px-3 text-xs font-medium cursor-pointer disabled:opacity-40" style={{borderColor:"var(--border)",color:"var(--ink-soft)"}}>
+                    <ChevronLeft className="w-4 h-4" aria-hidden />{t("calPreviousPage")}
+                  </button>
+                  <button type="button" aria-label={t("calNextPage")} aria-controls="calendarEntries"
+                    onClick={()=>setPageIndex(currentPage+1)} disabled={currentPage===pageCount-1} className="inline-flex items-center justify-center gap-1 min-h-11 rounded-lg border px-3 text-xs font-medium cursor-pointer disabled:opacity-40" style={{borderColor:"var(--border)",color:"var(--ink-soft)"}}>
+                    {t("calNextPage")}<ChevronRight className="w-4 h-4" aria-hidden />
+                  </button>
+                </div>
+              </nav>}
+              <div id="calendarEntries">
+                <AnimatedList
+                  items={visibleEntries}
+                  keyExtractor={(e) => e.id}
+                  enableArrowNavigation
+                  renderItem={(entry) => <EntryCard entry={entry} highlightDate />}
+                />
+              </div>
+            </>
           ) : (
             <div
               className="rounded-2xl border p-8 text-center text-sm"

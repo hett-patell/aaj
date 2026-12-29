@@ -224,32 +224,69 @@ export function buildLocalLetter(entries: DiaryEntry[], requested: string, {incl
   return {...base, not_enough:false, letter:tpl.filter(line=>people.length||!line.includes("{people}")).map(line=>line.replace("{n}",String(pool.length)).replace("{people}", people.join(", "))).join("\n\n")};
 }
 
-const STOP = new Set("i me my myself we our you your it its this that was were is are am he she the and a an of or on in at by for from with about without not to tell say said show find search recall remember diary journal entry entries what who when where how which why did does do have had has ever latest last time most recently recent earlier today yesterday week talk talked spoke speak meet met mention mentioned call called anything merely happened मुझ मेरा मेरी मैंने मैं मेरी क्या कब को के की का से में पर और साथ बारे बात हुई था थी है अंतिम आखिरी कल आज क्या मिल कहा હું મેં મારો મારી કે ક્યારે શું ક્યાં સાથે અને છે છું હતો હતી હતું છેલ્લે ગઈકાલે આજે વિશે વાત કરી થયા મળ્યા મળ્યો મને ને માં થી સુ શું kyare shu su sathe chhelle vishe malyo malya vaat kariyon kyare kya maine bola batao kaha kab bolo kya kab kis baat kisne maine se ki ka ko ke hai tha what happened कधी काय मी माझे आज काल সঙ্গে কি কখন আমি என்ன நான் எப்போது ఏమి నేను ఎప్పుడు ಏನು ನಾನು ಯಾವಾಗ എന്ത് ഞാൻ എപ്പോൾ ਕੀ ਮੈਂ ਕਦੋਂ କଣ ମୁଁ କେବେ".split(/\s+/u));
+// Keep these fallback query words aligned with _ASK_STOPWORDS in server/app.py.
+const STOP = new Set("between a aaje about ago am an and anything are ask at baare baat batao be been being bola boli bolo by call called can chhelle could day days diary did do does doing done earlier entries entry ever find for from gaikal go gone had hai hain happened has have he how i in into is it its journal just ka kab kaha kahan kal kari kariyon kaun ke ki kis kisko kisne ko kone kya kyare last latest maine malya malyo may me meet meeting mein mene mention mentioned mera mere merely meri met mil mila most mula my myself not of on or our please recall recent recently remember said sathe say se search she should show shu something speak speaking spoke spoken su talk talked talking tell tha that the thi this time to today us vaat vishe was we week went were what when where which who whom whose why will with without would yesterday you your अंतिम आख़िरी आखिरी आज और कधी कब कल कहा का काय काल की कुठे के कैसे को कौन क्या था थी थे पर बात बार बारे बोललो माझे मिल मिला मिली मी मुझ मुझे में मेरा मेरी मैं मैंने साथ से हम हुई हूँ हूं है हैँ আজ আমার আমি এবং কখন কথা কি কী কোথায় গত সঙ্গে ਅੱਜ ਕਦੋਂ ਕੀ ਕੱਲ੍ਹ ਮੇਰੀ ਮੈਂ અને અમે આજે એક કરી કરેલી કે કેમ કોણ ક્યાં ક્યારે ગઈકાલ ગઈકાલે છું છે છેલ્લે તમે થયા થી ને મને મળી મળ્યા મળ્યો માં માટે મારી મારું મારો મેં વાત વિશે શું સાથે સુ હતા હતી હતું હતો હું ଆଜି କଣ କେବେ ଗତକାଲି ମୁଁ ମୋ இன்று எனது என்ன எப்போது நான் நேற்று யார் ఎప్పుడు ఏమి నా నిన్న నేడు నేను ಇಂದು ಏನು ನನ್ನ ನಾನು ನಿನ್ನೆ ಯಾವಾಗ ഇന്നലെ ഇന്ന് എന്ത് എന്റെ എപ്പോൾ ഞാൻ".split(/\s+/u));
 const words = (s:string) => [...s.matchAll(/[\p{L}][\p{L}\p{M}\p{N}\u200c\u200d]*/gu)].map(m=>({word:m[0].normalize("NFKC").toLowerCase().replace(/[\u200c\u200d]/g,""), at:m.index!, end:m.index!+m[0].length}));
+// Mirror server/app.py:_ask_query_scope; shared fixtures verify the date and result rules.
+const ASK_DATE_PHRASES = [
+  ["yesterday", /\byesterday\b|ગઈકાલ(?:ે)?|gaikal|बीते कल|कल था|कल थी/giu],
+  ["today", /\btoday\b|આજે|\baaje\b|आज/giu],
+  ["last_week", /\blast week\b|ગયા અઠવાડિય(?:ે|ા)?|પાછલા અઠવાડિયે|पिछले ह(?:फ़|फ)्ते/giu],
+] as const;
+const ASK_LATEST = /\b(?:last|latest|most recent|recently|chhelle)\b|છેલ્લે|आख़िरी|आखिरी/giu;
+const validIso = (iso: string) => {
+  const d = new Date(iso+"T00:00:00Z");
+  return iso >= "0001-01-01" && !Number.isNaN(d.valueOf()) && d.toISOString().slice(0,10) === iso;
+};
+export function askQueryScope(question: string, today=diaryDate(0)) {
+  const isos=question.match(/\d{4}-\d\d-\d\d/g)||[];
+  let remaining=question.replace(/\d{4}-\d\d-\d\d/g," ");
+  let start: string | undefined=isos[0], end: string | undefined=isos[isos.length-1];
+  const invalid=Boolean(isos.length && (isos.length>2 || !validIso(start || "") || !validIso(end || "") || (start||"")>(end||"")));
+  if(isos.length && (!validIso(start || "") || !validIso(end || ""))) {start=end=undefined;}
+  for (const [name, pattern] of ASK_DATE_PHRASES) {
+    // replace both recognizes and consumes the phrase; no stateful .test() on global RegExp.
+    remaining=remaining.replace(pattern, () => {
+      if(!start && !isos.length) {
+        if(name==="yesterday") start=end=offsetDate(today,-1);
+        else if(name==="today") start=end=today;
+        else {
+          const monday=offsetDate(today,-((new Date(today+"T00:00:00Z").getUTCDay()+6)%7));
+          start=offsetDate(monday,-7);end=offsetDate(monday,-1);
+        }
+      }
+      return " ";
+    });
+  }
+  let latest=false;
+  remaining=remaining.replace(ASK_LATEST,()=>{latest=true;return " ";});
+  const terms=[...new Set(words(remaining).map(x=>x.word).filter(w=>!STOP.has(w)))];
+  return {start,end,latest,terms,invalid};
+}
+
 export function runLocalAsk(entries: DiaryEntry[], question: string, includeSample=false, today=diaryDate(0)): AskResponse {
   const pool=reflectPool(entries,includeSample);
   const sample_only=pool.length>0 && pool.every(e=>e.is_sample);
-  const terms=[...new Set(words(question).map(x=>x.word).filter(w=>!STOP.has(w)))];
+  const {start,end,latest,terms,invalid}=askQueryScope(question,today);
   const no={answer:"",no_match:true,degraded:true,sample_only,citations:[]};
-  if(!terms.length) return no;
-  const isos=question.match(/\d{4}-\d\d-\d\d/g)||[];
-  let start=isos[0], end=isos[1]||start;
-  if(!start && /\byesterday\b|ગઈકાલ|बीते कल/iu.test(question)) start=end=offsetDate(today,-1);
-  if(!start && /\btoday\b|આજે|आज/iu.test(question)) start=end=today;
-  if(!start && /\blast week\b|ગયા અઠવાડિયે|पिछले हफ्ते/iu.test(question)) {const monday=offsetDate(today,-((new Date(today+"T00:00:00Z").getUTCDay()+6)%7)); start=offsetDate(monday,-7);end=offsetDate(monday,-1);}
-  const citations=[]; const latest=/\b(last|latest|recently|chhelle)\b|છેલ્લે|आखिरी/iu.test(question);
+  if(invalid || (!terms.length && !start)) return no;
+  const citations=[];
   for(const e of [...pool].sort((a,b)=>b.entry_date.localeCompare(a.entry_date)||b.created_at.localeCompare(a.created_at))){
-    if((start && e.entry_date<start)||(end && e.entry_date>end)) continue;
-    const found=words(e.transcript), hits=[];
-    for(const term of terms){
-      const hit=found.find(x=>x.word===term);
-      if(hit){hits.push(hit);continue;}
-      const tag=[...normTags(e.people),...normTags(e.themes)].find(t=>t.quote && e.transcript.includes(t.quote) && words(t.name).some(w=>w.word===term));
-      if(tag?.quote){const at=e.transcript.indexOf(tag.quote);hits.push({at,end:at+tag.quote.length});}
+    if((start && e.entry_date<start)||(end && e.entry_date>end)||!e.transcript.trim()) continue;
+    let quote=e.transcript.slice(0,180);
+    if(terms.length) {
+      const found=words(e.transcript), hits=[];
+      for(const term of terms){
+        const hit=found.slice().reverse().find(x=>x.word===term);
+        if(hit){hits.push(hit);continue;}
+        const tag=[...normTags(e.people),...normTags(e.themes)].find(t=>t.quote && e.transcript.includes(t.quote) && words(t.name).some(w=>w.word===term));
+        if(tag?.quote){const at=e.transcript.indexOf(tag.quote);hits.push({at,end:at+tag.quote.length});}
+      }
+      if(hits.length!==terms.length) continue;
+      quote=e.transcript.slice(Math.max(0,Math.min(...hits.map(h=>h.at))-35),Math.max(...hits.map(h=>h.end))+45);
     }
-    if(hits.length!==terms.length) continue;
-    const quote=e.transcript.slice(Math.max(0,Math.min(...hits.map(h=>h.at))-35),Math.max(...hits.map(h=>h.end))+45);
-    citations.push({entry_id:e.id,entry_date:e.entry_date,title:e.title,quote}); if(citations.length>=(latest?1:3))break;
+    citations.push({entry_id:e.id,entry_date:e.entry_date,title:e.title,quote});
+    if(citations.length>=(latest?1:3))break;
   }
-  return citations.length ? {...no,no_match:false,citations,answer:""} : no;
+  return citations.length ? {...no,no_match:false,citations,answer:citations.map(c=>c.entry_date+": “"+c.quote+"”").join("\n")} : no;
 }

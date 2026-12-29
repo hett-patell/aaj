@@ -44,5 +44,6 @@ def test_sample_clear_is_visible_in_shell_and_has_confirmation():
     assert 'hasSamples && route !== "settings"' in shell
     assert 'clearSamples(' not in today
     assert 'aria-expanded={confirmClearSamples}' in shell
-    assert 'if (!confirmClearSamples || clearingSamples) return;' in shell
+    assert 'if (!confirmClearSamples || clearingSamples || diaryTransitionBusy) return;' in shell
+    assert 'disabled={clearingSamples || diaryTransitionBusy || !identityPersisted}' in shell
     assert 'hidden={!confirmClearSamples}' in shell

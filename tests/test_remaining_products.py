@@ -9,7 +9,7 @@ from server import sarvam_client
 
 def test_semantic_keyword_fallback_without_key(client, device_a):
     make_entry(client, device_a, "Walked by the river with Kaif today")
-    r = client.post("/api/search/semantic", json={"query": "river"}, headers=device_a)
+    r = client.post("/api/search/semantic", json={"consent": True, "query": "river"}, headers=device_a)
     assert r.status_code == 200 and r.json()["mode"] == "keyword"
     assert len(r.json()["results"]) == 1
 
@@ -20,7 +20,7 @@ def test_semantic_ranking_and_cache(client, device_a, monkeypatch):
     doc_vecs = [[0.0, 1.0], [0.9, 0.1]]  # newest(dinner), cricket
     with patch.object(app_mod.sarvam_client, "embed_texts",
                       new=AsyncMock(side_effect=[[[1.0, 0.0]], doc_vecs])) as mock:
-        r = client.post("/api/search/semantic", json={"query": "sport game"},
+        r = client.post("/api/search/semantic", json={"consent": True, "query": "sport game"},
                         headers=device_a)
     assert mock.call_args_list[0].args[0] == [
         "task: search result | query: sport game"]
@@ -30,7 +30,7 @@ def test_semantic_ranking_and_cache(client, device_a, monkeypatch):
     # second search: entry vectors cached, only query embedded
     with patch.object(app_mod.sarvam_client, "embed_texts",
                       new=AsyncMock(return_value=[[1.0, 0.0]])) as mock2:
-        r2 = client.post("/api/search/semantic", json={"query": "sport"},
+        r2 = client.post("/api/search/semantic", json={"consent": True, "query": "sport"},
                          headers=device_a)
     assert mock2.call_args[0][0] == ["task: search result | query: sport"]
     assert r2.json()["results"]
@@ -184,7 +184,7 @@ def test_semantic_search_indexes_entire_diary_in_batches(client, device_a, monke
                           [[1.0, 0.0] for _ in range(64)],
                           [[1.0, 0.0] for _ in range(6)]
                       ])) as mock:
-        r = client.post("/api/search/semantic", json={"query": "memory"},
+        r = client.post("/api/search/semantic", json={"consent": True, "query": "memory"},
                         headers=device_a)
     assert r.status_code == 200
     assert mock.call_count == 3
@@ -325,7 +325,7 @@ def test_semantic_search_does_not_hold_sqlite_connection_during_embedding(client
         return [[1.0, 0.0] for _ in texts]
     with patch.object(app_mod, "_db", side_effect=guarded_db), \
          patch.object(app_mod.sarvam_client, "embed_texts", new=AsyncMock(side_effect=fake_embed)):
-        response = client.post("/api/search/semantic", json={"query": "river"}, headers=device_a)
+        response = client.post("/api/search/semantic", json={"consent": True, "query": "river"}, headers=device_a)
     assert response.status_code == 200
     assert active["opened_during_network"] is False
 
@@ -335,11 +335,11 @@ def test_semantic_quota_counts_query_and_only_uncached_batches(client, device_a,
     monkeypatch.setenv("SARVAM_API_KEY", "test-key")
     with patch.object(app_mod.sarvam_client, "embed_texts",
                       new=AsyncMock(side_effect=[[[1.0, 0.0]], [[1.0, 0.0]]])):
-        first = client.post("/api/search/semantic", json={"query": "river"}, headers=device_a)
+        first = client.post("/api/search/semantic", json={"consent": True, "query": "river"}, headers=device_a)
     assert first.status_code == 200
     with patch.object(app_mod.sarvam_client, "embed_texts",
                       new=AsyncMock(return_value=[[1.0, 0.0]])):
-        second = client.post("/api/search/semantic", json={"query": "water"}, headers=device_a)
+        second = client.post("/api/search/semantic", json={"consent": True, "query": "water"}, headers=device_a)
     assert second.status_code == 200
 
 

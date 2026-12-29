@@ -1,0 +1,27 @@
+{
+  "entries": [
+    {"id":"pre1","date":"2026-12-14","transcript":"Rohan visited the library."},
+    {"id":"pre2","date":"2026-12-20","transcript":"Rohan showed a sketch."},
+    {"id":"mon","date":"2026-12-21","transcript":"Rohan brought a pencil."},
+    {"id":"thu","date":"2026-12-24","transcript":"Rohan brought chai."},
+    {"id":"sun","date":"2026-12-27","transcript":"Read a book in the evening."},
+    {"id":"next","date":"2026-12-28","transcript":"Rohan visited on Monday."},
+    {"id":"today","date":"2026-12-29","transcript":"Rohan called today."}
+  ],
+  "cases": [
+    {"now":"2026-12-27T22:29:59Z","diary_day":"2026-12-27","query":"Rohan last week","range":["2026-12-14","2026-12-20"],"latest":false,"ids":["pre2","pre1"]},
+    {"now":"2026-12-27T22:30:00Z","diary_day":"2026-12-28","query":"Rohan last week","range":["2026-12-21","2026-12-27"],"latest":false,"ids":["thu","mon"]},
+    {"now":"2026-12-29T07:00:00Z","diary_day":"2026-12-29","query":"Rohan last week","range":["2026-12-21","2026-12-27"],"latest":false,"ids":["thu","mon"]},
+    {"now":"2026-12-29T07:00:00Z","diary_day":"2026-12-29","query":"What happened last week?","range":["2026-12-21","2026-12-27"],"latest":false,"ids":["sun","thu","mon"]},
+    {"now":"2026-12-29T07:00:00Z","diary_day":"2026-12-29","query":"Rohan ગયા અઠવાડિયે","range":["2026-12-21","2026-12-27"],"latest":false,"ids":["thu","mon"]},
+    {"now":"2026-12-29T07:00:00Z","diary_day":"2026-12-29","query":"Rohan पिछले हफ़्ते","range":["2026-12-21","2026-12-27"],"latest":false,"ids":["thu","mon"]},
+    {"now":"2026-12-29T07:00:00Z","diary_day":"2026-12-29","query":"What did I do yesterday?","range":["2026-12-28","2026-12-28"],"latest":false,"ids":["next"]},
+    {"now":"2026-12-29T07:00:00Z","diary_day":"2026-12-29","query":"What happened on 2026-12-21?","range":["2026-12-21","2026-12-21"],"latest":false,"ids":["mon"]},
+    {"now":"2026-12-29T07:00:00Z","diary_day":"2026-12-29","query":"What happened between 2026-12-21 and 2026-12-27?","range":["2026-12-21","2026-12-27"],"latest":false,"ids":["sun","thu","mon"]},
+    {"now":"2026-12-29T07:00:00Z","diary_day":"2026-12-29","query":"Rohan last time last week","range":["2026-12-21","2026-12-27"],"latest":true,"ids":["thu"]},
+    {"now":"2026-12-29T07:00:00Z","diary_day":"2026-12-29","query":"What happened today?","range":["2026-12-29","2026-12-29"],"latest":false,"ids":["today"]},
+    {"now":"2026-12-29T07:00:00Z","diary_day":"2026-12-29","query":"What did I say?","range":[null,null],"latest":false,"ids":[]},
+    {"now":"2026-12-29T07:00:00Z","diary_day":"2026-12-29","query":"Rohan 2026-02-30","range":[null,null],"latest":false,"invalid":true,"ids":[]},
+    {"now":"2026-12-29T07:00:00Z","diary_day":"2026-12-29","query":"Rohan 2026-12-27 to 2026-12-21","range":["2026-12-27","2026-12-21"],"latest":false,"invalid":true,"ids":[]}
+  ]
+}

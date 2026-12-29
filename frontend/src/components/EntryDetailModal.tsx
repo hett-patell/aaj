@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from "react";
 import { Check, Languages, Pencil, RefreshCw, Trash2, User, X } from "lucide-react";
 import { useAaj } from "../context/AajContext";
 import { useDialogA11y } from "../hooks/useDialogA11y";
-import { aajApi, errorMessage } from "../api/client";
+import { aajApi, ApiError, errorMessage, normalizeEntry } from "../api/client";
+import { getDeviceId } from "../utils/storage";
+import type { DiaryEntry } from "../types/aaj";
 import { fmtDate } from "../utils/dates";
 import { MOODS, moodOf, normTags } from "../utils/entries";
 import { API_LANG_OPTIONS, isDevanagariDominant, langName, translateTarget, typedEntryLanguage } from "../data/languages";
@@ -34,7 +36,7 @@ export const EntryDetailModal: React.FC = () => {
     health,
     hasSarvamKey,
     updateLocalEntry,
-    deleteLocalEntry,
+    deleteDiaryEntry,
     retryLocalEntry,
   } = useAaj();
 
@@ -49,6 +51,9 @@ export const EntryDetailModal: React.FC = () => {
   const translationKeyRef = useRef("");
   const [editing, setEditing] = useState<boolean>(false);
   const [editText, setEditText] = useState<string>("");
+  const [editBase, setEditBase] = useState<DiaryEntry | null>(null);
+  const [editConflict, setEditConflict] = useState<DiaryEntry | null>(null);
+  const editSessionRef = useRef(0);
   const [editDevaLang, setEditDevaLang] = useState<string>("hi-IN");
   const [saving, setSaving] = useState<boolean>(false);
   const [deleteArmed, setDeleteArmed] = useState<boolean>(false);
@@ -59,13 +64,25 @@ export const EntryDetailModal: React.FC = () => {
     setTranslation(null);
     setTranslating(false);
     translationKeyRef.current = "";
+    editSessionRef.current++;
     setEditing(false);
+    setSaving(false);
+    setEditBase(null);
+    setEditConflict(null);
     setDeleteArmed(false);
     if (entry) setTargetLang(translateTarget(entry.language, lang).target);
   }, [entry?.id, selectedEntryQuote]);
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  useDialogA11y(Boolean(entry), closeEntryModal, dialogRef);
+  const closeDetail = () => {
+    if (saving) return;
+    if (editing && editBase && (
+      editConflict || editText !== editBase.transcript || editTitle !== (editBase.title || "") ||
+      editDevaLang !== (editBase.language === "mr-IN" ? "mr-IN" : "hi-IN")
+    ) && !window.confirm(t("editDiscard"))) return;
+    closeEntryModal();
+  };
+  useDialogA11y(Boolean(entry), closeDetail, dialogRef);
   useEffect(()=>{
     if (selectedEntryQuote && activeQuote===selectedEntryQuote)
       dialogRef.current?.querySelector("mark.quote-highlight")?.scrollIntoView({block:"nearest"});
@@ -117,6 +134,9 @@ export const EntryDetailModal: React.FC = () => {
   };
 
   const startEditing = () => {
+    editSessionRef.current++;
+    setEditBase(entry);
+    setEditConflict(null);
     setEditText(entry.transcript || "");
     setEditTitle(entry.title || "");
     setEditDevaLang(entry.language === "mr-IN" ? "mr-IN" : "hi-IN");
@@ -126,7 +146,7 @@ export const EntryDetailModal: React.FC = () => {
   const handleSaveEdit = async (ev: React.FormEvent) => {
     ev.preventDefault();
     const cleaned = editText.trim();
-    if (!cleaned || saving) return;
+    if (!cleaned || saving || editConflict || !editBase) return;
 
     if (entry.is_local) {
       if (updateLocalEntry(entry.id, cleaned, typedEntryLanguage(cleaned, editDevaLang))) {
@@ -142,34 +162,73 @@ export const EntryDetailModal: React.FC = () => {
     // copy survives a title edit.
     const title = editTitle.trim();
     const patch: { transcript?: string; language?: string; title?: string } = {};
-    if (cleaned !== entry.transcript.trim()) patch.transcript = cleaned;
-    if (title && title !== (entry.title || "")) patch.title = title;
+    if (cleaned !== editBase.transcript.trim()) patch.transcript = cleaned;
+    if (title && (title !== (editBase.title || "") || patch.transcript)) patch.title = title;
     // Hindi and Marathi share a script, so only the user can tell us. Everything else is
     // left to the server, which keeps Hinglish/Gujlish entries in their own language.
-    if (isDevanagariDominant(cleaned) && editDevaLang !== entry.language) {
+    if (isDevanagariDominant(cleaned) && editDevaLang !== editBase.language) {
       patch.language = editDevaLang;
     }
     if (!Object.keys(patch).length) {
       setEditing(false);
       return;
     }
+    if (typeof editBase.revision !== "number") {
+      showToast(t("editReload"));
+      return;
+    }
+    const revision = editBase.revision;
+    const session = editSessionRef.current;
+    const owner = getDeviceId();
+    const stillEditing = () => session === editSessionRef.current && owner === getDeviceId();
     ensurePrivacy(async () => {
+      if (!stillEditing()) return;
       setSaving(true);
       try {
-        await applyDiaryWrite(()=>aajApi.updateEntry(entry.id,patch));
+        await applyDiaryWrite(() => aajApi.updateEntry(entry.id, {...patch, expected_revision: revision}));
+        if (!stillEditing()) return;
         await refreshEntries();
+        if (!stillEditing()) return;
         translationKeyRef.current = "";
         setTranslation(null);
         setTranslating(false);
         setActiveQuote(null);
         setEditing(false);
+        setEditBase(null);
         showToast(t("editDone") || "Saved changes");
       } catch (err) {
-        showToast(errorMessage(err, t("genericError")));
+        if (!stillEditing()) return;
+        if (err instanceof ApiError && err.status === 409 && err.detail &&
+            typeof err.detail === "object" && "code" in err.detail &&
+            err.detail.code === "edit_conflict" && "current" in err.detail) {
+          const latest = normalizeEntry(err.detail.current);
+          if (latest.id === entry.id && typeof latest.revision === "number") {
+            // Preserve the draft and its starting version. A second tap must
+            // not overwrite the saved content until the user compares both.
+            setEditConflict(latest);
+            return;
+          }
+        }
+        showToast(err instanceof ApiError && err.status === 428
+          ? t("editReload") : errorMessage(err, t("genericError")));
       } finally {
-        setSaving(false);
+        if (stillEditing()) setSaving(false);
       }
     });
+  };
+
+  const resolveConflict = (keepDraft: boolean) => {
+    if (!editConflict || !editBase) return;
+    // Rebase unchanged fields on the latest version; preserve the fields the
+    // user actually changed. The user may continue editing before pressing Save.
+    if (!keepDraft || editText === editBase.transcript) setEditText(editConflict.transcript);
+    if (!keepDraft || editTitle === (editBase.title || "")) setEditTitle(editConflict.title || "");
+    if (!keepDraft || editDevaLang === (editBase.language === "mr-IN" ? "mr-IN" : "hi-IN")) {
+      setEditDevaLang(editConflict.language === "mr-IN" ? "mr-IN" : "hi-IN");
+    }
+    setEditBase(editConflict);
+    setEditConflict(null);
+    void refreshEntries();
   };
 
   const handleRetryLocal = async () => {
@@ -186,18 +245,9 @@ export const EntryDetailModal: React.FC = () => {
       setDeleteArmed(true);
       return;
     }
-    if (entry.is_local) {
-      if(!deleteLocalEntry(entry.id)){ showToast(t("genericError")); return; }
-      closeEntryModal();
-      showToast(t("deleteDone") || "Entry deleted");
-      return;
-    }
     setDeleting(true);
     try {
-      await applyDiaryWrite(async()=>{await aajApi.deleteEntry(entry.id);return {removedId:entry.id};});
-      await refreshEntries();
-      closeEntryModal();
-      showToast(t("deleteDone") || "Entry deleted");
+      await deleteDiaryEntry(entry);
     } catch (err) {
       showToast(errorMessage(err, t("genericError")));
     } finally {
@@ -210,7 +260,7 @@ export const EntryDetailModal: React.FC = () => {
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
       style={{ backgroundColor: "rgba(15, 20, 28, 0.56)", backdropFilter: "blur(4px)" }}
       onClick={(ev) => {
-        if (ev.target === ev.currentTarget) closeEntryModal();
+        if (ev.target === ev.currentTarget) closeDetail();
       }}
     >
       <div
@@ -234,7 +284,7 @@ export const EntryDetailModal: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={closeEntryModal}
+            onClick={closeDetail} disabled={saving}
             aria-label={t("close") || "Close"}
             className="w-9 h-9 rounded-full inline-flex items-center justify-center border shrink-0 cursor-pointer"
             style={{ borderColor: "var(--border)", color: "var(--ink-soft)" }}
@@ -369,7 +419,7 @@ export const EntryDetailModal: React.FC = () => {
               )}
               <textarea
                 rows={6}
-                maxLength={4000}
+                maxLength={12000}
                 aria-label={t("editTextLabel")}
                 value={editText} readOnly={saving}
                 onChange={(e) => setEditText(e.target.value)}
@@ -394,10 +444,33 @@ export const EntryDetailModal: React.FC = () => {
                   </select>
                 </div>
               )}
+              {editConflict && (
+                <section role="alert" className="rounded-xl p-3.5 border space-y-3"
+                  style={{ backgroundColor: "var(--surface-tint)", borderColor: "var(--border-strong)", color: "var(--ink)" }}>
+                  <p className="text-sm">{t("editConflict")}</p>
+                  <div className="border rounded-lg p-3 space-y-1 text-sm" style={{ borderColor: "var(--border)", backgroundColor: "var(--bg)" }}>
+                    <p className="text-xs font-semibold" style={{ color: "var(--accent)" }}>{t("editLatest")}</p>
+                    {editConflict.title && <p className="font-medium">{editConflict.title}</p>}
+                    <p className="whitespace-pre-wrap max-h-48 overflow-y-auto">{editConflict.transcript}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => resolveConflict(true)}
+                      className="px-4 py-2 rounded-full text-sm font-medium border"
+                      style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)", borderColor: "var(--accent)" }}>
+                      {t("editKeepDraft")}
+                    </button>
+                    <button type="button" onClick={() => resolveConflict(false)}
+                      className="px-4 py-2 rounded-full text-sm font-medium border"
+                      style={{ borderColor: "var(--border)", color: "var(--ink)" }}>
+                      {t("editUseSaved")}
+                    </button>
+                  </div>
+                </section>
+              )}
               <div className="flex items-center gap-2">
                 <button
                   type="submit"
-                  disabled={saving || !editText.trim()}
+                  disabled={saving || !!editConflict || !editText.trim()}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium cursor-pointer"
                   style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
                 >
@@ -406,7 +479,8 @@ export const EntryDetailModal: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setEditing(false)}
+                  disabled={saving}
+                  onClick={() => { if (!editConflict || window.confirm(t("editDiscard"))) { setEditing(false); setEditConflict(null); setEditBase(null); } }}
                   className="px-4 py-2 rounded-full text-sm font-medium border cursor-pointer"
                   style={{ borderColor: "var(--border)", color: "var(--ink-soft)" }}
                 >
@@ -448,6 +522,7 @@ export const EntryDetailModal: React.FC = () => {
                           type="button"
                           title={t("personView", { name: p.name })}
                           aria-label={t("personView", { name: p.name })}
+                          disabled={editing || saving}
                           onClick={() => {
                             closeEntryModal();
                             navigate("person", p.name);
@@ -594,7 +669,7 @@ export const EntryDetailModal: React.FC = () => {
             )}
           </div>
 
-          {!entry.is_sample && (
+          {!entry.is_sample && !editing && (
             <button
               type="button"
               disabled={deleting}

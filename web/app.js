@@ -251,7 +251,7 @@ const I18N = {
     askPlaceholder: "દા.ત. આ અઠવાડિયે સૌથી સારી વાત કઈ હતી?",
     askBtn: "પૂછો", askThinking: "નોંધો ફંફોસીએ છીએ…",
     askMic: "બોલીને પૂછો", askEmpty: "પહેલાં સવાલ લખો કે બોલો.",
-    askNoMatch: "તમારી કોઈ નોંધમાં આનો ઉલ્લેખ નથી.",
+    askNoMatch: "મેળ ખાતો અંશ મળ્યો નહીં. બીજા શબ્દો કે તારીખ અજમાવો.",
     askFrom: "આ નોંધોમાંથી:", askLocal: "સર્વર મળતું નથી — આ જવાબ તમારી નોંધોમાં શોધીને આપ્યો છે.",
     askEx1: "આ અઠવાડિયે સૌથી સારી વાત કઈ હતી?",
     askEx2: "છેલ્લે ક્યારે થાક લાગ્યો હતો?",
@@ -268,6 +268,12 @@ const I18N = {
     translationLabel: "અનુવાદ",
     editBtn: "બદલો", deleteBtn: "ભૂંસો", deleteArm: "ખરેખર ભૂંસવું છે? ફરી દબાવો",
     editTitleLabel: "શીર્ષક", editTextLabel: "નોંધનું લખાણ",
+    editConflict: "આ નોંધ બીજે બદલાઈ છે. તમારો મુસદ્દો ઉપર જ છે. ફરી સાચવતાં પહેલાં સાચવેલી નોંધ સાથે સરખાવો.",
+    editLatest: "છેલ્લી સાચવેલી નોંધ",
+    editKeepDraft: "મારો મુસદ્દો રાખો",
+    editUseSaved: "સાચવેલી નોંધ વાપરો",
+    editDiscard: "ન સાચવેલા ફેરફારો કાઢી નાખવા છે?",
+    editReload: "મુસદ્દાની નકલ કરો અને ફરી સાચવતાં પહેલાં Aaj રિલોડ કરો. આ આવૃત્તિ સુરક્ષિત રીતે નોંધ બદલી શકતી નથી.",
     editSave: "સાચવો", editCancel: "રહેવા દો",
     editDone: "નોંધ બદલાઈ ગઈ.", deleteDone: "નોંધ ભૂંસાઈ ગઈ.",
     durationSec: "{n} સેકન્ડ બોલ્યા",
@@ -441,7 +447,7 @@ const I18N = {
     askPlaceholder: "e.g. What was the best part of this week?",
     askBtn: "Ask", askThinking: "Searching your entries…",
     askMic: "Ask by voice", askEmpty: "Write or speak a question first.",
-    askNoMatch: "None of your entries mention that.",
+    askNoMatch: "No matching passage found. Try different words or dates.",
     askFrom: "From these entries:", askLocal: "Server unreachable — this answer was searched from your entries here.",
     askEx1: "What was the best part of this week?",
     askEx2: "When did I last feel tired?",
@@ -458,6 +464,12 @@ const I18N = {
     translationLabel: "Translation",
     editBtn: "Edit", deleteBtn: "Delete", deleteArm: "Really delete? Tap again",
     editTitleLabel: "Title", editTextLabel: "Entry text",
+    editConflict: "This entry changed elsewhere. Your draft is still above. Compare with the saved version before saving again.",
+    editLatest: "Latest saved version",
+    editKeepDraft: "Keep my draft",
+    editUseSaved: "Use saved version",
+    editDiscard: "Discard your unsaved changes?",
+    editReload: "Copy your draft, then reload Aaj before saving. This version cannot safely edit the entry.",
     editSave: "Save", editCancel: "Cancel",
     editDone: "Entry updated.", deleteDone: "Entry deleted.",
     durationSec: "spoke for {n} seconds",
@@ -537,7 +549,7 @@ const I18N = {
     askBtn: "विचारा", askEmpty: "आधी प्रश्न लिहा किंवा बोला.", askEx1: "या आठवड्यातली सर्वांत चांगली गोष्ट कोणती होती?",
     askEx2: "शेवटचं कधी थकवा जाणवला?", askEx3: "उद्यासाठी मी काय ठरवलं होतं?", askFrom: "या नोंदींमधून:",
     askLabel: "तुमचा प्रश्न", askLocal: "सर्व्हर मिळत नाही — हे उत्तर तुमच्या नोंदींमध्ये शोधून दिलं आहे.", askMic: "बोलून विचारा",
-    askNoMatch: "तुमच्या कोणत्याही नोंदीत याचा उल्लेख नाही.", askPlaceholder: "उदा. या आठवड्यातली सर्वांत चांगली गोष्ट कोणती?", askRetry: "पुन्हा विचारा",
+    askNoMatch: "जुळणारा उतारा सापडला नाही. वेगळे शब्द किंवा तारीख वापरून पाहा.", askPlaceholder: "उदा. या आठवड्यातली सर्वांत चांगली गोष्ट कोणती?", askRetry: "पुन्हा विचारा",
     askThinking: "नोंदी शोधतोय…", askTitle: "“मी कधी म्हणालो होतो…?”", audioFailed: "आवाज पाठवण्यात अडचण आली. पुन्हा प्रयत्न करा, किंवा लिहून नोंद करा.",
     backendDown: "सर्व्हर मिळत नाही. नमुना आणि या डिव्हाइसच्या नोंदी दाखवतोय — लिहिलेल्या नोंदी इथे जतन होतील.", brandAria: "आज — मुख्य पान", brandName: "आज",
     calAllTitle: "सर्व नोंदी", calDayTitle: "{date} च्या नोंदी", calEmptyAll: "अजून नोंदी नाहीत. आजच्या पानावर बोलून सुरुवात करा.",
@@ -558,6 +570,12 @@ const I18N = {
     durationSec: "{n} सेकंद बोललात", editBtn: "बदला", editCancel: "रद्द करा",
     editDone: "नोंद बदलली.", editSave: "जतन करा", editTextLabel: "नोंदीचा मजकूर",
     editTitleLabel: "शीर्षक", emptyMicAction: "एक मिनिट बोला", entrySaved: "नोंद जतन झाली. छान!",
+    editConflict: "ही नोंद दुसरीकडे बदलली आहे. तुमचा मसुदा वर आहे. पुन्हा जतन करण्यापूर्वी जतन केलेल्या नोंदीशी तुलना करा.",
+    editLatest: "नवीनतम जतन केलेली नोंद",
+    editKeepDraft: "माझा मसुदा ठेवा",
+    editUseSaved: "जतन केलेली नोंद वापरा",
+    editDiscard: "जतन न केलेले बदल सोडायचे?",
+    editReload: "मसुदा कॉपी करा आणि जतन करण्यापूर्वी Aaj पुन्हा लोड करा. या आवृत्तीत सुरक्षित बदल करता येत नाही.",
     exportBody: "सर्व नोंदी डाउनलोड करा. काही लॉक-इन नाही.", exportDone: "डाउनलोड सुरू झालं.", exportJson: "JSON डाउनलोड",
     exportMd: "Markdown डाउनलोड", exportPdf: "PDF / छापा", exportTitle: "तुमची डायरी, तुमच्या हातात",
     footerLine: "आज · Saaras ऐकतो · Dictate स्वच्छ करतो · Document AI पान वाचतो · sarvam-105b + Prism समजतात · Bulbul वाचतो · Mayura भाषांतर करतो", genericError: "काहीतरी चुकलं. पुन्हा प्रयत्न करा.", greetAfternoon: "नमस्कार",
@@ -644,7 +662,7 @@ const I18N = {
     askBtn: "জিজ্ঞেস করুন", askEmpty: "আগে প্রশ্ন লিখুন বা বলুন।", askEx1: "এই সপ্তাহের সবচেয়ে ভালো ব্যাপার কী ছিল?",
     askEx2: "শেষ কবে ক্লান্ত লেগেছিল?", askEx3: "আগামীকালের জন্য কী ঠিক করেছিলাম?", askFrom: "এই লেখাগুলো থেকে:",
     askLabel: "আপনার প্রশ্ন", askLocal: "সার্ভার পাওয়া যাচ্ছে না — এই উত্তর আপনার লেখা খুঁজে দেওয়া হয়েছে।", askMic: "বলে জিজ্ঞেস করুন",
-    askNoMatch: "আপনার কোনো লেখায় এর উল্লেখ নেই।", askPlaceholder: "যেমন এই সপ্তাহের সবচেয়ে ভালো ব্যাপার কী ছিল?", askRetry: "আবার জিজ্ঞেস করুন",
+    askNoMatch: "মিলে যাওয়া কোনো অংশ পাওয়া যায়নি। অন্য শব্দ বা তারিখ চেষ্টা করুন।", askPlaceholder: "যেমন এই সপ্তাহের সবচেয়ে ভালো ব্যাপার কী ছিল?", askRetry: "আবার জিজ্ঞেস করুন",
     askThinking: "লেখা খুঁজছি…", askTitle: "“আমি কবে বলেছিলাম…?”", audioFailed: "কণ্ঠ পাঠাতে সমস্যা হলো। আবার চেষ্টা করুন, অথবা লিখে লেখা করুন।",
     backendDown: "সার্ভার পাওয়া যাচ্ছে না। নমুনা ও এই ডিভাইসের লেখা দেখাচ্ছি — লেখা এখানে রাখা হবে।", brandAria: "আজ — মূল পাতা", brandName: "আজ",
     calAllTitle: "সব লেখা", calDayTitle: "{date}-এর লেখা", calEmptyAll: "এখনও লেখা নেই। আজকের পাতায় বলে শুরু করুন।",
@@ -665,6 +683,12 @@ const I18N = {
     durationSec: "{n} সেকেন্ড বলেছেন", editBtn: "বদলান", editCancel: "বাতিল করুন",
     editDone: "লেখা বদলানো হলো।", editSave: "রাখুন", editTextLabel: "লেখার পাঠ্য",
     editTitleLabel: "শিরোনাম", emptyMicAction: "এক মিনিট বলুন", entrySaved: "লেখা রাখা হলো। বেশ!",
+    editConflict: "এই লেখাটি অন্য কোথাও বদলানো হয়েছে। আপনার খসড়া উপরেই আছে। আবার রাখার আগে সংরক্ষিত লেখার সঙ্গে তুলনা করুন।",
+    editLatest: "সর্বশেষ সংরক্ষিত লেখা",
+    editKeepDraft: "আমার খসড়া রাখুন",
+    editUseSaved: "সংরক্ষিত লেখা ব্যবহার করুন",
+    editDiscard: "সংরক্ষণ না করা পরিবর্তন বাদ দেবেন?",
+    editReload: "খসড়া কপি করে রাখার আগে Aaj আবার লোড করুন। এই সংস্করণে নিরাপদে লেখা বদলানো যায় না।",
     exportBody: "সব লেখা ডাউনলোড করুন। কোনো লক-ইন নেই।", exportDone: "ডাউনলোড শুরু হয়েছে।", exportJson: "JSON ডাউনলোড",
     exportMd: "Markdown ডাউনলোড", exportPdf: "PDF / ছাপুন", exportTitle: "আপনার ডায়েরি, আপনার হাতে",
     footerLine: "আজ · Saaras শোনে · Dictate পরিষ্কার করে · Document AI পৃষ্ঠা পড়ে · sarvam-105b + Prism বোঝে · Bulbul পড়ে · Mayura অনুবাদ করে", genericError: "কিছু ভুল হলো। আবার চেষ্টা করুন।", greetAfternoon: "নমস্কার",
@@ -751,7 +775,7 @@ const I18N = {
     askBtn: "கேளுங்கள்", askEmpty: "முதலில் கேள்வியை எழுதுங்கள் அல்லது பேசுங்கள்.", askEx1: "இந்த வாரத்தின் சிறந்த விஷயம் என்ன?",
     askEx2: "கடைசியாக எப்போது சோர்வாக உணர்ந்தேன்?", askEx3: "நாளைக்கு என்ன முடிவு செய்தேன்?", askFrom: "இந்தப் பதிவுகளிலிருந்து:",
     askLabel: "உங்கள் கேள்வி", askLocal: "சர்வர் கிடைக்கவில்லை — இந்தப் பதில் உங்கள் பதிவுகளைத் தேடித் தரப்பட்டது.", askMic: "பேசிக் கேளுங்கள்",
-    askNoMatch: "உங்கள் எந்தப் பதிவிலும் இது குறிப்பிடப்படவில்லை.", askPlaceholder: "எ.கா. இந்த வாரத்தின் சிறந்த விஷயம் என்ன?", askRetry: "மீண்டும் கேளுங்கள்",
+    askNoMatch: "பொருந்தும் பகுதி கிடைக்கவில்லை. வேறு சொற்கள் அல்லது தேதியை முயற்சிக்கவும்.", askPlaceholder: "எ.கா. இந்த வாரத்தின் சிறந்த விஷயம் என்ன?", askRetry: "மீண்டும் கேளுங்கள்",
     askThinking: "பதிவுகளைத் தேடுகிறோம்…", askTitle: "“நான் எப்போது சொன்னேன்…?”", audioFailed: "குரலை அனுப்புவதில் சிக்கல். மீண்டும் முயலுங்கள், அல்லது எழுதிப் பதிவு செய்யுங்கள்.",
     backendDown: "சர்வர் கிடைக்கவில்லை. மாதிரி மற்றும் இந்தச் சாதனத்தின் பதிவுகளைக் காட்டுகிறோம் — எழுதிய பதிவுகள் இங்கே சேமிக்கப்படும்.", brandAria: "இன்று — முகப்பு", brandName: "இன்று",
     calAllTitle: "எல்லாப் பதிவுகளும்", calDayTitle: "{date} பதிவுகள்", calEmptyAll: "இன்னும் பதிவுகள் இல்லை. இன்றைய பக்கத்தில் பேசித் தொடங்குங்கள்.",
@@ -772,6 +796,12 @@ const I18N = {
     durationSec: "{n} வினாடிகள் பேசினீர்கள்", editBtn: "மாற்றுங்கள்", editCancel: "ரத்து செய்யுங்கள்",
     editDone: "பதிவு மாற்றப்பட்டது.", editSave: "சேமியுங்கள்", editTextLabel: "பதிவின் உரை",
     editTitleLabel: "தலைப்பு", emptyMicAction: "ஒரு நிமிடம் பேசுங்கள்", entrySaved: "பதிவு சேமிக்கப்பட்டது. நன்று!",
+    editConflict: "இந்தப் பதிவு வேறொரு இடத்தில் மாற்றப்பட்டுள்ளது. உங்கள் வரைவு மேலே உள்ளது. மீண்டும் சேமிக்கும் முன் சேமித்த பதிவுடன் ஒப்பிடுங்கள்.",
+    editLatest: "சமீபத்தில் சேமித்த பதிவு",
+    editKeepDraft: "என் வரைவை வைத்திரு",
+    editUseSaved: "சேமித்த பதிவைப் பயன்படுத்து",
+    editDiscard: "சேமிக்காத மாற்றங்களை நீக்கவா?",
+    editReload: "வரைவை நகலெடுத்து, சேமிக்கும் முன் Aaj ஐ மீண்டும் ஏற்றவும். இந்தப் பதிப்பில் பாதுகாப்பாகத் திருத்த முடியாது.",
     exportBody: "எல்லாப் பதிவுகளையும் பதிவிறக்குங்கள். பூட்டு எதுவும் இல்லை.", exportDone: "பதிவிறக்கம் தொடங்கியது.", exportJson: "JSON பதிவிறக்கம்",
     exportMd: "Markdown பதிவிறக்கம்", exportPdf: "PDF / அச்சிடுங்கள்", exportTitle: "உங்கள் நாட்குறிப்பு, உங்கள் கையில்",
     footerLine: "இன்று · Saaras கேட்கிறது · Dictate சுத்தம் செய்கிறது · Document AI பக்கத்தைப் படிக்கிறது · sarvam-105b + Prism புரிகிறது · Bulbul படிக்கிறது · Mayura மொழிபெயர்க்கிறது", genericError: "ஏதோ தவறு நடந்தது. மீண்டும் முயலுங்கள்.", greetAfternoon: "வணக்கம்",
@@ -858,7 +888,7 @@ const I18N = {
     askBtn: "అడగండి", askEmpty: "ముందు ప్రశ్న రాయండి లేదా చెప్పండి.", askEx1: "ఈ వారం అత్యుత్తమ విషయం ఏమిటి?",
     askEx2: "చివరిసారి ఎప్పుడు అలసట అనిపించింది?", askEx3: "రేపటి కోసం ఏం నిర్ణయించాను?", askFrom: "ఈ నమోదుల నుండి:",
     askLabel: "మీ ప్రశ్న", askLocal: "సర్వర్ దొరకడం లేదు — ఈ జవాబు మీ నమోదులు వెతికి ఇచ్చాం.", askMic: "మాట్లాడి అడగండి",
-    askNoMatch: "మీ ఏ నమోదులోనూ ఇది ప్రస్తావించలేదు.", askPlaceholder: "ఉదా. ఈ వారం అత్యుత్తమ విషయం ఏమిటి?", askRetry: "మళ్లీ అడగండి",
+    askNoMatch: "సరిపోలిన భాగం కనబడలేదు. ఇతర పదాలు లేదా తేదీ ప్రయత్నించండి.", askPlaceholder: "ఉదా. ఈ వారం అత్యుత్తమ విషయం ఏమిటి?", askRetry: "మళ్లీ అడగండి",
     askThinking: "నమోదులు వెతుకుతున్నాం…", askTitle: "“నేను ఎప్పుడు చెప్పాను…?”", audioFailed: "గొంతు పంపడంలో ఇబ్బంది. మళ్లీ ప్రయత్నించండి, లేదా రాసి నమోదు చేయండి.",
     backendDown: "సర్వర్ దొరకడం లేదు. నమూనా మరియు ఈ పరికర నమోదులు చూపిస్తున్నాం — రాసిన నమోదులు ఇక్కడ దాచబడతాయి.", brandAria: "ఈరోజు — ముఖపేజీ", brandName: "ఈరోజు",
     calAllTitle: "అన్ని నమోదులు", calDayTitle: "{date} నమోదులు", calEmptyAll: "ఇంకా నమోదులు లేవు. ఈరోజు పేజీలో మాట్లాడి మొదలుపెట్టండి.",
@@ -879,6 +909,12 @@ const I18N = {
     durationSec: "{n} సెకన్లు మాట్లాడారు", editBtn: "మార్చండి", editCancel: "రద్దు చేయండి",
     editDone: "నమోదు మార్చబడింది.", editSave: "దాచండి", editTextLabel: "నమోదు వచనం",
     editTitleLabel: "శీర్షిక", emptyMicAction: "ఒక నిమిషం మాట్లాడండి", entrySaved: "నమోదు దాచబడింది. బాగుంది!",
+    editConflict: "ఈ నమోదు వేరొకచోట మార్చబడింది. మీ ముసాయిదా పైనే ఉంది. మళ్లీ దాచే ముందు దాచిన నమోదుతో పోల్చండి.",
+    editLatest: "తాజాగా దాచిన నమోదు",
+    editKeepDraft: "నా ముసాయిదాను ఉంచండి",
+    editUseSaved: "దాచిన నమోదును వాడండి",
+    editDiscard: "దాచని మార్పులను వదిలేయాలా?",
+    editReload: "ముసాయిదాను కాపీ చేసి దాచే ముందు Aajని మళ్లీ లోడ్ చేయండి. ఈ వెర్షన్‌లో సురక్షితంగా మార్చలేరు.",
     exportBody: "అన్ని నమోదులు డౌన్‌లోడ్ చేయండి. లాక్-ఇన్ లేదు.", exportDone: "డౌన్‌లోడ్ మొదలైంది.", exportJson: "JSON డౌన్‌లోడ్",
     exportMd: "Markdown డౌన్‌లోడ్", exportPdf: "PDF / ముద్రించండి", exportTitle: "మీ డైరీ, మీ చేతిలో",
     footerLine: "ఈరోజు · Saaras వింటుంది · Dictate శుభ్రం చేస్తుంది · Document AI పేజీ చదువుతుంది · sarvam-105b + Prism అర్థం చేసుకుంటాయి · Bulbul చదువుతుంది · Mayura అనువదిస్తుంది", genericError: "ఏదో తప్పు జరిగింది. మళ్లీ ప్రయత్నించండి.", greetAfternoon: "నమస్కారం",
@@ -965,7 +1001,7 @@ const I18N = {
     askBtn: "ಕೇಳಿ", askEmpty: "ಮೊದಲು ಪ್ರಶ್ನೆ ಬರೆಯಿರಿ ಅಥವಾ ಹೇಳಿ.", askEx1: "ಈ ವಾರದ ಅತ್ಯುತ್ತಮ ವಿಷಯ ಯಾವುದು?",
     askEx2: "ಕೊನೆಯ ಬಾರಿ ಯಾವಾಗ ಸುಸ್ತು ಅನಿಸಿತು?", askEx3: "ನಾಳೆಗಾಗಿ ಏನು ನಿರ್ಧರಿಸಿದೆ?", askFrom: "ಈ ದಾಖಲೆಗಳಿಂದ:",
     askLabel: "ನಿಮ್ಮ ಪ್ರಶ್ನೆ", askLocal: "ಸರ್ವರ್ ಸಿಗುತ್ತಿಲ್ಲ — ಈ ಉತ್ತರವನ್ನು ನಿಮ್ಮ ದಾಖಲೆಗಳನ್ನು ಹುಡುಕಿ ಕೊಟ್ಟಿದ್ದೇವೆ.", askMic: "ಮಾತನಾಡಿ ಕೇಳಿ",
-    askNoMatch: "ನಿಮ್ಮ ಯಾವ ದಾಖಲೆಯಲ್ಲೂ ಇದು ಉಲ್ಲೇಖವಾಗಿಲ್ಲ.", askPlaceholder: "ಉದಾ. ಈ ವಾರದ ಅತ್ಯುತ್ತಮ ವಿಷಯ ಯಾವುದು?", askRetry: "ಮತ್ತೆ ಕೇಳಿ",
+    askNoMatch: "ಹೊಂದುವ ಭಾಗ ಸಿಗಲಿಲ್ಲ. ಬೇರೆ ಪದಗಳು ಅಥವಾ ದಿನಾಂಕವನ್ನು ಪ್ರಯತ್ನಿಸಿ.", askPlaceholder: "ಉದಾ. ಈ ವಾರದ ಅತ್ಯುತ್ತಮ ವಿಷಯ ಯಾವುದು?", askRetry: "ಮತ್ತೆ ಕೇಳಿ",
     askThinking: "ದಾಖಲೆಗಳನ್ನು ಹುಡುಕುತ್ತಿದ್ದೇವೆ…", askTitle: "“ನಾನು ಯಾವಾಗ ಹೇಳಿದೆ…?”", audioFailed: "ಧ್ವನಿ ಕಳಿಸುವಲ್ಲಿ ತೊಂದರೆ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ, ಅಥವಾ ಬರೆದು ದಾಖಲೆ ಮಾಡಿ.",
     backendDown: "ಸರ್ವರ್ ಸಿಗುತ್ತಿಲ್ಲ. ಮಾದರಿ ಮತ್ತು ಈ ಸಾಧನದ ದಾಖಲೆಗಳನ್ನು ತೋರಿಸುತ್ತಿದ್ದೇವೆ — ಬರೆದ ದಾಖಲೆಗಳು ಇಲ್ಲಿ ಉಳಿಯುತ್ತವೆ.", brandAria: "ಇಂದು — ಮುಖಪುಟ", brandName: "ಇಂದು",
     calAllTitle: "ಎಲ್ಲಾ ದಾಖಲೆಗಳು", calDayTitle: "{date} ದಾಖಲೆಗಳು", calEmptyAll: "ಇನ್ನೂ ದಾಖಲೆಗಳಿಲ್ಲ. ಇಂದಿನ ಪುಟದಲ್ಲಿ ಮಾತನಾಡಿ ಆರಂಭಿಸಿ.",
@@ -986,6 +1022,12 @@ const I18N = {
     durationSec: "{n} ಸೆಕೆಂಡು ಮಾತನಾಡಿದಿರಿ", editBtn: "ಬದಲಾಯಿಸಿ", editCancel: "ರದ್ದುಮಾಡಿ",
     editDone: "ದಾಖಲೆ ಬದಲಾಯಿತು.", editSave: "ಉಳಿಸಿ", editTextLabel: "ದಾಖಲೆಯ ಪಠ್ಯ",
     editTitleLabel: "ಶೀರ್ಷಿಕೆ", emptyMicAction: "ಒಂದು ನಿಮಿಷ ಮಾತನಾಡಿ", entrySaved: "ದಾಖಲೆ ಉಳಿಯಿತು. ಚೆನ್ನಾಗಿದೆ!",
+    editConflict: "ಈ ದಾಖಲೆ ಬೇರೆಡೆ ಬದಲಾಗಿದೆ. ನಿಮ್ಮ ಕರಡು ಮೇಲೆಯೇ ಇದೆ. ಮತ್ತೆ ಉಳಿಸುವ ಮೊದಲು ಉಳಿಸಿದ ದಾಖಲೆಯೊಂದಿಗೆ ಹೋಲಿಸಿ.",
+    editLatest: "ಇತ್ತೀಚೆಗೆ ಉಳಿಸಿದ ದಾಖಲೆ",
+    editKeepDraft: "ನನ್ನ ಕರಡನ್ನು ಇಡಿ",
+    editUseSaved: "ಉಳಿಸಿದ ದಾಖಲೆಯನ್ನು ಬಳಸಿ",
+    editDiscard: "ಉಳಿಸದ ಬದಲಾವಣೆಗಳನ್ನು ತ್ಯಜಿಸಬೇಕೇ?",
+    editReload: "ಕರಡನ್ನು ನಕಲಿಸಿ, ಉಳಿಸುವ ಮೊದಲು Aaj ಮತ್ತೆ ಲೋಡ್ ಮಾಡಿ. ಈ ಆವೃತ್ತಿಯಲ್ಲಿ ಸುರಕ್ಷಿತವಾಗಿ ತಿದ್ದಲಾಗುವುದಿಲ್ಲ.",
     exportBody: "ಎಲ್ಲಾ ದಾಖಲೆಗಳನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ. ಲಾಕ್-ಇನ್ ಇಲ್ಲ.", exportDone: "ಡೌನ್‌ಲೋಡ್ ಆರಂಭವಾಯಿತು.", exportJson: "JSON ಡೌನ್‌ಲೋಡ್",
     exportMd: "Markdown ಡೌನ್‌ಲೋಡ್", exportPdf: "PDF / ಮುದ್ರಿಸಿ", exportTitle: "ನಿಮ್ಮ ದಿನಚರಿ, ನಿಮ್ಮ ಕೈಯಲ್ಲಿ",
     footerLine: "ಇಂದು · Saaras ಕೇಳುತ್ತದೆ · Dictate ಸ್ವಚ್ಛ ಮಾಡುತ್ತದೆ · Document AI ಪುಟ ಓದುತ್ತದೆ · sarvam-105b + Prism ಅರ್ಥಮಾಡಿಕೊಳ್ಳುತ್ತವೆ · Bulbul ಓದುತ್ತದೆ · Mayura ಅನುವಾದಿಸುತ್ತದೆ", genericError: "ಏನೋ ತಪ್ಪಾಯಿತು. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", greetAfternoon: "ನಮಸ್ಕಾರ",
@@ -1072,7 +1114,7 @@ const I18N = {
     askBtn: "ചോദിക്കൂ", askEmpty: "ആദ്യം ചോദ്യം എഴുതൂ അല്ലെങ്കിൽ പറയൂ.", askEx1: "ഈ ആഴ്ചയിലെ ഏറ്റവും നല്ല കാര്യം എന്തായിരുന്നു?",
     askEx2: "അവസാനം എപ്പോഴാണ് ക്ഷീണം തോന്നിയത്?", askEx3: "നാളേക്കായി എന്ത് തീരുമാനിച്ചു?", askFrom: "ഈ കുറിപ്പുകളിൽ നിന്ന്:",
     askLabel: "നിങ്ങളുടെ ചോദ്യം", askLocal: "സെർവർ കിട്ടുന്നില്ല — ഈ ഉത്തരം നിങ്ങളുടെ കുറിപ്പുകൾ തിരഞ്ഞ് തന്നതാണ്.", askMic: "സംസാരിച്ച് ചോദിക്കൂ",
-    askNoMatch: "നിങ്ങളുടെ ഒരു കുറിപ്പിലും ഇത് പരാമർശിച്ചിട്ടില്ല.", askPlaceholder: "ഉദാ. ഈ ആഴ്ചയിലെ ഏറ്റവും നല്ല കാര്യം എന്തായിരുന്നു?", askRetry: "വീണ്ടും ചോദിക്കൂ",
+    askNoMatch: "പൊരുത്തപ്പെടുന്ന ഭാഗം കണ്ടെത്തിയില്ല. മറ്റ് വാക്കുകളോ തീയതിയോ പരീക്ഷിക്കൂ.", askPlaceholder: "ഉദാ. ഈ ആഴ്ചയിലെ ഏറ്റവും നല്ല കാര്യം എന്തായിരുന്നു?", askRetry: "വീണ്ടും ചോദിക്കൂ",
     askThinking: "കുറിപ്പുകൾ തിരയുന്നു…", askTitle: "“ഞാൻ എപ്പോഴാണ് പറഞ്ഞത്…?”", audioFailed: "ശബ്ദം അയയ്ക്കുന്നതിൽ പ്രശ്നം. വീണ്ടും ശ്രമിക്കൂ, അല്ലെങ്കിൽ എഴുതി കുറിപ്പ് ചെയ്യൂ.",
     backendDown: "സെർവർ കിട്ടുന്നില്ല. മാതൃകയും ഈ ഉപകരണത്തിലെ കുറിപ്പുകളും കാണിക്കുന്നു — എഴുതിയ കുറിപ്പുകൾ ഇവിടെ സൂക്ഷിക്കും.", brandAria: "ഇന്ന് — മുഖപേജ്", brandName: "ഇന്ന്",
     calAllTitle: "എല്ലാ കുറിപ്പുകളും", calDayTitle: "{date} കുറിപ്പുകൾ", calEmptyAll: "ഇതുവരെ കുറിപ്പുകളില്ല. ഇന്നത്തെ പേജിൽ സംസാരിച്ച് തുടങ്ങൂ.",
@@ -1093,6 +1135,12 @@ const I18N = {
     durationSec: "{n} സെക്കൻഡ് സംസാരിച്ചു", editBtn: "മാറ്റൂ", editCancel: "റദ്ദാക്കൂ",
     editDone: "കുറിപ്പ് മാറ്റി.", editSave: "സൂക്ഷിക്കൂ", editTextLabel: "കുറിപ്പിന്റെ വാചകം",
     editTitleLabel: "ശീർഷകം", emptyMicAction: "ഒരു മിനിറ്റ് സംസാരിക്കൂ", entrySaved: "കുറിപ്പ് സൂക്ഷിച്ചു. നന്നായി!",
+    editConflict: "ഈ കുറിപ്പ് മറ്റൊരിടത്ത് മാറ്റിയിട്ടുണ്ട്. നിങ്ങളുടെ കരട് മുകളിലുണ്ട്. വീണ്ടും സൂക്ഷിക്കുന്നതിന് മുമ്പ് സൂക്ഷിച്ച കുറിപ്പുമായി താരതമ്യം ചെയ്യുക.",
+    editLatest: "ഏറ്റവും ഒടുവിൽ സൂക്ഷിച്ച കുറിപ്പ്",
+    editKeepDraft: "എന്റെ കരട് നിലനിർത്തുക",
+    editUseSaved: "സൂക്ഷിച്ച കുറിപ്പ് ഉപയോഗിക്കുക",
+    editDiscard: "സൂക്ഷിക്കാത്ത മാറ്റങ്ങൾ ഉപേക്ഷിക്കണോ?",
+    editReload: "കരട് പകർത്തി സൂക്ഷിക്കുന്നതിന് മുമ്പ് Aaj വീണ്ടും ലോഡ് ചെയ്യുക. ഈ പതിപ്പിൽ സുരക്ഷിതമായി തിരുത്താനാവില്ല.",
     exportBody: "എല്ലാ കുറിപ്പുകളും ഡൗൺലോഡ് ചെയ്യൂ. ലോക്ക്-ഇൻ ഇല്ല.", exportDone: "ഡൗൺലോഡ് തുടങ്ങി.", exportJson: "JSON ഡൗൺലോഡ്",
     exportMd: "Markdown ഡൗൺലോഡ്", exportPdf: "PDF / അച്ചടിക്കൂ", exportTitle: "നിങ്ങളുടെ ഡയറി, നിങ്ങളുടെ കൈയിൽ",
     footerLine: "ഇന്ന് · Saaras കേൾക്കുന്നു · Dictate വൃത്തിയാക്കുന്നു · Document AI പേജ് വായിക്കുന്നു · sarvam-105b + Prism മനസ്സിലാക്കുന്നു · Bulbul വായിക്കുന്നു · Mayura വിവർത്തനം ചെയ്യുന്നു", genericError: "എന്തോ തെറ്റായി. വീണ്ടും ശ്രമിക്കൂ.", greetAfternoon: "നമസ്കാരം",
@@ -1179,7 +1227,7 @@ const I18N = {
     askBtn: "ਪੁੱਛੋ", askEmpty: "ਪਹਿਲਾਂ ਸਵਾਲ ਲਿਖੋ ਜਾਂ ਬੋਲੋ।", askEx1: "ਇਸ ਹਫ਼ਤੇ ਦੀ ਸਭ ਤੋਂ ਚੰਗੀ ਗੱਲ ਕੀ ਸੀ?",
     askEx2: "ਆਖ਼ਰੀ ਵਾਰ ਕਦੋਂ ਥਕਾਵਟ ਮਹਿਸੂਸ ਹੋਈ?", askEx3: "ਕੱਲ੍ਹ ਲਈ ਮੈਂ ਕੀ ਤੈਅ ਕੀਤਾ ਸੀ?", askFrom: "ਇਨ੍ਹਾਂ ਨੋਟਸ ਤੋਂ:",
     askLabel: "ਤੁਹਾਡਾ ਸਵਾਲ", askLocal: "ਸਰਵਰ ਨਹੀਂ ਮਿਲ ਰਿਹਾ — ਇਹ ਜਵਾਬ ਤੁਹਾਡੇ ਨੋਟਸ ਲੱਭ ਕੇ ਦਿੱਤਾ ਹੈ।", askMic: "ਬੋਲ ਕੇ ਪੁੱਛੋ",
-    askNoMatch: "ਤੁਹਾਡੇ ਕਿਸੇ ਨੋਟ ਵਿੱਚ ਇਸ ਦਾ ਜ਼ਿਕਰ ਨਹੀਂ।", askPlaceholder: "ਜਿਵੇਂ ਇਸ ਹਫ਼ਤੇ ਦੀ ਸਭ ਤੋਂ ਚੰਗੀ ਗੱਲ ਕੀ ਸੀ?", askRetry: "ਫਿਰ ਪੁੱਛੋ",
+    askNoMatch: "ਕੋਈ ਮੇਲ ਖਾਂਦਾ ਅੰਸ਼ ਨਹੀਂ ਮਿਲਿਆ। ਹੋਰ ਸ਼ਬਦ ਜਾਂ ਤਾਰੀਖ਼ ਅਜ਼ਮਾਓ।", askPlaceholder: "ਜਿਵੇਂ ਇਸ ਹਫ਼ਤੇ ਦੀ ਸਭ ਤੋਂ ਚੰਗੀ ਗੱਲ ਕੀ ਸੀ?", askRetry: "ਫਿਰ ਪੁੱਛੋ",
     askThinking: "ਨੋਟਸ ਲੱਭ ਰਹੇ ਹਾਂ…", askTitle: "“ਮੈਂ ਕਦੋਂ ਕਿਹਾ ਸੀ…?”", audioFailed: "ਆਵਾਜ਼ ਭੇਜਣ ਵਿੱਚ ਦਿੱਕਤ ਆਈ। ਫਿਰ ਕੋਸ਼ਿਸ਼ ਕਰੋ, ਜਾਂ ਲਿਖ ਕੇ ਨੋਟ ਕਰੋ।",
     backendDown: "ਸਰਵਰ ਨਹੀਂ ਮਿਲ ਰਿਹਾ। ਨਮੂਨਾ ਤੇ ਇਸ ਡਿਵਾਈਸ ਦੇ ਨੋਟਸ ਦਿਖਾ ਰਹੇ ਹਾਂ — ਲਿਖੇ ਨੋਟਸ ਇੱਥੇ ਰੱਖੇ ਜਾਣਗੇ।", brandAria: "ਅੱਜ — ਮੁੱਖ ਪੰਨਾ", brandName: "ਅੱਜ",
     calAllTitle: "ਸਾਰੇ ਨੋਟਸ", calDayTitle: "{date} ਦੇ ਨੋਟਸ", calEmptyAll: "ਅਜੇ ਕੋਈ ਨੋਟ ਨਹੀਂ। ਅੱਜ ਦੇ ਪੰਨੇ ਉੱਤੇ ਬੋਲ ਕੇ ਸ਼ੁਰੂ ਕਰੋ।",
@@ -1200,6 +1248,12 @@ const I18N = {
     durationSec: "{n} ਸਕਿੰਟ ਬੋਲੇ", editBtn: "ਬਦਲੋ", editCancel: "ਰੱਦ ਕਰੋ",
     editDone: "ਨੋਟ ਬਦਲ ਗਿਆ।", editSave: "ਰੱਖੋ", editTextLabel: "ਨੋਟ ਦਾ ਪਾਠ",
     editTitleLabel: "ਸਿਰਲੇਖ", emptyMicAction: "ਇੱਕ ਮਿੰਟ ਬੋਲੋ", entrySaved: "ਨੋਟ ਰੱਖਿਆ ਗਿਆ। ਵਧੀਆ!",
+    editConflict: "ਇਹ ਨੋਟ ਕਿਸੇ ਹੋਰ ਥਾਂ ਬਦਲਿਆ ਗਿਆ ਹੈ। ਤੁਹਾਡਾ ਖਰੜਾ ਉੱਪਰ ਹੀ ਹੈ। ਮੁੜ ਰੱਖਣ ਤੋਂ ਪਹਿਲਾਂ ਰੱਖੇ ਨੋਟ ਨਾਲ ਤੁਲਨਾ ਕਰੋ।",
+    editLatest: "ਸਭ ਤੋਂ ਨਵਾਂ ਰੱਖਿਆ ਨੋਟ",
+    editKeepDraft: "ਮੇਰਾ ਖਰੜਾ ਰੱਖੋ",
+    editUseSaved: "ਰੱਖਿਆ ਨੋਟ ਵਰਤੋ",
+    editDiscard: "ਨਾ ਸਾਂਭੀਆਂ ਤਬਦੀਲੀਆਂ ਛੱਡਣੀਆਂ ਹਨ?",
+    editReload: "ਖਰੜਾ ਕਾਪੀ ਕਰੋ ਅਤੇ ਸਾਂਭਣ ਤੋਂ ਪਹਿਲਾਂ Aaj ਮੁੜ ਲੋਡ ਕਰੋ। ਇਸ ਵਰਜ਼ਨ ਵਿੱਚ ਸੁਰੱਖਿਅਤ ਤਬਦੀਲੀ ਨਹੀਂ ਹੋ ਸਕਦੀ।",
     exportBody: "ਸਾਰੇ ਨੋਟਸ ਡਾਊਨਲੋਡ ਕਰੋ। ਕੋਈ ਲਾਕ-ਇਨ ਨਹੀਂ।", exportDone: "ਡਾਊਨਲੋਡ ਸ਼ੁਰੂ ਹੋ ਗਿਆ।", exportJson: "JSON ਡਾਊਨਲੋਡ",
     exportMd: "Markdown ਡਾਊਨਲੋਡ", exportPdf: "PDF / ਛਾਪੋ", exportTitle: "ਤੁਹਾਡੀ ਡਾਇਰੀ, ਤੁਹਾਡੇ ਹੱਥ",
     footerLine: "ਅੱਜ · Saaras ਸੁਣਦਾ ਹੈ · Dictate ਸਾਫ਼ ਕਰਦਾ ਹੈ · Document AI ਪੰਨਾ ਪੜ੍ਹਦਾ ਹੈ · sarvam-105b + Prism ਸਮਝਦੇ ਹਨ · Bulbul ਪੜ੍ਹਦਾ ਹੈ · Mayura ਅਨੁਵਾਦ ਕਰਦਾ ਹੈ", genericError: "ਕੁਝ ਗਲਤ ਹੋ ਗਿਆ। ਫਿਰ ਕੋਸ਼ਿਸ਼ ਕਰੋ।", greetAfternoon: "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ",
@@ -1286,7 +1340,7 @@ const I18N = {
     askBtn: "ପଚାରନ୍ତୁ", askEmpty: "ପ୍ରଥମେ ପ୍ରଶ୍ନ ଲେଖନ୍ତୁ କିମ୍ବା କୁହନ୍ତୁ।", askEx1: "ଏହି ସପ୍ତାହର ସବୁଠୁ ଭଲ କଥା କ'ଣ ଥିଲା?",
     askEx2: "ଶେଷ ଥର କେବେ ଥକା ଲାଗିଲା?", askEx3: "ଆସନ୍ତାକାଲି ପାଇଁ ମୁଁ କ'ଣ ସ୍ଥିର କରିଥିଲି?", askFrom: "ଏହି ଲେଖାଗୁଡ଼ିକରୁ:",
     askLabel: "ଆପଣଙ୍କ ପ୍ରଶ୍ନ", askLocal: "ସର୍ଭର ମିଳୁନାହିଁ — ଏହି ଉତ୍ତର ଆପଣଙ୍କ ଲେଖା ଖୋଜି ଦିଆଗଲା।", askMic: "କହି ପଚାରନ୍ତୁ",
-    askNoMatch: "ଆପଣଙ୍କ କୌଣସି ଲେଖାରେ ଏହାର ଉଲ୍ଲେଖ ନାହିଁ।", askPlaceholder: "ଯେପରି ଏହି ସପ୍ତାହର ସବୁଠୁ ଭଲ କଥା କ'ଣ ଥିଲା?", askRetry: "ପୁଣି ପଚାରନ୍ତୁ",
+    askNoMatch: "ମେଳ ଖାଉଥିବା ଅଂଶ ମିଳିଲା ନାହିଁ। ଅନ୍ୟ ଶବ୍ଦ ବା ତାରିଖ ଚେଷ୍ଟା କରନ୍ତୁ।", askPlaceholder: "ଯେପରି ଏହି ସପ୍ତାହର ସବୁଠୁ ଭଲ କଥା କ'ଣ ଥିଲା?", askRetry: "ପୁଣି ପଚାରନ୍ତୁ",
     askThinking: "ଲେଖା ଖୋଜୁଛୁ…", askTitle: "“ମୁଁ କେବେ କହିଥିଲି…?”", audioFailed: "ସ୍ୱର ପଠାଇବାରେ ଅସୁବିଧା ହେଲା। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ, କିମ୍ବା ଲେଖି ଲେଖା କରନ୍ତୁ।",
     backendDown: "ସର୍ଭର ମିଳୁନାହିଁ। ନମୁନା ଏବଂ ଏହି ଡିଭାଇସର ଲେଖା ଦେଖାଉଛୁ — ଲେଖା ଏଠାରେ ରହିବ।", brandAria: "ଆଜି — ମୁଖ୍ୟ ପୃଷ୍ଠା", brandName: "ଆଜି",
     calAllTitle: "ସବୁ ଲେଖା", calDayTitle: "{date}ର ଲେଖା", calEmptyAll: "ଏପର୍ଯ୍ୟନ୍ତ ଲେଖା ନାହିଁ। ଆଜିର ପୃଷ୍ଠାରେ କହି ଆରମ୍ଭ କରନ୍ତୁ।",
@@ -1307,6 +1361,12 @@ const I18N = {
     durationSec: "{n} ସେକେଣ୍ଡ କହିଲେ", editBtn: "ବଦଳାନ୍ତୁ", editCancel: "ବାତିଲ୍ କରନ୍ତୁ",
     editDone: "ଲେଖା ବଦଳିଲା।", editSave: "ରଖନ୍ତୁ", editTextLabel: "ଲେଖାର ପାଠ୍ୟ",
     editTitleLabel: "ଶୀର୍ଷକ", emptyMicAction: "ଏକ ମିନିଟ୍ କୁହନ୍ତୁ", entrySaved: "ଲେଖା ରହିଲା। ବହୁତ ଭଲ!",
+    editConflict: "ଏହି ଲେଖା ଅନ୍ୟ ଜାଗାରେ ବଦଳିଛି। ଆପଣଙ୍କ ଖସଡ଼ା ଉପରେ ଅଛି। ପୁଣି ରଖିବା ପୂର୍ବରୁ ରଖାଯାଇଥିବା ଲେଖା ସହ ତୁଳନା କରନ୍ତୁ।",
+    editLatest: "ଶେଷରେ ରଖାଯାଇଥିବା ଲେଖା",
+    editKeepDraft: "ମୋ ଖସଡ଼ା ରଖନ୍ତୁ",
+    editUseSaved: "ରଖାଯାଇଥିବା ଲେଖା ବ୍ୟବହାର କରନ୍ତୁ",
+    editDiscard: "ନ ରଖିଥିବା ପରିବର୍ତ୍ତନ ଛାଡ଼ିଦେବେ?",
+    editReload: "ଖସଡ଼ା କପି କରି ରଖିବା ପୂର୍ବରୁ Aaj ପୁଣି ଲୋଡ୍ କରନ୍ତୁ। ଏହି ସଂସ୍କରଣରେ ସୁରକ୍ଷିତ ଭାବେ ବଦଳାଇ ହେବନାହିଁ।",
     exportBody: "ସବୁ ଲେଖା ଡାଉନଲୋଡ୍ କରନ୍ତୁ। କୌଣସି ଲକ୍-ଇନ୍ ନାହିଁ।", exportDone: "ଡାଉନଲୋଡ୍ ଆରମ୍ଭ ହେଲା।", exportJson: "JSON ଡାଉନଲୋଡ୍",
     exportMd: "Markdown ଡାଉନଲୋଡ୍", exportPdf: "PDF / ଛାପନ୍ତୁ", exportTitle: "ଆପଣଙ୍କ ଡାଏରୀ, ଆପଣଙ୍କ ହାତରେ",
     footerLine: "ଆଜି · Saaras ଶୁଣେ · Dictate ସଫା କରେ · Document AI ପୃଷ୍ଠା ପଢ଼େ · sarvam-105b + Prism ବୁଝନ୍ତି · Bulbul ପଢ଼େ · Mayura ଅନୁବାଦ କରେ", genericError: "କିଛି ଭୁଲ୍ ହେଲା। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।", greetAfternoon: "ନମସ୍କାର",
@@ -1795,8 +1855,10 @@ async function api(path, opts, timeoutMs) {
     if (!res.ok) {
       let detail = "";
       try { const j = await res.json(); detail = j.detail || j.error || ""; } catch (e) {}
-      const err = new Error(typeof detail === "string" && detail ? detail : "HTTP " + res.status);
+      const err = new Error(typeof detail === "string" && detail ? detail :
+        (detail && typeof detail.message === "string" ? detail.message : "HTTP " + res.status));
       err.status = res.status;
+      err.detail = detail;
       throw err;
     }
     return res;
@@ -2885,7 +2947,7 @@ function getShareLogo() {
   if (shareLogoImg) return shareLogoImg;
   if (typeof Image === "undefined") return null;
   const img = new Image();
-  img.src = "logo.png?v=20261229-v17";
+  img.src = "logo.png?v=20261229-v18";
   img.onload = () => {
     const p = $("#sharePanel");
     if (p && !p.hidden) drawShareCard();
@@ -3021,25 +3083,82 @@ function askResultHTML(answer, citations, note, retryAudioBlob, retryMs) {
         '<div class="ask-citations">' + citations.map((c) =>
           '<button type="button" class="citation-btn" data-cite-id="' + esc(c.id) + '">' +
           '<span class="citation-date">' + esc(fmtDate(c.date)) + "</span><span>" +
-          esc(c.title || "") + "</span></button>").join("") + "</div>"
+          (c.quote ? "“"+esc(c.quote)+"”" : "") + "</span></button>").join("") + "</div>"
       : "") + "</div>";
 }
 function bindCitations() {
   $$("[data-cite-id]").forEach((el) =>
     el.addEventListener("click", () => openEntry(el.dataset.citeId)));
 }
-function localAsk(question) {
-  const words = question.toLowerCase().split(/[^a-z0-9\u0A80-\u0AFF\u0900-\u097F]+/)
-    .filter((w) => w.length >= 2);
-  const scored = state.entries.filter((e) => !e.is_sample).map((e) => {
-    const hay = JSON.stringify(e).toLowerCase();
-    return { e, score: words.filter((w) => hay.includes(w)).length };
-  }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 3);
-  if (!scored.length) return { answer: t("askNoMatch"), citations: [] };
-  return {
-    answer: scored.map((x) => x.e.summary || (x.e.transcript || "").slice(0, 140)).join(" "),
-    citations: scored.map((x) => ({ id: x.e.id, date: x.e.date, title: x.e.title })),
-  };
+function askOffsetDate(iso, delta) {
+  const d=new Date(iso+"T00:00:00Z");
+  d.setUTCDate(d.getUTCDate()+delta);
+  return d.toISOString().slice(0,10);
+}
+const ASK_STOP = new Set("between a aaje about ago am an and anything are ask at baare baat batao be been being bola boli bolo by call called can chhelle could day days diary did do does doing done earlier entries entry ever find for from gaikal go gone had hai hain happened has have he how i in into is it its journal just ka kab kaha kahan kal kari kariyon kaun ke ki kis kisko kisne ko kone kya kyare last latest maine malya malyo may me meet meeting mein mene mention mentioned mera mere merely meri met mil mila most mula my myself not of on or our please recall recent recently remember said sathe say se search she should show shu something speak speaking spoke spoken su talk talked talking tell tha that the thi this time to today us vaat vishe was we week went were what when where which who whom whose why will with without would yesterday you your अंतिम आख़िरी आखिरी आज और कधी कब कल कहा का काय काल की कुठे के कैसे को कौन क्या था थी थे पर बात बार बारे बोललो माझे मिल मिला मिली मी मुझ मुझे में मेरा मेरी मैं मैंने साथ से हम हुई हूँ हूं है हैँ আজ আমার আমি এবং কখন কথা কি কী কোথায় গত সঙ্গে ਅੱਜ ਕਦੋਂ ਕੀ ਕੱਲ੍ਹ ਮੇਰੀ ਮੈਂ અને અમે આજે એક કરી કરેલી કે કેમ કોણ ક્યાં ક્યારે ગઈકાલ ગઈકાલે છું છે છેલ્લે તમે થયા થી ને મને મળી મળ્યા મળ્યો માં માટે મારી મારું મારો મેં વાત વિશે શું સાથે સુ હતા હતી હતું હતો હું ଆଜି କଣ କେବେ ଗତକାଲି ମୁଁ ମୋ இன்று எனது என்ன எப்போது நான் நேற்று யார் ఎప్పుడు ఏమి నా నిన్న నేడు నేను ಇಂದು ಏನು ನನ್ನ ನಾನು ನಿನ್ನೆ ಯಾವಾಗ ഇന്നലെ ഇന്ന് എന്ത് എന്റെ എപ്പോൾ ഞാൻ".split(/\s+/u));
+const askWords = (s) => [...s.matchAll(/[\p{L}][\p{L}\p{M}\p{N}\u200c\u200d]*/gu)].map(m=>({word:m[0].normalize("NFKC").toLowerCase().replace(/[\u200c\u200d]/g,""), at:m.index, end:m.index+m[0].length}));
+// Mirror server/app.py:_ask_query_scope; shared fixtures verify the date and result rules.
+const ASK_DATE_PHRASES = [
+  ["yesterday", /\byesterday\b|ગઈકાલ(?:ે)?|gaikal|बीते कल|कल था|कल थी/giu],
+  ["today", /\btoday\b|આજે|\baaje\b|आज/giu],
+  ["last_week", /\blast week\b|ગયા અઠવાડિય(?:ે|ા)?|પાછલા અઠવાડિયે|पिछले ह(?:फ़|फ)्ते/giu],
+];
+const ASK_LATEST = /\b(?:last|latest|most recent|recently|chhelle)\b|છેલ્લે|आख़िरी|आखिरी/giu;
+const validIso = (iso) => {
+  const d = new Date(iso+"T00:00:00Z");
+  return iso >= "0001-01-01" && !Number.isNaN(d.valueOf()) && d.toISOString().slice(0,10) === iso;
+};
+function askQueryScope(question, today=diaryDate(0)) {
+  const isos=question.match(/\d{4}-\d\d-\d\d/g)||[];
+  let remaining=question.replace(/\d{4}-\d\d-\d\d/g," ");
+  let start=isos[0], end=isos[isos.length-1];
+  const invalid=Boolean(isos.length && (isos.length>2 || !validIso(start || "") || !validIso(end || "") || (start||"")>(end||"")));
+  if(isos.length && (!validIso(start || "") || !validIso(end || ""))) {start=end=undefined;}
+  for (const [name, pattern] of ASK_DATE_PHRASES) {
+    // replace both recognizes and consumes the phrase; no stateful .test() on global RegExp.
+    remaining=remaining.replace(pattern, () => {
+      if(!start && !isos.length) {
+        if(name==="yesterday") start=end=askOffsetDate(today,-1);
+        else if(name==="today") start=end=today;
+        else {
+          const monday=askOffsetDate(today,-((new Date(today+"T00:00:00Z").getUTCDay()+6)%7));
+          start=askOffsetDate(monday,-7);end=askOffsetDate(monday,-1);
+        }
+      }
+      return " ";
+    });
+  }
+  let latest=false;
+  remaining=remaining.replace(ASK_LATEST,()=>{latest=true;return " ";});
+  const terms=[...new Set(askWords(remaining).map(x=>x.word).filter(w=>!ASK_STOP.has(w)))];
+  return {start,end,latest,terms,invalid};
+}
+
+// Legacy offline fallback must also quote original text, never generated summaries.
+function localAsk(question, today=diaryDate(0)) {
+  const {start,end,latest,terms,invalid}=askQueryScope(question,today);
+  const citations=[];
+  const no={answer:t("askNoMatch"),citations};
+  if(invalid || (!terms.length && !start)) return no;
+  const own=state.entries.filter(e=>!e.is_sample).sort((a,b)=>String(b.date).localeCompare(String(a.date)) || String(b.created_at||"").localeCompare(String(a.created_at||"")));
+  for(const e of own) {
+    if((start && e.date<start)||(end && e.date>end)||!String(e.transcript||"").trim()) continue;
+    let quote=e.transcript.slice(0,180);
+    if(terms.length) {
+      const found=askWords(e.transcript),hits=[];
+      for(const term of terms) {
+        const hit=found.slice().reverse().find(x=>x.word===term);
+        if(hit){hits.push(hit);continue;}
+        const tag=[...normTags(e.people),...normTags(e.themes)].find(t=>t.quote && e.transcript.includes(t.quote) && askWords(t.name).some(w=>w.word===term));
+        if(tag?.quote){const at=e.transcript.indexOf(tag.quote);hits.push({at,end:at+tag.quote.length});}
+      }
+      if(hits.length!==terms.length) continue;
+      quote=e.transcript.slice(Math.max(0,Math.min(...hits.map(h=>h.at))-35),Math.max(...hits.map(h=>h.end))+45);
+    }
+    citations.push({id:e.id,date:e.date,quote});
+    if(citations.length>=(latest?1:3))break;
+  }
+  return citations.length ? {answer:t("askFrom"),citations} : no;
 }
 async function submitAsk(audioBlob, durationMs) {
   const question = $("#askInput").value.trim();
@@ -3067,7 +3186,7 @@ async function submitAsk(audioBlob, durationMs) {
     const ownCount = state.entries.filter((x) => !x.is_sample).length;
     box.innerHTML = askResultHTML(
       data.no_match && !ownCount ? t("noEntriesYet")
-        : (data.answer || t("askNoMatch")), data.citations || [], "");
+        : (data.citations?.length ? t("askFrom") : t("askNoMatch")), data.citations || [], "");
   } catch (e) {
     if (audioBlob) {
       const canRetry = e.status !== 422 && e.status !== 429;
@@ -3248,6 +3367,7 @@ function highlightQuote(e, btn) {
 }
 function closeEntry() {
   if ($("#entryModal").hidden) return;
+  if ($("#editForm")?.dataset.conflict === "1" && !window.confirm(t("editDiscard"))) return;
   $("#entryModal").hidden = true;
   lockScroll(false);
   state.detailId = null;
@@ -3285,22 +3405,59 @@ async function toggleTranslation(e) {
   });
 }
 function showEditForm(e) {
+  let base = e, conflict = null, saving = false;
+  const owner = deviceId;
   $("#editBox").innerHTML =
     '<form class="edit-form" id="editForm">' +
     '<label class="field-label" for="editTitle">' + esc(t("editTitleLabel")) + "</label>" +
-    '<input id="editTitle" maxlength="200" value="' + esc(e.title || "") + '">' +
+    '<input id="editTitle" maxlength="80" value="' + esc(e.title || "") + '">' +
     '<label class="field-label" for="editText">' + esc(t("editTextLabel")) + "</label>" +
-    '<textarea id="editText" rows="6" maxlength="4000">' + esc(e.transcript || "") + "</textarea>" +
+    '<textarea id="editText" rows="6" maxlength="12000">' + esc(e.transcript || "") + "</textarea>" +
+    '<div id="editConflictBox" hidden></div>' +
     '<div class="detail-actions edit-actions">' +
     '<button type="submit" class="btn btn-primary btn-pill">' + esc(t("editSave")) + "</button>" +
     '<button type="button" class="chip-btn" id="editCancelBtn">' + esc(t("editCancel")) +
     "</button></div></form>";
-  $("#editCancelBtn").addEventListener("click", () => { $("#editBox").innerHTML = ""; });
-  $("#editForm").addEventListener("submit", async (ev) => {
+  const form = $("#editForm"), titleInput = $("#editTitle"), textInput = $("#editText");
+  const submit = form.querySelector('button[type="submit"]'), cancel = $("#editCancelBtn"), box = $("#editConflictBox");
+  const stillEditing = () => form.isConnected && owner === deviceId && String(state.detailId) === String(e.id);
+  const setBusy = (value) => {
+    saving = value;
+    submit.disabled = saving || Boolean(conflict);
+    cancel.disabled = saving;
+    titleInput.readOnly = textInput.readOnly = saving;
+  };
+  const resolveConflict = keep => {
+    if (!conflict || !stillEditing()) return;
+    if (!keep || textInput.value === (base.transcript || "")) textInput.value = conflict.transcript || "";
+    if (!keep || titleInput.value === (base.title || "")) titleInput.value = conflict.title || "";
+    base = conflict; conflict = null;
+    delete form.dataset.conflict;
+    box.hidden = true; box.innerHTML = "";
+    submit.disabled = false;
+  };
+  const showConflict = latest => {
+    conflict = latest;
+    form.dataset.conflict = "1";
+    box.hidden = false;
+    box.innerHTML = '<div role="alert"><p>' + esc(t("editConflict")) + '</p>' +
+      '<p class="field-label">' + esc(t("editLatest")) + '</p><p>' + esc(latest.title || "") + '</p>' +
+      '<p class="transcript">' + esc(latest.transcript || "") + '</p>' +
+      '<div class="detail-actions"><button type="button" class="chip-btn" id="editKeepDraftBtn">' +
+      esc(t("editKeepDraft")) + '</button><button type="button" class="chip-btn" id="editUseSavedBtn">' +
+      esc(t("editUseSaved")) + '</button></div></div>';
+    $("#editKeepDraftBtn").onclick = () => resolveConflict(true);
+    $("#editUseSavedBtn").onclick = () => resolveConflict(false);
+  };
+  cancel.addEventListener("click", () => {
+    if (!saving && (!conflict || window.confirm(t("editDiscard")))) $("#editBox").innerHTML = "";
+  });
+  form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const title = $("#editTitle").value.trim();
-    const transcript = $("#editText").value.trim();
+    const title = titleInput.value.trim(), transcript = textInput.value.trim();
     const msg = $("#detailMsg");
+    if (!transcript || saving || conflict || !stillEditing()) return;
+    setBusy(true);
     try {
       if (e.is_local) {
         const list = localEntries().map((x) =>
@@ -3309,22 +3466,38 @@ function showEditForm(e) {
             : x);
         saveLocalEntries(list);
       } else {
+        if (typeof base.revision !== "number") { msg.textContent = t("editReload"); return; }
+        const patch = { expected_revision: base.revision };
+        if (transcript !== (base.transcript || "").trim()) patch.transcript = transcript;
+        if (title && (title !== (base.title || "") || patch.transcript)) patch.title = title;
         await apiJSON("/api/entries/" + encodeURIComponent(e.id), {
           method: "PATCH", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title, transcript }),
-        }, 20000);
+          body: JSON.stringify(patch),
+        }, 45000);
       }
+      if (!stillEditing()) return;
       toast(t("editDone")); state.letter = null;
       resetLetterAudio();
       $("#letterBody").hidden = true; $("#letterEmpty").hidden = false;
       await loadEntries();
       if (e.is_local && !state.backendDown) await syncLocalEntries();
+      if (!stillEditing()) return;
       renderAll();
       if (state.entries.some((x) => String(x.id) === String(e.id))) openEntry(e.id);
       else closeEntry();
-    } catch (err) { msg.textContent = t("genericError") + " [" + err.message + "]"; }
+    } catch (err) {
+      if (!stillEditing()) return;
+      const latest = err.detail && err.detail.code === "edit_conflict" && err.detail.current;
+      if (err.status === 409 && latest && String(latest.id) === String(e.id) && typeof latest.revision === "number") {
+        msg.textContent = "";
+        showConflict(latest);
+      } else {
+        msg.textContent = err.status === 428 ? t("editReload") : t("genericError") + " [" + err.message + "]";
+      }
+    } finally { if (stillEditing()) setBusy(false); }
   });
 }
+
 async function armDelete(e, btn) {
   if (!btn.classList.contains("armed")) {
     btn.classList.add("armed"); btn.textContent = t("deleteArm");

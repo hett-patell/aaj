@@ -27,7 +27,7 @@ import {
   loadJSON,
   setChosenVoice,
   isValidDeviceId,
-  getLocalEntries,
+  getLocalEntries, getPendingDeletionIds, getDeletedClientIds,
   VOICES,
 } from "../utils/storage";
 import { chunkSrc, pickRecorderMime } from "../utils/audio";
@@ -52,7 +52,10 @@ export const SettingsPage: React.FC = () => {
     removeSarvamKey,
     deleteAllLocalAndRemote,
     restoreDeviceId,
-    pendingAudioCount,
+    diarySessionEpoch,
+    diaryTransitionBusy,
+    identityPersisted,
+    pendingAudioCount, pendingDeletionCount, refreshEntries,
     showToast,
     openPrivacyModal,
     installAvailable,
@@ -74,14 +77,19 @@ export const SettingsPage: React.FC = () => {
   const [reminderMsg, setReminderMsg] = useState("");
   const [soundsOn, setSoundsOn] = useState(isSoundEnabled);
 
-  const [deviceCode, setDeviceCode] = useState(getDeviceId);
+  const deviceCode = getDeviceId();
   const [copied, setCopied] = useState(false);
   const [showDeviceCode, setShowDeviceCode] = useState(false);
   const [restoreInput, setRestoreInput] = useState("");
   const [restoreMsg, setRestoreMsg] = useState("");
 
-  const [deleteArmed, setDeleteArmed] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState<{owner: string; epoch: number} | null>(null);
+  const deleteArmed = deleteConfirmation?.owner === deviceCode && deleteConfirmation.epoch === diarySessionEpoch;
+  useEffect(() => {
+    setDeleteConfirmation(null);
+    setShowDeviceCode(false);
+    setCopied(false);
+  }, [diarySessionEpoch, deviceCode]);
 
   const handleSaveSarvamKey = async () => {
     const cleaned = sarvamKeyInput.trim();
@@ -139,9 +147,17 @@ export const SettingsPage: React.FC = () => {
 
   const handleExport = async (format: "md" | "json") => {
     const owner = getDeviceId();
+    // A server-side export can still contain a remotely committed lost-response
+    // note or a letter derived from it until its deletion is acknowledged.
+    if(getPendingDeletionIds(owner).length){showToast(t("deleteExportPending"));return;}
+    const deleted=new Set(getDeletedClientIds(owner));
+    const marker=JSON.stringify([...deleted].sort());
     try {
-      const result = await prepareDiaryExport(format, entries, getLocalEntries(), aajApi.exportBlob);
+      const result = await prepareDiaryExport(format, entries.filter(e=>!e.client_id || !deleted.has(e.client_id)), getLocalEntries(owner), aajApi.exportBlob);
       if (getDeviceId() !== owner) return;
+      if(getPendingDeletionIds(owner).length || marker!==JSON.stringify(getDeletedClientIds(owner).sort())){
+        showToast(t("deleteExportPending"));return;
+      }
       if (!result) { showToast(t("exportUnavailable")); return; }
       const url = URL.createObjectURL(result.blob);
       const a = document.createElement("a");
@@ -205,6 +221,10 @@ export const SettingsPage: React.FC = () => {
   };
 
   const handleRestoreCode = async () => {
+    if (diaryTransitionBusy) return;
+    // A restore attempt always disarms an earlier destructive confirmation.
+    setDeleteConfirmation(null);
+    setRestoreMsg("");
     const trimmed = restoreInput.trim();
     if (!isValidDeviceId(trimmed)) {
       setRestoreMsg(t("recoveryBad"));
@@ -214,27 +234,30 @@ export const SettingsPage: React.FC = () => {
     if (trimmed !== getDeviceId() && unsynced > 0 && !window.confirm(t("recoveryKeepQueue"))) {
       return;
     }
-    try { await restoreDeviceId(trimmed); } catch { setRestoreMsg(t("recoveryStoreFailed")); return; }
-    setDeviceCode(trimmed);
+    try {
+      if (!await restoreDeviceId(trimmed)) return;
+    } catch (err) {
+      setRestoreMsg(err instanceof Error ? err.message : t("recoveryStoreFailed"));
+      return;
+    }
     setShowDeviceCode(false);
     setRestoreInput("");
     setRestoreMsg(t("refreshed"));
   };
 
   const handleDeleteAll = async () => {
+    if (diaryTransitionBusy || !identityPersisted) return;
     if (!deleteArmed) {
-      setDeleteArmed(true);
+      setDeleteConfirmation({ owner: deviceCode, epoch: diarySessionEpoch });
       return;
     }
-    setDeleting(true);
+    const confirmation = deleteConfirmation;
+    setDeleteConfirmation(null);
     try {
-      await deleteAllLocalAndRemote();
-      setDeleteArmed(false);
+      await deleteAllLocalAndRemote(confirmation.owner, confirmation.epoch);
       showToast(t("deleteAllDone"));
     } catch (err) {
       showToast(err instanceof Error ? err.message : t("deleteAllFailed"));
-    } finally {
-      setDeleting(false);
     }
   };
 
@@ -402,6 +425,13 @@ export const SettingsPage: React.FC = () => {
             {t("exportBody")}
           </p>
         </div>
+        {pendingDeletionCount>0 && (
+          <div role="status" className="rounded-xl border p-3 text-sm space-y-2" style={{borderColor:"var(--border)",color:"var(--ink-soft)"}}>
+            <p>{t("deletePending")}</p>
+            <button type="button" onClick={()=>void refreshEntries()}
+              className="font-semibold underline" style={{color:"var(--ink)"}}>{t("deleteRetry")}</button>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2.5">
           <button
             type="button"
@@ -423,7 +453,10 @@ export const SettingsPage: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => printDiaryEntries(entries, lang)}
+            onClick={() => {
+              const deleted=new Set(getDeletedClientIds());
+              printDiaryEntries(entries.filter(e=>!e.client_id || !deleted.has(e.client_id)),lang);
+            }}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium border cursor-pointer"
             style={{ borderColor: "var(--border)", color: "var(--ink)" }}
           >
@@ -638,6 +671,7 @@ export const SettingsPage: React.FC = () => {
             autoComplete="off"
             spellCheck={false}
             aria-label={t("recoveryImportPh")}
+            disabled={diaryTransitionBusy}
             value={restoreInput}
             onChange={(e) => setRestoreInput(e.target.value)}
             placeholder={t("recoveryImportPh")}
@@ -647,7 +681,8 @@ export const SettingsPage: React.FC = () => {
           <button
             type="button"
             onClick={handleRestoreCode}
-            className="h-10 px-4 rounded-xl text-xs font-semibold border cursor-pointer"
+            disabled={diaryTransitionBusy}
+            className="h-10 px-4 rounded-xl text-xs font-semibold border cursor-pointer disabled:opacity-50 disabled:cursor-default"
             style={{ borderColor: "var(--border)", color: "var(--accent)" }}
           >
             {t("recoveryRestore")}
@@ -697,9 +732,9 @@ export const SettingsPage: React.FC = () => {
         </p>
         <button
           type="button"
-          disabled={deleting}
+          disabled={diaryTransitionBusy || !identityPersisted}
           onClick={handleDeleteAll}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold border cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-semibold border cursor-pointer disabled:opacity-50 disabled:cursor-default"
           style={{
             borderColor: "var(--record)",
             backgroundColor: deleteArmed ? "var(--record)" : "transparent",

@@ -139,7 +139,7 @@ def test_all_frontend_api_routes_wired_and_working(client):
     res_patch = client.patch(
         f"/api/entries/{entry_id}",
         headers=headers,
-        json={"transcript": "Met Maa for ginger tea in the evening.", "language": "en-IN"},
+        json={"transcript": "Met Maa for ginger tea in the evening.", "language": "en-IN", "expected_revision": 0},
     )
     assert res_patch.status_code == 200
 
@@ -291,7 +291,9 @@ def test_batch2_offline_queue_invariants():
     remote_delete = delete_all.index("await aajApi.deleteAllEntries()")
     assert owner_bound < remote_delete < delete_all.index("await wipeLocalDiary(owner)")
     assert remote_delete < delete_all.index("clearLetterReceipts(false, owner)")
-    assert "finally" not in delete_all
+    # Finally only releases the session-operation lock; it never erases local work.
+    assert "finally { finishDiaryTransition(); }" in delete_all
+    assert "wipeLocalDiary" not in delete_all.split("finally",1)[1].split("},",1)[0]
 
     audio_ts = (src / "utils" / "audio.ts").read_text(encoding="utf-8")
     assert "MAX_DICTATE_SECONDS = 29" in audio_ts

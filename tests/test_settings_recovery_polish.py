@@ -15,5 +15,6 @@ def test_settings_recovery_code_masked_and_copy_remains_available():
     assert 'aria-labelledby="settingsAboutTitle"' in page
     for path in (ROOT / "frontend/src/data/i18n").glob("*.ts"):
         text = path.read_text()
-        for key in ("recoveryShow", "recoveryHide", "settingsSourceCode"):
+        for key in ("recoveryShow", "recoveryHide", "settingsSourceCode", "recoveryStorageBlocked",
+                    "recoveryRetryStorage", "recoveryCodeStored", "recoveryDiscardDraft", "recoveryWaitForSave"):
             assert f'{key}: "' in text, path

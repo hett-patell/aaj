@@ -792,20 +792,20 @@ export const LetterPage: React.FC = () => {
               </span>
             )}
             <p className="text-sm sm:text-base leading-relaxed" style={{ color: "var(--ink)" }}>
-              {askResult.no_match ? t("askNoMatch") : askResult.degraded ? t("keywordEvidence") : askResult.answer}
+              {askResult.no_match ? t("askNoMatch") : askResult.degraded ? t("keywordEvidence") : t("selectedEvidence")}
             </p>
             {askResult.citations && askResult.citations.length > 0 && (
-              <div className="pt-2 border-t flex flex-wrap gap-2" style={{ borderColor: "var(--border)" }}>
+              <div className="pt-2 border-t grid gap-2" style={{ borderColor: "var(--border)" }}>
                 {askResult.citations.map((c) => (
                   <button
                     key={`${c.entry_id}-${c.quote}`}
                     type="button"
                     onClick={() => openEntryModal(c.entry_id,c.quote)}
-                    className="px-3 py-1 rounded-full text-xs font-medium border cursor-pointer hover:underline"
+                    className="px-4 py-3 rounded-xl text-left border cursor-pointer hover:underline"
                     style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--accent)" }}
                   >
-                    {c.quote && <span className="block">“{c.quote}”</span>}
-                    {fmtDate(c.entry_date, lang, { day: "numeric", month: "short", year: "numeric" })} {c.title ? `— ${c.title}` : ""}
+                    <span className="block text-xs font-semibold mb-1">{fmtDate(c.entry_date, lang, { day: "numeric", month: "short", year: "numeric" })}</span>
+                    {c.quote && <span className="block text-sm leading-relaxed" style={{ color: "var(--ink)" }}>“{c.quote}”</span>}
                   </button>
                 ))}
               </div>

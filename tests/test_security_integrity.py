@@ -259,6 +259,7 @@ def test_ffmpeg_timeout_terminates_child_process(tmp_path, monkeypatch):
 def test_quota_atomic_across_multiple_processes(tmp_path):
     """Multiple independent OS processes sharing SQLite cannot exceed GLOBAL_DAILY_CAP."""
     db_file = tmp_path / "multi-worker.db"
+    app_mod.storage.provision_new(db_file, app_mod._ensure_schema, app_mod._restrict_sqlite_permissions)
     ctx = multiprocessing.get_context("spawn")
     workers = 4
     barrier = ctx.Barrier(workers)
@@ -481,6 +482,7 @@ def test_ffmpeg_blocks_playlists_and_enforces_protocol_format_whitelists(
     async def fail_stt(*args, **kwargs):
         raise AssertionError("Sarvam must not be called on playlist payloads")
 
+    original_ffmpeg = sarvam_client._ffmpeg
     monkeypatch.setattr(sarvam_client, "_ffmpeg", fail_ffmpeg)
     monkeypatch.setattr(sarvam_client, "_saaras_once", fail_stt)
 
@@ -518,7 +520,7 @@ def test_ffmpeg_blocks_playlists_and_enforces_protocol_format_whitelists(
     assert seen_args[1].index("-format_whitelist") < split_in_idx
 
     # Real _ffmpeg invocation must strip SARVAM_API_KEY and use isolated cwd
-    monkeypatch.undo()
+    monkeypatch.setattr(sarvam_client, "_ffmpeg", original_ffmpeg)
     monkeypatch.setenv("SARVAM_API_KEY", "super-secret-live-key")
     monkeypatch.setattr(shutil, "which", lambda _exe: sys.executable)
 

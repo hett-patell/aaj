@@ -2,18 +2,18 @@
 /* Aaj offline shell. Bump VERSION with every deploy cache-bust so old
    shells are deleted on activate. API calls are never cached (diary
    data must stay fresh/private); navigations are network-first. */
-const VERSION = "aaj-20261229-v17";
+const VERSION = "aaj-20261229-v18";
 const CORE_SHELL = [
   "./",
   "./index.html",
   "./landing.html",
-  "./landing.css?v=20261229-v17",
-  "./landing.js?v=20261229-v17",
-  "./boot.js?v=20261229-v17",
-  "./styles.css?v=20261229-v17",
-  "./app.js?v=20261229-v17",
-  "./logo-nav.png?v=20261229-v17",
-  "./logo.png?v=20261229-v17",
+  "./landing.css?v=20261229-v18",
+  "./landing.js?v=20261229-v18",
+  "./boot.js?v=20261229-v18",
+  "./styles.css?v=20261229-v18",
+  "./app.js?v=20261229-v18",
+  "./logo-nav.png?v=20261229-v18",
+  "./logo.png?v=20261229-v18",
   "./manifest.webmanifest",
   "./icon.svg",
 ];

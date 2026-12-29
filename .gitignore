@@ -21,3 +21,7 @@ recordings/
 .venv-test/
 .pytest_cache/
 frontend/tsconfig.tsbuildinfo
+
+# SQLite deployment identity and startup lock files
+*.identity
+*.identity.lock
