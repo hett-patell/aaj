@@ -48,6 +48,19 @@ Both HTML hashes and the worker version should match the candidate. Health is a 
 
 Perform live provider and physical-device acceptance on the actual staged deployment before claiming live capture or playback. Never exhaust production quota for a test, disable protections or clear another visitor's storage.
 
+## Cloudflare Worker
+
+The `aaj` Worker serves the built React app at [aaj.networkshard.com](https://aaj.networkshard.com/) and forwards `/api` and `/health` over HTTPS to the existing FastAPI service at `arm.kingfisher-typhon.ts.net`. Keep that service running with its persistent volume and ffmpeg. Provider secrets stay on the backend. The two sites share the database, but browsers keep device IDs and offline queues separately for each origin. Use the recovery code to open an existing diary on the new domain.
+
+After verifying the backend and building the release as above, run these commands from the repository root with a Cloudflare account authorized for the Worker and custom domain.
+
+```sh
+npx wrangler@4.177.0 deploy --dry-run
+npx wrangler@4.177.0 deploy
+```
+
+The Worker deployment updates the frontend and routing only. Record the Worker version for rollback. Check the public homepage, **Open Aaj**, the direct `/#/today` link, and `/health`. The browser selects the landing page for a bare visit because URL fragments never reach the Worker. Cloudflare can inject a browser check with a per-response nonce into HTML, so compare the deployed assets and service worker against the release and account for that script when comparing HTML.
+
 ## Rollback
 
 Pause writes before switching versions. Keep the failed release's receipt and a non-sensitive symptom. Return the service to the preserved known-good application **and its complete compiled assets**, with the same persistent binding and intended identity. Verify the prior receipt, health and a synthetic write/read.

@@ -594,7 +594,7 @@ export const LetterPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => printWeeklyLetter(letterText, t("letterMeta", { n: letterCount }), lang)}
+                onClick={() => printWeeklyLetter(letterText, letterRange, letterCount, lang, hasOnlySamples)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium border cursor-pointer"
                 style={{ borderColor: "var(--border)", color: "var(--ink)" }}
               >

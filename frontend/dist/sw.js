@@ -3,36 +3,36 @@
    BUILD_ASSETS (see vite.config.ts), so every deploy replaces the old shell.
    API calls are never cached (diary data must stay fresh/private);
    navigations are network-first. */
-const VERSION = "aaj-20261228-v20-5da17668";
+const VERSION = "aaj-20261228-v20-5fc3abf3";
 const BUILD_ASSETS = [
-  "./assets/CalendarPage-DVutMCNv.js",
-  "./assets/DiaryApp-DokRF8Vf.js",
-  "./assets/InsightsPage-DLe1OcpL.js",
+  "./assets/CalendarPage-DYFKXf9r.js",
+  "./assets/DiaryApp-DlMtg4XS.js",
+  "./assets/InsightsPage-e0cfDSH_.js",
   "./assets/LandingPage-B2inJSdF.css",
-  "./assets/LandingPage-DGLGv3-F.js",
-  "./assets/LetterPage-Bqn98-fh.js",
-  "./assets/PersonPage-DqminG39.js",
-  "./assets/SettingsPage-BnT6SKA9.js",
+  "./assets/LandingPage-C31Bl4-G.js",
+  "./assets/LetterPage-BwwdqWuj.js",
+  "./assets/PersonPage-CgNKoxqu.js",
+  "./assets/SettingsPage-DuEAYgPw.js",
   "./assets/bn-B3JRMHzq.js",
-  "./assets/drag-measure-CNJLsTdI.js",
+  "./assets/drag-measure-CFLjBknP.js",
   "./assets/gu-D_L7OiK6.js",
   "./assets/hi-Bxv9Y4_p.js",
   "./assets/icons-D3Phi9m1.js",
-  "./assets/index--0qz6qyw.css",
-  "./assets/index-Dgs3Ps5M.js",
+  "./assets/index-DcSr8sa5.css",
+  "./assets/index-e18n3L35.js",
   "./assets/kn-uup_IQWM.js",
-  "./assets/layout-fetched-CGgwYIP4.js",
-  "./assets/measure-DrGF9iIA.js",
-  "./assets/memoryLens-3FZRMI5S.js",
+  "./assets/layout-fetched-Bl6hu3fW.js",
+  "./assets/measure-BNbqLRHm.js",
+  "./assets/memoryLens-4SyN70jp.js",
   "./assets/ml-BtDd_1Ht.js",
   "./assets/mr-uW0EumPg.js",
   "./assets/od-CTyceIvC.js",
   "./assets/pa-DGOHbc1H.js",
   "./assets/react-D3pa7RM3.js",
-  "./assets/shareCard-DXG7W-Mf.js",
+  "./assets/shareCard-Bh4nofKT.js",
   "./assets/ta-uGq1s7BE.js",
   "./assets/te-BXH-A82r.js",
-  "./assets/useTheme-C7cs3BJ2.js"
+  "./assets/useTheme-CGEWYWtO.js"
 ];
 const CORE_SHELL = [
   "./",

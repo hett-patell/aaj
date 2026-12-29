@@ -7,6 +7,11 @@ import { getStoredLang } from "./utils/storage";
 import "./styles/app.css";
 import "./styles/visual.css";
 
+// The server never sees diary fragments such as /#/today. Give a bare visit
+// the landing path before rendering so Open Aaj makes a full page navigation.
+if ((location.pathname === "/" || location.pathname === "/index.html") && !location.hash) {
+  history.replaceState(history.state, "", "/landing" + location.search);
+}
 const landing = /^\/landing(\.html)?$/.test(window.location.pathname);
 
 const render = () =>

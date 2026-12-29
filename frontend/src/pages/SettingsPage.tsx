@@ -45,6 +45,8 @@ export const SettingsPage: React.FC = () => {
     health,
     hasSarvamKey,
     hasSamples,
+    hasOnlySamples,
+    loadingEntries,
     clearSamples,
     restoreSamples,
     ensurePrivacy,
@@ -453,15 +455,21 @@ export const SettingsPage: React.FC = () => {
           </button>
           <button
             type="button"
+            disabled={loadingEntries || diaryTransitionBusy}
             onClick={() => {
-              const deleted=new Set(getDeletedClientIds());
-              printDiaryEntries(entries.filter(e=>!e.client_id || !deleted.has(e.client_id)),lang);
+              if (getPendingDeletionIds(getDeviceId()).length) {
+                showToast(t("deleteExportPending"));
+                return;
+              }
+              const deleted = new Set(getDeletedClientIds());
+              const visible = entries.filter(e => !e.client_id || !deleted.has(e.client_id));
+              if (!printDiaryEntries(visible, lang, hasOnlySamples)) showToast(t("calEmptyAll"));
             }}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-medium border cursor-pointer"
             style={{ borderColor: "var(--border)", color: "var(--ink)" }}
           >
             <Printer className="w-4 h-4" />
-            {t("exportPdf")}
+            {t("exportPdf")}{hasOnlySamples && " · " + t("sampleTag")}
           </button>
         </div>
       </section>

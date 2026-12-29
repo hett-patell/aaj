@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://arm.kingfisher-typhon.ts.net"><strong>Try the live demo</strong></a>
+  <a href="https://aaj.networkshard.com/"><strong>Try the live demo</strong></a>
   &nbsp;·&nbsp;
   <a href="https://x.com/hett_pxtell/status/2136402963300290611">Watch the demo</a>
   &nbsp;·&nbsp;
@@ -36,7 +36,7 @@ Aaj turns that thought into a diary entry with your original transcript, a title
 
 ## A judge's first two minutes
 
-Open the [landing page](https://arm.kingfisher-typhon.ts.net/landing). In **Try sample Ask**, search **Rohan** and open the dated original, then try **Cleopatra**: Aaj should return no evidence rather than invent a memory. **Preview sample letter** uses the same two bundled examples. Both are local, not demonstrations of a live Sarvam call.
+Open the [landing page](https://aaj.networkshard.com/). In **Try sample Ask**, search **Rohan** and open the dated original, then try **Cleopatra**: Aaj should return no evidence rather than invent a memory. **Preview sample letter** uses the same two bundled examples. Both are local, not demonstrations of a live Sarvam call.
 
 In a separate demo diary, record a real synthetic code-mixed note, ask about something only you just introduced, and open its precise source. If recording is unavailable, type instead and keep the fallback label visible.
 

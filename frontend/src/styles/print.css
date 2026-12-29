@@ -1,0 +1,98 @@
+.print-area { display: none; }
+
+@media print {
+  @page {
+    margin: 17mm 19mm 22mm;
+    @bottom-left {
+      content: "Aaj";
+      color: #24584b;
+      font: italic 12pt Georgia, serif;
+    }
+    @bottom-right {
+      content: counter(page) "   /   " counter(pages);
+      color: #485e56;
+      font: 9pt sans-serif;
+    }
+  }
+
+  html:root, html body {
+    color-scheme: light;
+    background: white;
+    min-height: 0;
+  }
+  body::before, body > :not(#printArea) { display: none !important; }
+  #printArea {
+    display: block;
+    color: #242d28;
+    font: 12pt/1.64 var(--font-serif);
+    overflow-wrap: anywhere;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .print-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 5mm;
+    border-bottom: 1.5pt solid #24584b;
+    padding-bottom: 5mm;
+    margin-bottom: 8mm;
+    break-inside: avoid;
+    break-after: avoid;
+  }
+  .print-sunrise { width: 32%; flex: none; }
+  .print-heading h1 {
+    color: #194b3e;
+    font: 500 27pt/1.18 var(--font-serif);
+    text-wrap: balance;
+  }
+  .print-meta, .print-people, .print-entry time {
+    color: #52635b;
+    font: 500 9pt/1.55 var(--font-sans);
+  }
+  .print-meta { margin-top: 2.5mm; }
+  .print-entry {
+    position: relative;
+    padding-left: 31mm;
+    min-height: 17mm;
+  }
+  .print-entry + .print-entry {
+    margin-top: 5mm;
+    border-top: .65pt solid #c4cec7;
+    padding-top: 5mm;
+  }
+  .print-entry time {
+    position: absolute;
+    left: 0;
+    width: 25mm;
+    color: #80531e;
+    text-align: center;
+  }
+  .print-entry time strong {
+    display: block;
+    font: 500 23pt/1.1 var(--font-serif);
+    font-variant-numeric: lining-nums;
+  }
+  .print-entry h2 {
+    color: #194b3e;
+    font: 500 16pt/1.32 var(--font-serif);
+    margin-bottom: 2mm;
+    break-after: avoid;
+  }
+  .print-transcript, .print-letter p {
+    white-space: pre-wrap;
+    orphans: 3;
+    widows: 3;
+  }
+  .print-people { margin-top: 2mm; break-before: avoid; }
+  .print-letter {
+    max-width: 143mm;
+    margin: 11mm auto 0;
+    font-size: 13.5pt;
+    line-height: 1.78;
+  }
+  .print-letter p + p { margin-top: 4mm; }
+  .print-letter p:first-child { color: #194b3e; break-after: avoid; }
+  .print-letter p:last-of-type { break-before: avoid; }
+  .print-fleuron { width: 29mm; margin: 9mm auto 0; break-before: avoid; }
+}
