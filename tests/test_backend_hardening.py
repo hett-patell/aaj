@@ -638,8 +638,10 @@ def test_delete_all_race_prevents_resurrection_of_derived_rows(client, device_a,
     monkeypatch.setattr(app_mod.sarvam_client, "chat_json", racing_chat)
     monkeypatch.setattr(app_mod.sarvam_client, "speak_bulbul", fake_speak)
     lr = client.post("/api/letter", json={"lang": "en-IN"}, headers=device_a)
-    assert lr.status_code == 200
+    assert lr.status_code == 409
+    assert "A warm week." not in lr.text
     with closing(app_mod._db()) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM weekly_letters WHERE device_id=?", (dev,)).fetchone()[0] == 0
         assert conn.execute(
             "SELECT COUNT(*) FROM letter_cache WHERE cache_key LIKE ?", (f"{dev}:%",)
         ).fetchone()[0] == 0

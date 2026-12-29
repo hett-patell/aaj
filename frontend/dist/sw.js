@@ -3,36 +3,36 @@
    BUILD_ASSETS (see vite.config.ts), so every deploy replaces the old shell.
    API calls are never cached (diary data must stay fresh/private);
    navigations are network-first. */
-const VERSION = "aaj-20261228-v20-25516066";
+const VERSION = "aaj-20261228-v20-b09ba7fe";
 const BUILD_ASSETS = [
-  "./assets/CalendarPage-DvOS79IM.js",
-  "./assets/DiaryApp-Dj_MBaGI.js",
-  "./assets/InsightsPage-DFyI3Egj.js",
+  "./assets/CalendarPage-BBPDwpwX.js",
+  "./assets/DiaryApp-CIb-UDV7.js",
+  "./assets/InsightsPage-BSFYyAG-.js",
   "./assets/LandingPage-B2inJSdF.css",
-  "./assets/LandingPage-CAGpSs-P.js",
-  "./assets/LetterPage-BFNNaGYV.js",
-  "./assets/PersonPage-Bc4PANzv.js",
-  "./assets/SettingsPage-ChovNehm.js",
-  "./assets/bn-CjVrc92X.js",
-  "./assets/drag-measure-ae7pbUYO.js",
-  "./assets/gu-B0nYyo5c.js",
-  "./assets/hi-DA2O3t-8.js",
+  "./assets/LandingPage-yJRVBGSp.js",
+  "./assets/LetterPage-CgmJ42sB.js",
+  "./assets/PersonPage-eNpIIDfh.js",
+  "./assets/SettingsPage-C1usVltL.js",
+  "./assets/bn-BdYAiWFC.js",
+  "./assets/drag-measure-DVV8PSeY.js",
+  "./assets/gu-BNw81rjg.js",
+  "./assets/hi-BA1VIt4T.js",
   "./assets/icons-D3Phi9m1.js",
-  "./assets/index-B8jGOK-K.js",
   "./assets/index-Bu1tM_HS.css",
-  "./assets/kn-BpIywmbM.js",
-  "./assets/layout-fetched-DG-JPoBU.js",
-  "./assets/measure-l7w8bqbR.js",
-  "./assets/memoryLens-DVJGx5d_.js",
-  "./assets/ml-DfGWA05m.js",
-  "./assets/mr-Dn5oHPm5.js",
-  "./assets/od-YQ08qXdl.js",
-  "./assets/pa-DhSe8WcG.js",
+  "./assets/index-CWLWzH57.js",
+  "./assets/kn-DcpCIMhC.js",
+  "./assets/layout-fetched-B2W5OPnR.js",
+  "./assets/measure-DEEzi5Vn.js",
+  "./assets/memoryLens-m48zA7QS.js",
+  "./assets/ml-BLxj-6ay.js",
+  "./assets/mr-CRMogtIp.js",
+  "./assets/od-7kaHVt_2.js",
+  "./assets/pa-ByYB1Zik.js",
   "./assets/react-D3pa7RM3.js",
-  "./assets/shareCard-B3fJV8Ba.js",
-  "./assets/ta-BmxIn4FN.js",
-  "./assets/te-Bhu52BcO.js",
-  "./assets/useTheme-CCiseZ8s.js"
+  "./assets/shareCard-Bb4LkJPl.js",
+  "./assets/ta-CnK-y-_C.js",
+  "./assets/te-ker4iY2-.js",
+  "./assets/useTheme-CxD1IlfE.js"
 ];
 const CORE_SHELL = [
   "./",
@@ -53,57 +53,48 @@ const OPTIONAL_ICONS = [
   "./icon-maskable-512.png",
 ];
 
-self.addEventListener("install", (e) => {
-  e.waitUntil(
-    caches.open(VERSION).then(async (cache) => {
-      // "reload" skips the HTTP cache, which could still hold the previous index.html.
-      await cache.addAll(CORE_SHELL.map((url) => new Request(url, { cache: "reload" })));
-      await cache.addAll(BUILD_ASSETS);
-      await Promise.allSettled(OPTIONAL_ICONS.map((url) => cache.add(url)));
-    }).then(() => self.skipWaiting())
-  );
+// A worker may share its origin with other apps. CacheStorage is origin-wide,
+// so own only versioned Aaj shells, never arbitrary responses or diary data.
+const IS_AAJ_SHELL = /^aaj-\d{8}-v\d+(?:-[0-9a-f]{8})?$/;
+const PUBLIC_FILES = new Set([...CORE_SHELL, ...OPTIONAL_ICONS, ...BUILD_ASSETS].map(path => new URL(path, self.registration.scope).href));
+const NAV_PATHS = new Set(["/", "/index.html", "/landing", "/landing.html"]);
+
+self.addEventListener("install", e => {
+  e.waitUntil(caches.open(VERSION).then(async cache => {
+    // Install one complete release before activation. Do not fill an old shell
+    // from newer HTML during fetch: the matching JS may not exist offline.
+    const reload = path => new Request(path, {cache: "reload"});
+    await cache.addAll([...CORE_SHELL, ...BUILD_ASSETS].map(reload));
+    await Promise.allSettled(OPTIONAL_ICONS.map(path => cache.add(reload(path))));
+    await self.skipWaiting();
+  }));
 });
 
-self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+self.addEventListener("activate", e => {
+  e.waitUntil(caches.keys()
+    .then(keys => Promise.all(keys.filter(key => key !== VERSION && IS_AAJ_SHELL.test(key))
+      .map(key => caches.delete(key))))
+    .then(() => self.clients.claim()));
 });
 
-self.addEventListener("fetch", (e) => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname === "/health") return;
-  if (e.request.mode === "navigate") {
-    e.respondWith(
-      fetch(e.request)
-        .then((res) => {
-          // Every page is the same index.html; keep the newest for offline use.
-          if (res.ok && (res.headers.get("content-type") || "").includes("text/html")) {
-            const copy = res.clone();
-            e.waitUntil(caches.open(VERSION).then((c) => c.put("./index.html", copy)));
-          }
-          return res;
-        })
-        .catch(() => caches.match("./index.html"))
-    );
+self.addEventListener("fetch", e => {
+  const request = e.request;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin ||
+      url.pathname === "/api" || url.pathname.startsWith("/api/") || url.pathname === "/health") return;
+
+  if (request.mode === "navigate") {
+    if (!NAV_PATHS.has(url.pathname)) return;
+    e.respondWith(fetch(request).catch(async () => {
+      const cache = await caches.open(VERSION);
+      return (await cache.match("./index.html")) || Response.error();
+    }));
     return;
   }
-  const hashed = url.pathname.startsWith("/assets/") || url.search.includes("v=");
-  const store = (res) => {
-    if (res.ok) {
-      const copy = res.clone();
-      caches.open(VERSION).then((c) => c.put(e.request, copy));
-    }
-    return res;
-  };
-  if (hashed) {
-    e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then(store)));
-  } else {
-    e.respondWith(fetch(e.request).then(store).catch(() => caches.match(e.request)));
-  }
+  if (!PUBLIC_FILES.has(url.href)) return;
+  // This release already installed its shell and hashed chunks as a unit.
+  // Misses (e.g. optional icons) can use the network without mutating it.
+  e.respondWith(caches.open(VERSION).then(async cache => (await cache.match(request)) || fetch(request)));
 });
 
 self.addEventListener("notificationclick", (e) => {

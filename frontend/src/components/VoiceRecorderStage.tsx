@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Camera,
   Check,
@@ -39,7 +39,7 @@ import {
   type RecordingResult,
 } from "../utils/audio";
 import { generateUuid } from "../utils/storage";
-import type { DictateCorrection, PhotoPreviewResponse } from "../types/aaj";
+import type { PhotoPreviewResponse } from "../types/aaj";
 
 type CaptureTab = "none" | "type" | "dictate" | "photo" | "dub";
 type SaveStep = null | "listening" | "understanding" | "saved";
@@ -70,7 +70,7 @@ export const VoiceRecorderStage: React.FC = () => {
     ensurePrivacy,
     refreshEntries, applyDiaryWrite,
     showToast,
-    submitRecording,
+    submitRecording, captureDraft,
     saveLocalOfflineEntry,
     fetchGeneration,
     recordingSignal,
@@ -88,25 +88,18 @@ export const VoiceRecorderStage: React.FC = () => {
   const micBusyRef = useRef(false);
   const mountedRef = useRef(true);
 
+  const draftState = useSyncExternalStore(captureDraft.subscribe, captureDraft.read, captureDraft.read);
+  const { text: typedText, devaLang, saving: savingTyped, cleanCopy, corrections: dictateCorrections, note: dictateNote } = draftState;
+
   // Secondary capture tray
-  const [activeTab, setActiveTab] = useState<CaptureTab>("none");
-  const [otherWaysOpen, setOtherWaysOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<CaptureTab>(() => captureDraft.hasWork() ? "type" : "none");
+  const [otherWaysOpen, setOtherWaysOpen] = useState(captureDraft.hasWork);
 
-  // Typed entry state
-  const [typedText, setTypedText] = useState("");
-  const [devaLang, setDevaLang] = useState("hi-IN");
-  const [savingTyped, setSavingTyped] = useState(false);
-
-  // Dictate clean copy state
+  // Dictation output shares the typed draft.
   const [dictating, setDictating] = useState(false);
-  const [cleanCopy, setCleanCopy] = useState("");
-  const [dictateNote, setDictateNote] = useState("");
-  const [dictateCorrections, setDictateCorrections] = useState<DictateCorrection[]>([]);
   const [dictateMsg, setDictateMsg] = useState("");
   const [dictateElapsed, setDictateElapsed] = useState(0);
   const [dictateBusy, setDictateBusy] = useState(false);
-  // True while the box holds words that came from Dictate.
-  const [fromDictate, setFromDictate] = useState(false);
   const dictateRecRef = useRef<ActiveRecording | null>(null);
 
   // Photo OCR state
@@ -136,6 +129,17 @@ export const VoiceRecorderStage: React.FC = () => {
   const dictateEnabled = health?.features?.dictate !== false;
   const photoEnabled = health?.features?.document_ai !== false;
   const micDisabled = micStarting || saveStep === "understanding" || dictating || dictateBusy;
+
+  // These two captures are component-local. Never silently abandon an unfinished dictation
+  // or reviewed OCR. The main mic deliberately auto-finishes on in-app navigation instead.
+  const warnCaptureLeave = dictating || dictateBusy || photoReading || Boolean(photoPreview);
+  const warnTabClose = warnCaptureLeave || recording || micStarting;
+  useEffect(() => {
+    if (!warnTabClose) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [warnTabClose]);
 
   // 7-day rhythm strip (trailing 7 diary days ending today)
   const rhythmDays = useMemo(() => {
@@ -252,55 +256,45 @@ export const VoiceRecorderStage: React.FC = () => {
     };
   }, []);
 
-  const clearTyped = () => {
-    setTypedText("");
-    clearDictated();
-  };
-
-  const clearDictated = () => {
-    setFromDictate(false);
-    setCleanCopy("");
-    setDictateCorrections([]);
-    setDictateNote("");
-  };
-
   const handleTypedSubmit = async (ev: React.FormEvent) => {
     ev.preventDefault();
-    const text = typedText.trim();
-    if (!text || savingTyped) return;
+    const submitted = captureDraft.read();
+    const text = submitted.text.trim();
+    if (!text || submitted.saving) return;
     ensurePrivacy(async () => {
-      setSavingTyped(true);
+      const ticket = captureDraft.begin(submitted);
+      if (!ticket) return;
+      let saved = false;
       const draft = {
-        language: typedEntryLanguage(text, devaLang),
-        clean_copy: cleanCopy.trim() || undefined,
-        clean_corrections: cleanCopy.trim() ? dictateCorrections : [],
-        source: fromDictate ? ("dictate" as const) : ("text" as const),
+        language: typedEntryLanguage(text, submitted.devaLang),
+        clean_copy: submitted.cleanCopy.trim() || undefined,
+        clean_corrections: submitted.cleanCopy.trim() ? submitted.corrections : [],
+        source: submitted.fromDictate ? ("dictate" as const) : ("text" as const),
         client_id: generateUuid(),
         written_at: new Date().toISOString(),
         entry_date: diaryDate(0),
       };
       try {
         const delete_generation = await fetchGeneration();
+        if (!captureDraft.isCurrent(ticket)) return;
         await applyDiaryWrite(()=>aajApi.createTextEntry({transcript:text,...draft,delete_generation}));
-        clearTyped();
-        setActiveTab("none");
+        if (!captureDraft.isCurrent(ticket)) return;
+        saved = true;
         playSaveChime();
-        await refreshEntries();
         showToast(t("entrySaved") || "Saved to today's diary");
+        await refreshEntries();
       } catch (err) {
+        if (!captureDraft.isCurrent(ticket)) return;
         if (!isTransientError(err)) {
-          // The server refused it; queueing would only fail again. Keep the text to fix.
           showToast(errorMessage(err, t("genericError")));
         } else if (saveLocalOfflineEntry(text, draft)) {
-          // Same client_id, so if the first attempt did arrive the sync is a no-op.
-          clearTyped();
-          setActiveTab("none");
+          saved = true;
           showToast(t("savedOnPhone"));
         } else {
-          showToast("This device is out of storage, so your note is still in the box. Please retry.");
+          showToast(t("captureStorageFull"));
         }
       } finally {
-        setSavingTyped(false);
+        if (captureDraft.finish(ticket, saved) && saved && mountedRef.current) setActiveTab("none");
       }
     });
   };
@@ -313,6 +307,7 @@ export const VoiceRecorderStage: React.FC = () => {
       setDictateMsg(t("noAudio"));
       return;
     }
+    const epoch = captureDraft.epoch;
     setDictateBusy(true);
     setDictateMsg(t("dictateProcessing"));
     try {
@@ -322,18 +317,16 @@ export const VoiceRecorderStage: React.FC = () => {
       const data = await aajApi.dictateAudio(form);
       // Exact words go in the box. Without them the edited text is only a draft to check.
       const exact = data.verbatim_available;
-      setTypedText(exact ? data.transcript : data.clean_copy);
-      setCleanCopy(exact ? data.clean_copy : "");
-      setDictateCorrections(exact ? data.corrections : []);
-      setDictateNote(
-        !exact
-          ? data.degraded || t("dictateDegraded")
-          : data.degraded
-          ? t("dictateDegraded")
-          : t("dictateNote")
-      );
-      if (data.language === "hi-IN" || data.language === "mr-IN") setDevaLang(data.language);
-      setFromDictate(true);
+      if (epoch !== captureDraft.epoch || captureDraft.read().saving) return;
+      if (captureDraft.hasWork() && (!mountedRef.current || !window.confirm(t("dictateReplaceDraft")))) return;
+      captureDraft.edit({
+        text: exact ? data.transcript : data.clean_copy,
+        cleanCopy: exact ? data.clean_copy : "",
+        corrections: exact ? data.corrections : [],
+        note: !exact ? data.degraded || t("dictateDegraded") : data.degraded ? t("dictateDegraded") : t("dictateNote"),
+        devaLang: data.language === "mr-IN" ? "mr-IN" : "hi-IN",
+        fromDictate: true,
+      });
       setDictateMsg("");
       setActiveTab("type");
     } catch (err) {
@@ -519,9 +512,10 @@ export const VoiceRecorderStage: React.FC = () => {
     <section
       className="capture-stage rounded-3xl border surface-sheet"
       aria-labelledby="todayTitle"
+      data-capture-leave={warnCaptureLeave ? t("captureLeave") : undefined}
       data-busy={
         micStarting || recording || saveStep === "understanding" || dictating || dictateBusy ||
-        photoReading || photoSaving || photoPreview !== null || dubBusy
+        savingTyped || photoReading || photoSaving || photoPreview !== null || dubBusy
       }
     >
       {/* Top date + greeting + streak */}
@@ -851,11 +845,10 @@ export const VoiceRecorderStage: React.FC = () => {
               rows={3}
               maxLength={4000}
               aria-label={t("typedLabel")}
-              value={typedText}
+              value={typedText} readOnly={savingTyped}
               onChange={(e) => {
-                setTypedText(e.target.value);
-                // An emptied box is a new note: don't attach the old clean copy to it.
-                if (!e.target.value.trim()) clearDictated();
+                const text = e.target.value;
+                captureDraft.edit({ text, ...(text.trim() ? {} : { cleanCopy: "", corrections: [], note: "", fromDictate: false }) });
               }}
               onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); void handleTypedSubmit(e as unknown as React.FormEvent); } }}
               placeholder={t("typedPlaceholder")}
@@ -870,8 +863,8 @@ export const VoiceRecorderStage: React.FC = () => {
                 </label>
                 <select
                   id="devanagariLangSelect"
-                  value={devaLang}
-                  onChange={(e) => setDevaLang(e.target.value)}
+                  value={devaLang} disabled={savingTyped}
+                  onChange={(e) => captureDraft.edit({ devaLang: e.target.value })}
                   className="rounded-lg border px-2.5 py-1 text-sm"
                   style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink)" }}
                 >
@@ -895,8 +888,8 @@ export const VoiceRecorderStage: React.FC = () => {
                 <textarea
                   rows={2}
                   aria-label={t("cleanCopyLabel")}
-                  value={cleanCopy}
-                  onChange={(e) => setCleanCopy(e.target.value)}
+                  value={cleanCopy} readOnly={savingTyped}
+                  onChange={(e) => captureDraft.edit({ cleanCopy: e.target.value })}
                   className="w-full rounded-xl border p-3 text-sm"
                   style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink)" }}
                 />
@@ -1023,7 +1016,7 @@ export const VoiceRecorderStage: React.FC = () => {
                   rows={5}
                   maxLength={4000}
                   aria-label={t("photoPreviewLabel")}
-                  value={photoEditText}
+                  value={photoEditText} readOnly={photoSaving}
                   onChange={(e) => setPhotoEditText(e.target.value)}
                   className="w-full rounded-xl border p-3 text-sm leading-relaxed"
                   style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink)" }}

@@ -47,9 +47,38 @@ export function isValidDeviceId(id: unknown): id is string {
 }
 
 let memoryDeviceId = "";
+// An unowned legacy queue must never be claimed by a newly generated/restored diary.
+export function legacyQueueOwner(): string | null {
+  const key = "aaj_legacy_queue_owner_v2";
+  try {
+    const bound = localStorage.getItem(key);
+    if (bound !== null) return isValidDeviceId(bound) ? bound : null;
+    const id = [loadJSON<string>("aaj_device_id",""),loadJSON<string>("bol_device_id","")].find(isValidDeviceId);
+    localStorage.setItem(key, id ?? "unassigned");
+    return id ?? null;
+  } catch { return null; }
+}
+export function diaryStorageKey(key: string, owner = getDeviceId()) { return key + ":" + owner; }
+function readDiaryValue<T>(key: string, fallback: T, owner=getDeviceId(), migrate?: (value:T)=>T): T {
+  const scoped=diaryStorageKey(key,owner);
+  try {
+    let raw=localStorage.getItem(scoped);
+    if (raw!==null) return JSON.parse(raw) as T;
+    if (legacyQueueOwner()!==owner) return fallback;
+    raw=localStorage.getItem(key);
+    if (raw===null) return fallback;
+    const old=JSON.parse(raw) as T;
+    const value=migrate ? migrate(old) : old;
+    if (saveJSON(scoped,value)) { try { localStorage.removeItem(key); } catch { /* scoped value wins */ } }
+    return value;
+  } catch { return fallback; }
+}
+export function setSamplesCleared(value:boolean) { return saveJSON(diaryStorageKey("aaj_sample_cleared"),value); }
+export function samplesCleared() { return readDiaryValue<boolean>("aaj_sample_cleared",false)===true; }
 
 export function getDeviceId(): string {
   if (memoryDeviceId) return memoryDeviceId;
+  legacyQueueOwner();
   let id = loadJSON<string>("aaj_device_id", "");
   if (!isValidDeviceId(id)) id = loadJSON<string>("bol_device_id", "");
   if (!isValidDeviceId(id)) id = generateUuid();
@@ -61,8 +90,9 @@ export function getDeviceId(): string {
 export function setDeviceId(next: string): void {
   const trimmed = next.trim();
   if (!isValidDeviceId(trimmed)) throw new Error("Invalid device id");
+  legacyQueueOwner();
+  if (!saveJSON("aaj_device_id", trimmed)) throw new Error("Could not save recovery code.");
   memoryDeviceId = trimmed;
-  saveJSON("aaj_device_id", trimmed);
 }
 
 export function getStoredLang(): UiLang {
@@ -76,11 +106,17 @@ export function getStoredTheme(): ThemePref {
 }
 
 export function getLocalEntries(): DiaryEntry[] {
-  return loadJSON<DiaryEntry[]>("aaj_local_entries", []);
+  if (hasPendingLocalWipe()) return [];
+  // v1 never recorded the diary owner. Even with a previous identity on disk
+  // require the normal explicit restore/sync consent before uploading old text.
+  const items=readDiaryValue<DiaryEntry[]>("aaj_local_entries",[],getDeviceId(),
+    rows=>Array.isArray(rows) ? rows.map(e=>({...e, delete_generation:undefined})) : []);
+  return Array.isArray(items) ? items : [];
 }
 
 export function saveLocalEntries(list: DiaryEntry[]): boolean {
-  return saveJSON("aaj_local_entries", list);
+  if (hasPendingLocalWipe()) return false;
+  return saveJSON(diaryStorageKey("aaj_local_entries"), list);
 }
 
 const GENERATION_KEY = "aaj_delete_generation";
@@ -100,19 +136,26 @@ export function rememberGeneration(generation: number | undefined): void {
   saveJSON(GENERATION_KEY, { device: getDeviceId(), generation });
 }
 
-export function setPendingLocalWipe(on: boolean): void {
-  if (on) saveJSON(PENDING_WIPE_KEY, true);
-  else {
-    try {
-      localStorage.removeItem(PENDING_WIPE_KEY);
-    } catch {
-      // ignore
-    }
-  }
+const inMemoryWipes=new Set<string>();
+export function setPendingLocalWipe(on:boolean,owner=getDeviceId()): boolean {
+  if(on) inMemoryWipes.add(owner);
+  const ok=saveJSON(diaryStorageKey(PENDING_WIPE_KEY,owner),on);
+  if(!on && ok) inMemoryWipes.delete(owner);
+  return ok;
 }
-
-export function hasPendingLocalWipe(): boolean {
-  return Boolean(loadJSON<boolean>(PENDING_WIPE_KEY, false));
+export function hasPendingLocalWipe(owner=getDeviceId()): boolean {
+  return inMemoryWipes.has(owner) || readDiaryValue<boolean>(PENDING_WIPE_KEY,false,owner)===true;
+}
+/** Synchronous pre-dispatch test: no await may separate this check from the request. */
+export function canSendRecording(owner: string, epoch: number, currentEpoch: number): boolean {
+  return owner === getDeviceId() && epoch === currentEpoch && !hasPendingLocalWipe(owner);
+}
+export function clearLocalEntries(owner:string): boolean {
+  try {
+    localStorage.removeItem(diaryStorageKey("aaj_local_entries",owner));
+    if(legacyQueueOwner()===owner) localStorage.removeItem("aaj_local_entries");
+    return true;
+  } catch { return false; }
 }
 
 export const VOICES = ["priya", "ishita", "ritu", "kavya", "ratan", "shubh"] as const;

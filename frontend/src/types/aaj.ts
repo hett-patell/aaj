@@ -70,6 +70,9 @@ export interface InsightsResponse {
 }
 
 export interface LetterResponse {
+  saved?: boolean;
+  saved_at?: string;
+  local_preview?: boolean;
   letter: string;
   entry_count: number;
   not_enough?: boolean;

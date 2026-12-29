@@ -33,6 +33,26 @@ jobs:
           npm ci
           npm run build
 
+      - name: Validate the checked-in release bundle
+        run: |
+          python tools/release_receipt.py --landing-weight
+          changes="$(git status --porcelain=v1 --untracked-files=all -- frontend/dist)"
+          if [ -n "$changes" ]; then
+            printf '%s\n' "frontend/dist differs from the lockfile build. Run npm ci and npm run build in frontend, then commit the complete dist." "$changes"
+            exit 1
+          fi
+
+      - name: Enable the real Chromium diary regressions
+        run: |
+          python -m pip install -r tests/browser/requirements.txt
+          browser="$(command -v google-chrome || command -v chromium || true)"
+          if [ -z "$browser" ]; then
+            python -m playwright install --with-deps chromium
+            browser="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          fi
+          test -x "$browser"
+          printf 'AAJ_BROWSER_BIN=%s\nAAJ_TEST_CHROMIUM=%s\n' "$browser" "$browser" >> "$GITHUB_ENV"
+
       - name: Run test suite
         run: python -m pytest tests/ -q
 

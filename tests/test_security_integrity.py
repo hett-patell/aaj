@@ -23,6 +23,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def _quota_worker(db_path: str, barrier, idx: int, out_queue) -> None:
     """Independent OS process hitting the same SQLite DB concurrently."""
+    # spawn starts a new interpreter; parent pytest fixtures do not cross the process boundary.
+    from tests.conftest import install_mock_http
+    install_mock_http(pytest.MonkeyPatch())  # isolated for the lifetime of this child
     os.environ["AAJ_DB_PATH"] = db_path
     os.environ["AAJ_SEED_PATH"] = str(Path(db_path).parent / "no-seed.json")
     os.environ["SARVAM_API_KEY"] = "test-key-not-real"

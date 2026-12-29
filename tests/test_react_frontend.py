@@ -267,7 +267,7 @@ def test_batch1_frontend_invariants():
 
     ctx_tsx = (src / "context" / "AajContext.tsx").read_text(encoding="utf-8")
     assert "aaj_privacy_accepted" in ctx_tsx and "aaj_privacy_ok" in ctx_tsx
-    assert "aaj_sample_cleared" in ctx_tsx
+    assert "samplesCleared()" in ctx_tsx and "setSamplesCleared" in ctx_tsx
     assert "hasSamples" in ctx_tsx
 
     settings_tsx = (src / "pages" / "SettingsPage.tsx").read_text(encoding="utf-8")
@@ -286,7 +286,11 @@ def test_batch2_offline_queue_invariants():
 
     ctx_tsx = (src / "context" / "AajContext.tsx").read_text(encoding="utf-8")
     delete_all = ctx_tsx.split("const deleteAllLocalAndRemote", 1)[1].split("useCallback", 2)[1]
-    assert delete_all.index("aajApi.deleteAllEntries()") < delete_all.index("wipeLocalDiary()")
+    # Capture the original owner before the await; never wipe the session opened meanwhile.
+    owner_bound = delete_all.index("getDeviceId()")
+    remote_delete = delete_all.index("await aajApi.deleteAllEntries()")
+    assert owner_bound < remote_delete < delete_all.index("await wipeLocalDiary(owner)")
+    assert remote_delete < delete_all.index("clearLetterReceipts(false, owner)")
     assert "finally" not in delete_all
 
     audio_ts = (src / "utils" / "audio.ts").read_text(encoding="utf-8")

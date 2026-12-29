@@ -95,6 +95,8 @@ Aaj uses nine Sarvam products live, each for a specific part of the experience. 
 
 Diary text is treated as data, never instructions. Model output is JSON-only, schema-validated, and checked before it reaches the interface. A local heuristic fallback handles invalid analysis output.
 
+**Where weekly letters go.** A completed personal letter is saved as text in your diary for its Monday–Sunday week and language. Open **Letter → Saved letters** to read it again, even with a fresh browser and your recovery code. Reopening does not regenerate the letter or call Sarvam. Read-aloud audio is temporary; text is saved even if speech fails. Editing or deleting a source removes its week's saved reflections; deleting the diary removes all letters. JSON and Markdown exports include them. Sample and offline templates are marked as previews: the device can reopen them while their source entries remain unchanged, but they are not synced to your personal letter history.
+
 ## Privacy, plainly
 
 A diary is personal. Here's what happens to your data:

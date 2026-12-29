@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import {canSendRecording, getDeviceId, setDeviceId, legacyQueueOwner, saveLocalEntries, getLocalEntries, clearLocalEntries, hasPendingLocalWipe, setPendingLocalWipe, setSamplesCleared, samplesCleared} from "../frontend/src/utils/storage.ts";
+import {prepareDiaryExport} from "../frontend/src/utils/diaryExport.ts";
+const a="11111111-1111-4111-8111-111111111111", b="22222222-2222-4222-8222-222222222222";
+const m=new Map();let refuse=false;
+globalThis.localStorage={getItem:k=>m.get(k)??null,setItem:(k,v)=>{if(refuse)throw Error("quota");m.set(k,v)},removeItem:k=>m.delete(k)};
+m.set("aaj_device_id",JSON.stringify(a));m.set("aaj_local_entries",JSON.stringify([{id:"legacy",transcript:"old queue",delete_generation:0}]));
+m.set("aaj_sample_cleared","true");
+assert.equal(getDeviceId(),a);assert.equal(legacyQueueOwner(),a);
+assert.equal(getLocalEntries()[0].id,"legacy");assert.equal(getLocalEntries()[0].delete_generation,undefined);assert.equal(samplesCleared(),true);
+saveLocalEntries([{id:"pA",transcript:"A"}]);setDeviceId(b);assert.deepEqual(getLocalEntries(),[]);assert.equal(samplesCleared(),false);
+saveLocalEntries([{id:"pB",transcript:"B"}]);setSamplesCleared(true);setDeviceId(a);assert.equal(getLocalEntries()[0].id,"pA");
+setPendingLocalWipe(true,a);assert.equal(getLocalEntries().length,0);setDeviceId(b);assert.equal(getLocalEntries()[0].id,"pB");
+assert.equal(hasPendingLocalWipe(b),false);clearLocalEntries(a);setPendingLocalWipe(false,a);
+refuse=true;assert.throws(()=>setDeviceId(a));assert.equal(getDeviceId(),b);
+refuse=false;setDeviceId(a);assert.deepEqual(getLocalEntries(),[]);
+assert.equal(canSendRecording(a,5,5),true);
+assert.equal(canSendRecording(a,5,6),false);
+assert.equal(canSendRecording(b,5,5),false);
+setPendingLocalWipe(true,a);assert.equal(canSendRecording(a,5,5),false);setPendingLocalWipe(false,a);
+const row=(id,text,client_id=id)=>({id,transcript:text,client_id,entry_date:"2026-12-29",created_at:"2026-12-29T12:00Z",is_local:true});
+const cached=row("cached","cached note"); cached.is_local=false;
+const p=row("local-N","pending note");const dup=row("local-D","confirmed note","cd");
+const sample={...row("-1","example only"),is_sample:true,is_local:false};
+const doc={app:"Aaj",entries:[{id:5,client_id:"cd",date:"2026-12-29",transcript:"confirmed note",title:"Confirmed"}],weekly_letters:[{week_start:"2026-12-28",week_end:"2027-01-03",lang:"hi",letter:"Dear you, letters stay."}]};
+for(const format of ["json","md"]){
+ const result=await prepareDiaryExport(format,[sample,cached],[p,dup],async f=>{assert.equal(f,"json");return new Blob([JSON.stringify(doc)])});
+ const full=await result.blob.text();assert.equal(result.partial,false);assert.ok(full.includes("Dear you, letters stay."));assert.ok(full.includes("pending note"));
+ assert.equal(full.split("confirmed note").length,2);assert.ok(!full.includes("example only"));
+ const offline=await prepareDiaryExport(format,[sample,cached],[p],async()=>{throw Error("offline")});
+ assert.equal(offline.partial,true);assert.ok((await offline.blob.text()).includes("cached note"));assert.ok((await offline.blob.text()).includes("pending note"));
+ assert.equal(await prepareDiaryExport(format,[sample],[],async()=>{throw Error("offline")}),null);
+}

@@ -83,6 +83,8 @@ SEGMENT_SECONDS = 25  # REST limit is 30s; keep headroom
 MAX_AUDIO_SECONDS = 150  # hard cap above frontend 120s limit (timer jitter headroom)
 MAX_DECODED_WAV_BYTES = (MAX_AUDIO_SECONDS + 3) * 16000 * 2 + 4096
 TTS_CHUNK_CHARS = 900
+# A different language/mode/model cannot resolve authentication, credits or rate limits.
+_PROVIDER_REFUSALS = frozenset({401, 402, 403, 429})
 
 # Strictly allow browser-recorded/uploaded audio containers; disallow playlists
 # (hls, dash, concat, sdp) and network protocols to prevent SSRF via ffmpeg.
@@ -224,6 +226,8 @@ async def verify_api_key(timeout: float = 10.0) -> tuple[bool, str]:
             return True, "Sarvam AI key verified."
         if resp.status_code in (401, 403):
             return False, "Sarvam AI rejected this API key. Check that it is active in dashboard.sarvam.ai."
+        if resp.status_code == 402:
+            return False, "Sarvam reports that this account is out of credits. Check Billing in the Sarvam dashboard."
         if resp.status_code == 429:
             return True, "Sarvam AI recognized this key, though it is currently rate-limited."
         return False, f"Sarvam AI returned status {resp.status_code} while checking the key."
@@ -414,7 +418,7 @@ async def _saaras_once(key, audio_bytes, filename, content_type, mode,
     log.info("stt mode=%s lang=%s file=%s bytes=%s status=%s",
              mode, language_code, filename, len(audio_bytes), resp.status_code)
     if resp.status_code >= 400:
-        if resp.status_code in (401, 403, 429):
+        if resp.status_code in _PROVIDER_REFUSALS:
             _LAST_NON_RETRYABLE_STATUS.set(resp.status_code)
         log.warning("stt error status=%s bytes=%s", resp.status_code, len(resp.content))
         return None
@@ -517,7 +521,7 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
                 got = None
             if got:
                 return got, (mode, lang)
-            if _LAST_NON_RETRYABLE_STATUS.get() in (401, 403, 429):
+            if _LAST_NON_RETRYABLE_STATUS.get() in _PROVIDER_REFUSALS:
                 break
         log.warning("stt segment failed bytes=%s", len(blob))
         return None, None
@@ -540,7 +544,7 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
         log.warning("stt incomplete transcript: segment %s/%s failed",
                     first_idx + 1, len(pieces))
         status=_LAST_NON_RETRYABLE_STATUS.get()
-        return {"provider_status":status} if status in (401,403,429) else None
+        return {"provider_status":status} if status in _PROVIDER_REFUSALS else None
     results_by_idx[first_idx] = first_got
     if winner:
         ladder = [winner] + [x for x in _STT_LADDER if x != winner]
@@ -556,7 +560,7 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
 
         for idx, got, status in await asyncio.gather(*(_run_rest(i) for i in speech_indices[1:])):
             results_by_idx[idx] = got
-            if not got and status in (401,403,429): refusal=refusal or status
+            if not got and status in _PROVIDER_REFUSALS: refusal=refusal or status
 
     failed = [i + 1 for i in speech_indices if not results_by_idx.get(i)]
     if failed:
@@ -634,7 +638,7 @@ async def chat_json(system: str, user: str, max_tokens: int = 900) -> dict | Non
                     },
                     timeout=_CHAT_TIMEOUT,
                 )
-                if resp.status_code in (401, 403, 429):
+                if resp.status_code in _PROVIDER_REFUSALS:
                     log.warning("chat failed model=%s status=%s", model, resp.status_code)
                     return None
                 resp.raise_for_status()
@@ -723,7 +727,7 @@ async def speak_bulbul(text: str, language_code: str = "en-IN",
         except Exception as exc:
             log.warning("tts failed lang=%s err=%s",
                         language_code, type(exc).__name__)
-            return audios  # partial audio beats none
+            return []  # a prefix must not pass as a complete recording
         audio = None
         if isinstance(payload, dict):
             lst = payload.get("audios")
@@ -732,7 +736,7 @@ async def speak_bulbul(text: str, language_code: str = "en-IN",
             elif isinstance(payload.get("audio"), str):
                 audio = payload["audio"]
         if not audio:
-            return audios
+            return []
         if not bypass_cache:
             _TTS_CACHE[cache_key] = audio
             _TTS_CACHE.move_to_end(cache_key)
@@ -1100,12 +1104,12 @@ def _prism_choice(answers, question_id: str, criteria: dict) -> dict | None:
         return None
     choice = answer.get("choice")
     probabilities = answer.get("probabilities")
-    if choice not in criteria or not isinstance(probabilities, dict):
+    if not isinstance(choice, str) or choice not in criteria or not isinstance(probabilities, dict):
         return None
     clean = {}
     for option in criteria:
         value = probabilities.get(option)
-        if isinstance(value, (int, float)) and 0.0 <= float(value) <= 1.0:
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1:
             clean[option] = float(value)
     if choice not in clean:
         return None
@@ -1213,7 +1217,10 @@ async def dub_create(src_lang: str, target_lang: str) -> dict | None:
         async with _http_client() as client:
             resp = await client.post(
                 f"{BASE_URL}/dubbing/jobs", headers=_headers(key),
-                json={"src_lang": src_lang, "target_langs": [target_lang],
+                # Only the Dubbing API uses or-IN; other Sarvam APIs and
+                # Aaj use od-IN for Odia.
+                json={"src_lang": "or-IN" if src_lang == "od-IN" else src_lang,
+                      "target_langs": ["or-IN" if target_lang == "od-IN" else target_lang],
                       "export_options": ["audio", "srt"],
                       "voice_cloning": True, "num_speakers": 1,
                       "register": "modern-colloquial",
@@ -1330,11 +1337,17 @@ async def dub_status(job_id: str) -> dict | None:
             if live.status_code != 200:
                 return None
             live_data = _dub_data(live.json())
-            status_val = str(live_data.get("status") or "unknown")
+            status_val = str(live_data.get("status") or "unknown").strip().lower()
+            # Adapt the upstream lifecycle to Aaj's existing terminal states.
+            # A partially failed pipeline can still have a completed audio export.
+            status_val = {"partial_failure": "partially_completed", "deleted": "failed"}.get(
+                status_val, status_val)
             out = {"status": status_val,
                    "progress": live_data.get("progress"),
                    "downloads": []}
-            if status_val.lower() not in ("completed", "partially_completed"):
+            if status_val == "failed":
+                out["error"] = "This dubbing job did not complete. No audio is available."
+            if status_val not in ("completed", "partially_completed"):
                 return out
             exports = await client.get(
                 f"{BASE_URL}/dubbing/jobs/{jid}/export-status",
@@ -1344,13 +1357,22 @@ async def dub_status(job_id: str) -> dict | None:
             items = raw.get("data") if isinstance(raw, dict) else raw
             if isinstance(items, dict):
                 items = items.get("exports") or []
+            audio_states = []
             for e in items or []:
-                if isinstance(e, dict) and e.get("status") == "completed" \
+                if not isinstance(e, dict):
+                    continue
+                if e.get("export_type") == "audio":
+                    audio_states.append(e.get("status"))
+                if e.get("status") == "completed" \
                         and _is_safe_storage_url(str(e.get("download_url") or "")):
                     out["downloads"].append({
-                        "target_language": e.get("target_language"),
+                        "target_language": "od-IN" if e.get("target_language") == "or-IN" else e.get("target_language"),
                         "export_type": e.get("export_type"),
                         "download_url": e["download_url"]})
+            # Export status is independent of pipeline success. Only "failed"
+            # is terminal here: the provider can initially return no exports.
+            if audio_states and all(state in ("failed", "cancelled", "canceled") for state in audio_states):
+                out.update(status="failed", error="Sarvam could not export the dubbed audio.")
         return out
     except Exception:
         log.warning("dub status failed", exc_info=False)

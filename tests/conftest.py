@@ -17,8 +17,7 @@ os.environ.pop("DEMO_KILL_SWITCH", None)
 from server import app as app_mod  # noqa: E402
 
 
-@pytest.fixture(autouse=True)
-def only_mock_http(monkeypatch):
+def install_mock_http(monkeypatch):
     """No default HTTP transport, proxy, hostname resolution or real provider in tests."""
     monkeypatch.setattr(app_mod.sarvam_client,"BASE_URL","https://fixture.invalid")
     def deny(self, request):
@@ -33,6 +32,11 @@ def only_mock_http(monkeypatch):
         kwargs["trust_env"]=False
         original(self,*args,**kwargs)
     monkeypatch.setattr(httpx.AsyncClient,"__init__",local_only)
+
+
+@pytest.fixture(autouse=True)
+def only_mock_http(monkeypatch):
+    install_mock_http(monkeypatch)
 
 
 @pytest.fixture()

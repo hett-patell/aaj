@@ -9,6 +9,7 @@ import { aajApi, ApiError, errorMessage, isTransientError } from "../api/client"
 import {
   clearSarvamApiKey,
   generateUuid,
+  canSendRecording, getDeviceId, clearLocalEntries, samplesCleared, setSamplesCleared,
   getKnownGeneration,
   getLocalEntries,
   getSarvamApiKey,
@@ -23,8 +24,10 @@ import {
 } from "../utils/storage";
 import { idbAll, idbClear, idbDelete, idbPut, type PendingAudioRecord } from "../utils/idb";
 import { MIN_BLOB_BYTES, MIN_REC_MS, type RecordingResult } from "../utils/audio";
+import { CaptureDraft, guardDraftUnload } from "../utils/captureDraft";
 import { DiarySnapshot } from "../utils/diarySnapshot";
 import { diaryDate } from "../utils/dates";
+import { clearLetterReceipts } from "../utils/letterReceipts";
 import { clearPrintArea } from "../utils/print";
 import { canInstall, promptInstall, startServiceWorker, subscribeInstall } from "../utils/pwa";
 import { checkReminder } from "../utils/reminder";
@@ -42,6 +45,7 @@ export interface RecordingOutcome {
 }
 
 interface AajContextValue {
+  captureDraft: CaptureDraft;
   lang: UiLang;
   setLang: (next: UiLang) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
@@ -83,10 +87,11 @@ interface AajContextValue {
   deleteAllLocalAndRemote: () => Promise<void>;
   restoreDeviceId: (nextId: string) => Promise<void>;
   clearSamples: () => Promise<void>;
+  restoreSamples: () => Promise<void>;
   /** Null when the browser refused to store it, so the caller must keep the text on screen. */
   saveLocalOfflineEntry: (transcript: string, extra?: Partial<DiaryEntry>) => DiaryEntry | null;
   updateLocalEntry: (id: string, transcript: string, language: string) => boolean;
-  deleteLocalEntry: (id: string) => void;
+  deleteLocalEntry: (id: string) => boolean;
   retryLocalEntry: (id: string) => Promise<void>;
   /** Fresh delete-generation for something the user is saving right now. */
   fetchGeneration: () => Promise<number>;
@@ -111,9 +116,6 @@ function isFlagSet(key: string): boolean {
   }
 }
 
-function isSampleClearedLocal(): boolean {
-  return isFlagSet("aaj_sample_cleared");
-}
 
 function isPrivacyAccepted(): boolean {
   return isFlagSet("aaj_privacy_accepted") || isFlagSet("aaj_privacy_ok");
@@ -136,6 +138,13 @@ function parseHash(): { screen: ScreenName; person: string } {
     return { screen: head as ScreenName, person: "" };
   }
   return { screen: "today", person: "" };
+}
+
+// A typed draft lives in the provider. Only captures that cannot survive this route need a decision.
+function permitCaptureLeave(screen: ScreenName): boolean {
+  if (screen === "today") return true;
+  const message = document.querySelector<HTMLElement>("[data-capture-leave]")?.dataset.captureLeave;
+  return !message || window.confirm(message);
 }
 
 export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -164,6 +173,8 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Bumped whenever the diary is wiped or switched; async work started before must not write after.
   const wipeEpochRef = useRef(0);
   const [snapshot]=useState(()=>new DiarySnapshot());
+  const [captureDraft] = useState(() => new CaptureDraft());
+  useEffect(() => guardDraftUnload(captureDraft), [captureDraft]);
   const syncChainRef = useRef<Promise<void>>(Promise.resolve());
   const retryingRef = useRef(false);
   const inFlightAudioRef = useRef<Set<string>>(new Set());
@@ -209,10 +220,18 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [showToast, tNow]
   );
 
-  // Hash routing
+  // First-party navigation asks before modifying history. Back/forward and direct hash
+  // navigation pass the same guard; restore the previous URL on cancel without firing it twice.
+  const approvedRouteHash = useRef<string | null>(null);
   useEffect(() => {
-    const onHash = () => {
+    const onHash = (event: HashChangeEvent) => {
       const parsed = parseHash();
+      const approved = approvedRouteHash.current === window.location.hash;
+      approvedRouteHash.current = null;
+      if (!approved && !permitCaptureLeave(parsed.screen)) {
+        window.history.replaceState(window.history.state, "", event.oldURL);
+        return;
+      }
       setRoute(parsed.screen);
       setPersonName(parsed.person);
     };
@@ -226,6 +245,8 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ? `#/person/${encodeURIComponent(person)}`
         : `#/${screen}`;
     if (window.location.hash !== targetHash) {
+      if (!permitCaptureLeave(screen)) return;
+      approvedRouteHash.current = targetHash;
       window.location.hash = targetHash;
     } else {
       setRoute(screen);
@@ -235,7 +256,9 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const refreshPendingAudioCount = useCallback(async () => {
-    const all = await idbAll();
+    const owner=getDeviceId(), epoch=wipeEpochRef.current;
+    const all=await idbAll(owner);
+    if(owner!==getDeviceId() || epoch!==wipeEpochRef.current)return;
     setPendingAudioCount(all.filter((r) => !inFlightAudioRef.current.has(r.id)).length);
   }, []);
 
@@ -243,20 +266,20 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
    * Finish an interrupted wipe of on-device recordings. False means old recordings are
    * still there, so nothing may be uploaded from (or added to) the queue yet.
    */
-  const completePendingLocalWipe = useCallback(async (): Promise<boolean> => {
-    if (!hasPendingLocalWipe()) return true;
+  const completePendingLocalWipe = useCallback(async (owner=getDeviceId()): Promise<boolean> => {
+    if (!hasPendingLocalWipe(owner)) return true;
     try {
-      await idbClear();
+      if(!clearLocalEntries(owner))return false;
+      await idbClear(owner);
     } catch {
       return false;
     }
-    setPendingLocalWipe(false);
-    setPendingAudioCount(0);
-    return true;
+    if(owner===getDeviceId())setPendingAudioCount(0);
+    return setPendingLocalWipe(false,owner);
   }, []);
 
   const showSnapshot = useCallback(() => {
-    setEntries(snapshot.visible(getLocalEntries(),isSampleClearedLocal(),embeddedSamples));
+    setEntries(snapshot.visible(getLocalEntries(),samplesCleared(),embeddedSamples));
   },[snapshot]);
   const applyDiaryWrite = useCallback(async (write:()=>Promise<DiaryEntry|{removedId:string}>)=>{
     const epoch=wipeEpochRef.current;
@@ -266,15 +289,20 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     snapshot.confirm(result);showSnapshot();
   },[snapshot,showSnapshot]);
 
-  const wipeLocalDiary = useCallback(async (): Promise<boolean> => {
+  const resetSessionState = useCallback(() => {
     wipeEpochRef.current++;
+    captureDraft.reset();
     snapshot.reset();setEntries([]);setSelection(null);
     generationDeclinedRef.current = false;
-    setPendingLocalWipe(true);
-    saveLocalEntries([]);
+    setPendingAudioCount(0);privacyAfterRef.current=null;setPrivacyOpen(false);
     clearPrintArea();
-    return completePendingLocalWipe();
-  }, [completePendingLocalWipe, snapshot]);
+  }, [snapshot, captureDraft]);
+
+  const wipeLocalDiary = useCallback(async (owner:string): Promise<boolean> => {
+    if (owner===getDeviceId()) resetSessionState();
+    setPendingLocalWipe(true,owner);
+    return completePendingLocalWipe(owner);
+  }, [completePendingLocalWipe, resetSessionState]);
 
   const fetchGeneration = useCallback(async () => {
     const epoch = wipeEpochRef.current;
@@ -379,11 +407,13 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const refreshEntries = useCallback(async () => {
     const ticket=snapshot.startRefresh();setLoadingEntries(true);
     try{
-      await completePendingLocalWipe();if(!snapshot.isCurrent(ticket))return;
-      await syncLocalEntries();if(!snapshot.isCurrent(ticket))return;
+      const ready=await completePendingLocalWipe();if(!snapshot.isCurrent(ticket))return;
+      if(ready) await syncLocalEntries();if(!snapshot.isCurrent(ticket))return;
       const version=snapshot.revision, data=await aajApi.entries();
       if(!snapshot.accept(ticket,version,data.entries||[]))return;
-      rememberGeneration(data.generation);showSnapshot();setOffline(false);
+      rememberGeneration(data.generation);
+      if (typeof data.sample_cleared === "boolean") setSamplesCleared(data.sample_cleared);
+      showSnapshot();setOffline(false);
     }catch{if(snapshot.isCurrent(ticket)){setOffline(true);showSnapshot();}}
     finally{if(snapshot.isCurrent(ticket))setLoadingEntries(false);}
   },[completePendingLocalWipe,showSnapshot,snapshot,syncLocalEntries]);
@@ -434,7 +464,7 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => window.removeEventListener("online", onOnline);
   }, [refreshAll]);
 
-  useEffect(startServiceWorker, []);
+  useEffect(() => startServiceWorker(captureDraft.hasWork), [captureDraft]);
 
   // Nightly reminder, while the app is open or installed and running
   const reminderStateRef = useRef({ entries, loadingEntries });
@@ -486,15 +516,17 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const uploadRecording = useCallback(
-    (rec: PendingAudioRecord, generation: number) =>
-      applyDiaryWrite(() => aajApi.createAudioEntry({
+    async (rec: PendingAudioRecord, generation: number, epoch: number) => {
+      if (!canSendRecording(rec.owner, epoch, wipeEpochRef.current)) throw new ApiError("Diary changed before upload.", 409);
+      return applyDiaryWrite(() => aajApi.createAudioEntry({
         blob: rec.blob,
         duration_ms: rec.durationMs,
         entry_date: rec.entryDate || diaryDate(0),
         client_id: rec.id,
         written_at: rec.writtenAt || new Date(rec.createdAt).toISOString(),
         delete_generation: generation,
-      })),
+      }));
+    },
     [applyDiaryWrite]
   );
 
@@ -510,6 +542,7 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       let generation = getKnownGeneration();
       const rec: PendingAudioRecord = {
         id: generateUuid(),
+        owner: getDeviceId(),
         blob: res.blob,
         durationMs: res.durationMs,
         createdAt: now,
@@ -536,38 +569,38 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           // private mode or quota: the upload below is the only copy
         }
       };
-      const drop = () => idbDelete(rec.id).catch(() => {});
+      const drop = () => idbDelete(rec.id, rec.owner).catch(() => {});
+      const interrupted = async (): Promise<RecordingOutcome> => {
+        if (rec.owner === getDeviceId()) { await drop(); return {status:"discarded"}; }
+        return stored ? {status:"queued", message:t("pendingPriorDiary")} : {status:"discarded"};
+      };
       try {
         await store();
+        if (gone()) return interrupted();
         try {
           generation = await fetchGeneration();
         } catch {
           // offline: keep the last generation we saw
         }
-        if (gone()) {
-          await drop();
-          return { status: "discarded" };
-        }
+        if (gone()) return interrupted();
         if (stored && generation !== rec.generation) {
           rec.generation = generation;
           await store();
+          if (gone()) return interrupted();
         }
         if (generation === undefined) {
           return stored
             ? { status: "queued", message: t("pendingKept") }
             : {status:"rejected",message:t("audioNotStored")};
         }
-        await uploadRecording(rec, generation);
+        await uploadRecording(rec, generation, epoch);
         await drop();
         note({ status: 200, error: "" });
         return { status: "saved" };
       } catch (err) {
         const reason = errorMessage(err, "");
         note({ status: err instanceof ApiError ? err.status : 0, error: reason || "network error" });
-        if (gone()) {
-          await drop();
-          return { status: "discarded" };
-        }
+        if (gone()) return interrupted();
         const status = err instanceof ApiError ? err.status : 0;
         // Silence and oversized clips can never succeed. Anything else is kept.
         if (status === 413 || status === 422) {
@@ -615,18 +648,19 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
       for (const rec of items) {
+        if (gone()) return;
         if (rec.generation === undefined) continue;
         try {
-          await uploadRecording(rec, rec.generation);
+          await uploadRecording(rec, rec.generation, epoch);
           uploaded++;
-          await idbDelete(rec.id).catch(() => {});
+          await idbDelete(rec.id, rec.owner).catch(() => {});
         } catch (err) {
           if (gone()) return;
           problem = errorMessage(err, t("pendingKept"));
           const status = err instanceof ApiError ? err.status : 0;
-          if (isTransientError(err) || status===401 || status===403) break;
+          if (isTransientError(err) || status===401 || status===402 || status===403) break;
           if (status === 413 || status === 422) {
-            await idbDelete(rec.id).catch(() => {});
+            await idbDelete(rec.id, rec.owner).catch(() => {});
           } else if (status === 409) {
             await idbPut({ ...rec, generation: undefined }).catch(() => {});
           }
@@ -654,7 +688,7 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const discardPendingAudio = useCallback(async () => {
     for (const rec of await idbAll()) {
-      if (!inFlightAudioRef.current.has(rec.id)) await idbDelete(rec.id).catch(() => {});
+      if (!inFlightAudioRef.current.has(rec.id)) await idbDelete(rec.id, rec.owner).catch(() => {});
     }
     await refreshPendingAudioCount();
   }, [refreshPendingAudioCount]);
@@ -721,8 +755,9 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteLocalEntry = useCallback(
     (id: string) => {
-      saveLocalEntries(getLocalEntries().filter((e) => e.id !== id));
-      showLocalEntries();
+      const ok=saveLocalEntries(getLocalEntries().filter((e) => e.id !== id));
+      if(ok) showLocalEntries();
+      return ok;
     },
     [showLocalEntries]
   );
@@ -737,30 +772,37 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const deleteAllLocalAndRemote = useCallback(async () => {
     // Remote first. If it fails we throw here, with every unsynced entry still on the device.
+    const owner=getDeviceId();
     const { generation } = await aajApi.deleteAllEntries();
-    const wiped = await wipeLocalDiary();
-    rememberGeneration(generation);
-    await refreshEntries();
+    clearLetterReceipts(false, owner);
+    const wiped = await wipeLocalDiary(owner);
+    if(owner===getDeviceId()){rememberGeneration(generation);await refreshEntries();}
     if (!wiped) throw new Error(t("deleteAllFailed"));
   }, [refreshEntries, t, wipeLocalDiary]);
 
   const restoreDeviceId = useCallback(async (nextId: string) => {
-    // Wipe the previous diary's offline queues BEFORE switching identity. If recordings
-    // can't be cleared yet, the pending-wipe barrier stops them reaching the new diary.
-    await wipeLocalDiary();
-    try { localStorage.removeItem("aaj_sample_cleared"); } catch { /* ignore */ }
-    setDeviceId(nextId);
+    // Switching diaries is not deletion. The former code keeps its own offline work.
+    if(getDeviceId()!==nextId){setDeviceId(nextId);resetSessionState();}
     await refreshAll(true);
-  }, [refreshAll, wipeLocalDiary]);
+  }, [refreshAll, resetSessionState]);
 
   const clearSamples = useCallback(async () => {
-    const epoch=wipeEpochRef.current;
+    const epoch=wipeEpochRef.current, owner=getDeviceId();
     await aajApi.clearSamples();
-    if(epoch!==wipeEpochRef.current)return;
+    clearLetterReceipts(true, owner);
+    if(epoch!==wipeEpochRef.current || getDeviceId()!==owner)return;
     snapshot.hideSamples();setSelection(null);
-    saveJSON("aaj_sample_cleared", true);showSnapshot();
+    setSamplesCleared(true);showSnapshot();
     await refreshEntries();
   }, [refreshEntries,showSnapshot,snapshot]);
+
+  const restoreSamples = useCallback(async () => {
+    const epoch = wipeEpochRef.current;
+    await aajApi.restoreSamples();
+    if (epoch !== wipeEpochRef.current) throw new ApiError("Diary changed.", 409);
+    setSamplesCleared(false);
+    await refreshEntries();
+  }, [refreshEntries]);
 
   const triggerGlobalMic = useCallback(() => {
     // Kept in a ref so the recorder can pick it up even if it only mounts after navigating.
@@ -795,6 +837,7 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [refreshEntries]);
 
   const value: AajContextValue = {
+    captureDraft,
     lang,
     setLang,
     t,
@@ -836,6 +879,7 @@ export const AajProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     deleteAllLocalAndRemote,
     restoreDeviceId,
     clearSamples,
+    restoreSamples,
     saveLocalOfflineEntry,
     updateLocalEntry,
     deleteLocalEntry,

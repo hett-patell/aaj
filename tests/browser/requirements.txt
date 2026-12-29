@@ -1,0 +1,2 @@
+# Browser acceptance tests only; not a runtime dependency.
+playwright==1.62.0
