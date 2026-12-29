@@ -47,7 +47,8 @@ import uuid
 from html import unescape as _html_unescape
 from urllib.parse import quote as _url_quote
 from collections import Counter, OrderedDict
-from contextlib import asynccontextmanager, suppress
+from collections.abc import Callable
+from contextlib import asynccontextmanager, contextmanager, suppress
 from pathlib import Path
 
 import httpx
@@ -156,10 +157,22 @@ async def _http_client():
 
 _REQUEST_API_KEY: ContextVar[str | None] = ContextVar(
     "aaj_request_api_key", default=None)
+_SOURCE_CHECK: ContextVar[Callable[[], bool] | None] = ContextVar(
+    "aaj_source_check", default=None)
 _TTS_BYPASS_CACHE: ContextVar[bool] = ContextVar(
     "aaj_tts_bypass_cache", default=False)
 _LAST_NON_RETRYABLE_STATUS: ContextVar[int | None] = ContextVar(
     "aaj_last_non_retryable_status", default=None)
+
+
+@contextmanager
+def guard_diary_sources(still_current: Callable[[], bool]):
+    """Scope the dispatch check to one operation, including retries and chunks."""
+    token = _SOURCE_CHECK.set(still_current)
+    try:
+        yield
+    finally:
+        _SOURCE_CHECK.reset(token)
 
 
 def set_tts_bypass_cache(flag: bool) -> Token:
@@ -618,9 +631,12 @@ async def chat_json(system: str, user: str, max_tokens: int = 900) -> dict | Non
     key = get_api_key()
     if not key:
         return None
+    still_current = _SOURCE_CHECK.get()
     for model in (CHAT_MODEL, CHAT_FALLBACK_MODEL):
         try:
             async with _http_client() as client:
+                if still_current and not still_current():
+                    return None
                 resp = await client.post(
                     f"{BASE_URL}/v2/chat/completions",
                     headers=_headers(key),
@@ -755,13 +771,16 @@ async def translate_mayura(text: str, source_language_code: str,
     key = get_api_key()
     if not key or not text.strip():
         return "", "fallback"
-    pieces = chunk_text(text[:4000], limit=950)
+    pieces = chunk_text(text, limit=950)
     if not pieces:
         return "", "fallback"
     translated_parts: list[str] = []
+    still_current = _SOURCE_CHECK.get()
     try:
         async with _http_client() as client:
             for piece in pieces:
+                if still_current and not still_current():
+                    return "", "fallback"
                 resp = await client.post(
                     f"{BASE_URL}/translate",
                     headers=_headers(key),

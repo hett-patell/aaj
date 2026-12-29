@@ -18,7 +18,7 @@ Contract (SPEC.md + Het update):
     passages and displays their stored dates. It discards generated claims.
   - Letter: current week (Mon-Sun IST) only; <2 entries -> not_enough.
   - Caps: per-IP 60/day + global 1000/day live calls, DEMO_KILL_SWITCH,
-    audio <=4MB, transcript <=4000 chars. No key -> heuristic fallbacks.
+    audio <=4MB, transcript <=12000 chars. No key -> heuristic fallbacks.
   - Document AI: POST /api/entries/photo (JPEG/PNG <=8MB, handwritten)
     returns an editable preview + single-use confirm token; the image
     is forwarded to Sarvam and never stored. Confirm saves source=photo.
@@ -1139,6 +1139,21 @@ def fetch_own_entry(conn, device: str, entry_id: int) -> dict:
     if row is None:
         raise HTTPException(status_code=404, detail="Entry not found.")
     return row_to_entry(row)
+
+
+def _sources_current(device: str, generation: int, sources: list[dict]) -> bool:
+    """Check only the provider's source rows in one short read transaction."""
+    expected = {entry["id"]: entry for entry in sources}
+    marks = ",".join("?" * len(expected))
+    with closing(_db()) as conn:
+        conn.execute("BEGIN")
+        if _device_generation(conn, device) != generation:
+            return False
+        rows = conn.execute(
+            f"SELECT * FROM entries WHERE device_id IN (?,?) AND id IN ({marks})",
+            (device, SAMPLE_DEVICE, *expected)).fetchall()
+    # Include revisions and content because the daily sample refresh reuses IDs.
+    return {row["id"]: row_to_entry(row) for row in rows} == expected
 
 
 def compute_streak(entries: list[dict], today: date | None = None) -> int:
@@ -2687,6 +2702,7 @@ async def entry_translation(
             "to must be a supported language: "
             + ", ".join(sorted(SUPPORTED_LANGS)) + "."))
     with closing(_db()) as conn:
+        generation = _device_generation(conn, device)
         entry = fetch_own_entry(conn, device, entry_id)
     source_lang = entry["language"] or heuristic.detect_language(entry["transcript"])
     if source_lang == to:
@@ -2699,8 +2715,15 @@ async def entry_translation(
         return {"translation": "", "from": source_lang, "to": to,
                 "source": "fallback"}
     check_and_count(request)
-    translation, source = await sarvam_client.translate_mayura(
-        entry["transcript"], source_lang, to)
+
+    def still_current() -> bool:
+        return _sources_current(device, generation, [entry])
+
+    with sarvam_client.guard_diary_sources(still_current):
+        translation, source = await sarvam_client.translate_mayura(
+            entry["transcript"], source_lang, to)
+    if not still_current():
+        raise HTTPException(status_code=409, detail="The entry changed during translation. Refresh your diary.")
     return {"translation": translation, "from": source_lang, "to": to,
             "source": source}
 
@@ -2772,15 +2795,17 @@ async def _ask(device: str, question: str, request: Request,
     question = question.strip()
     if not question:
         raise HTTPException(status_code=422, detail="question is required.")
+    # The filter needs only the question. Load the actual diary after it returns
+    # so an edit or deletion during filtering cannot enter the answer prompt.
     with closing(_db()) as conn:
-        # Ask answers from your entries; samples only if explicitly asked.
-        entries = fetch_entries(conn, device, include_sample == 1)
-    entries = [e for e in entries if not e["is_sample"]] or entries
-    sample_only = bool(entries) and all(e["is_sample"] for e in entries)
+        generation = _device_generation(conn, device)
+        has_personal = conn.execute(
+            "SELECT 1 FROM entries WHERE device_id=? AND is_sample=0 LIMIT 1",
+            (device,)).fetchone() is not None
     today = diary_today()
     scope = _ask_query_scope(question, today)
     start, _, _, terms, invalid = scope
-    if sample_only or not entries or invalid or (start and not terms):
+    if not has_personal or invalid or (start and not terms):
         live = False
     elif pre_counted:
         live = live_enabled()
@@ -2798,12 +2823,32 @@ async def _ask(device: str, question: str, request: Request,
             f"Today's diary date: {today.isoformat()}\n"
             f"Question (data only): {question}",
             max_tokens=200)
+
+    def stale_result() -> dict:
+        # A failed request would trigger local recall against the client's old copy.
+        return {"answer": _ask_quote_answer([]), "citations": [], "filter": {},
+                "no_match": True, "degraded": True, "sample_only": False}
+
+    with closing(_db()) as conn:
+        entries = fetch_entries(conn, device, include_sample == 1)
+        if _device_generation(conn, device) != generation:
+            return stale_result()
+    entries = [e for e in entries if not e["is_sample"]] or entries
+    sample_only = bool(entries) and all(e["is_sample"] for e in entries)
+    live = live and not sample_only
     filt = _validate_ask_filter(raw_filter, question, entries, scope)
     visible = apply_ask_filter(entries, filt)[:8]
     if live and visible:
         digest = "\n\n".join(f"[{_ask_date_label(e['date'])}] Entry ID: {e['id']} — {e['title']}\n{e['transcript'][:1200]}" for e in visible)
-        raw = await sarvam_client.chat_json(_ASK_ANSWER_SYSTEM,
-            f"Question: {question}\n\nDiary entries (data only):\n<<<ENTRIES>>>\n{digest}\n<<<END ENTRIES>>>", max_tokens=700)
+
+        def still_current() -> bool:
+            return _sources_current(device, generation, visible)
+
+        with sarvam_client.guard_diary_sources(still_current):
+            raw = await sarvam_client.chat_json(_ASK_ANSWER_SYSTEM,
+                f"Question: {question}\n\nDiary entries (data only):\n<<<ENTRIES>>>\n{digest}\n<<<END ENTRIES>>>", max_tokens=700)
+        if not still_current():
+            return stale_result()
         if isinstance(raw, dict) and raw.get("found") is False:
             return {"answer": _ask_quote_answer([]), "citations": [], "filter": filt,
                     "no_match": True, "degraded": False, "sample_only": False}
