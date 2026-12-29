@@ -40,7 +40,7 @@ import type { AskResponse, LetterResponse } from "../types/aaj";
 export const LetterPage: React.FC = () => {
   const { entries, hasOnlySamples, loadingEntries, offline, lang, t, resolvedTheme, openEntryModal, showToast, ensurePrivacy } = useAaj();
 
-  const localOnly=hasOnlySamples || offline || navigator.onLine===false || entries.some(e=>e.is_local);
+  const localOnly=hasOnlySamples || offline || (typeof navigator !== "undefined" && navigator.onLine === false) || entries.some(e=>e.is_local);
   const scope=JSON.stringify(entries.map(e=>[e.id,e.transcript,e.entry_date,e.people,e.themes]));
   const scopeRef=useRef(scope); scopeRef.current=scope;
   const askExamples=hasOnlySamples?Array.from(new Set(entries.flatMap(e=>normTags(e.people).filter(p=>p.quote && e.transcript.includes(p.quote)).map(p=>p.name)))).slice(0,3):[t("askEx1"),t("askEx2"),t("askEx3")];

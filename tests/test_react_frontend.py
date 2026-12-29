@@ -116,9 +116,24 @@ def test_all_frontend_api_routes_wired_and_working(client):
     )
     assert res_letter.status_code == 200
     letter_body = res_letter.json()
-    assert letter_body["not_enough"] is False
-    assert letter_body["letter"]
-    assert letter_body["entry_count"] >= 2
+    # A sample preview must never supply missing personal entries.
+    assert letter_body["not_enough"] is True
+    assert letter_body["letter"] == ""
+    assert letter_body["entry_count"] == 1
+    assert letter_body["sample_only"] is False
+
+    # The diary's explicit "Make letter now" action may use the one real entry.
+    forced_letter = client.post(
+        "/api/letter",
+        headers=headers,
+        json={"lang": "en-IN", "voice": "priya", "force": True, "include_sample": 1},
+    )
+    assert forced_letter.status_code == 200
+    forced_body = forced_letter.json()
+    assert forced_body["not_enough"] is False
+    assert forced_body["letter"]
+    assert forced_body["entry_count"] == 1
+    assert forced_body["sample_only"] is False
 
     # Patch, translate (?to=...), merge ({from, to}), delete single & all
     res_patch = client.patch(
