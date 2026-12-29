@@ -116,6 +116,11 @@ export async function startAudioRecording(options: {
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
 
+  if(document.hidden){
+    stream.getTracks().forEach(track=>track.stop());
+    throw new Error("Return to Aaj and tap the microphone again.");
+  }
+  let stopWatchdog=0;
   let audioCtx: AudioContext | null = null;
   let rafId = 0;
   let tickId = 0;
@@ -126,7 +131,7 @@ export async function startAudioRecording(options: {
   const cleanup = () => {
     if (released) return;
     released = true;
-    window.clearInterval(tickId);
+    window.clearInterval(tickId);window.clearTimeout(stopWatchdog);
     if (rafId) cancelAnimationFrame(rafId);
     if (onVisibility) document.removeEventListener("visibilitychange", onVisibility);
     audioCtx?.close().catch(() => {});
@@ -176,10 +181,11 @@ export async function startAudioRecording(options: {
     };
 
     const stopRecorder = () => {
-      // Already inactive (e.g. the mic track ended): its final data + stop events are
-      // still queued, so only finalize ourselves if they never arrive.
-      if (recorder.state === "inactive") window.setTimeout(finalize, 250);
-      else recorder.stop();
+      if(finalized || stopWatchdog)return;
+      // Some mobile recorders lose onstop after an interruption. Keep delivered data,
+      // bound manual stop(), and release every track even if that event never arrives.
+      stopWatchdog=window.setTimeout(()=>{interrupted=true;finalize();},1600);
+      try{if(recorder.state!=="inactive")recorder.stop();}catch{interrupted=true;}
     };
 
     /** iOS can drop the tail unless it is asked to flush shortly before stop(). */
@@ -277,8 +283,7 @@ export async function startAudioRecording(options: {
       cancel: () => {
         mode = "cancel";
         endedAt = endedAt || Date.now();
-        cleanup();
-        if (recorder.state !== "inactive") recorder.stop();
+        try{if(recorder.state!=="inactive")recorder.stop();}finally{finalize();}
       },
     };
   } catch (err) {

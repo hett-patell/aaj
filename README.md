@@ -19,7 +19,7 @@
   <img alt="Sarvam Year-End Hackathon" src="https://img.shields.io/badge/Sarvam-Year--End%20Hackathon-0D3825?style=flat-square">
   <img alt="Python" src="https://img.shields.io/badge/backend-FastAPI-0D3825?style=flat-square">
   <img alt="React + Vite" src="https://img.shields.io/badge/frontend-React%20%2B%20Vite-E8734A?style=flat-square">
-  <img alt="License" src="https://img.shields.io/badge/license-see%20repository-lightgrey?style=flat-square">
+  <img alt="Public source" src="https://img.shields.io/badge/source-public-lightgrey?style=flat-square">
 </p>
 
 ---
@@ -33,6 +33,14 @@ Most diary apps hand you a blank page and a language picker. Aaj gives you one b
 **Tap the mic. Talk for a minute. Talk the way you actually talk.**
 
 Aaj turns that thought into a diary entry with your original transcript, a title, mood, people and themes, one small win, and one intention for tomorrow. No translating yourself before you can remember yourself.
+
+## A judge's first two minutes
+
+Open the [landing page](https://arm.kingfisher-typhon.ts.net/landing). In **Try sample Ask**, search **Rohan** and open the dated original, then try **Cleopatra**: Aaj should return no evidence rather than invent a memory. **Preview sample letter** uses the same two bundled examples. Both are local, not demonstrations of a live Sarvam call.
+
+In a separate demo diary, record a real synthetic code-mixed note, ask about something only you just introduced, and open its precise source. If recording is unavailable, type instead and keep the fallback label visible.
+
+[Judge quickstart](docs/JUDGE-GUIDE.md) · [Two-minute presenter script](demo/DEMO-SCRIPT.md) · [Server release and rollback checklist](docs/RELEASE-CHECKLIST.md).
 
 ## How it works
 
@@ -64,7 +72,7 @@ A personal diary only works if you can trust what it tells you.
 - **No invented memories.** Ask-your-diary answers are grounded in matching entries and include date/title references. No match means Aaj says so.
 - **Your words remain yours.** Translation is optional. The original transcript is kept.
 - **Honest mood tracking.** A consistent vocabulary keeps mood trends comparable over time.
-- **Sample data stays labelled.** The first-launch sample week demonstrates the experience and can be cleared in one tap.
+- **Sample data stays labelled.** Use **Clear sample entries** on Today and confirm to remove the examples without deleting your own notes.
 
 ## The Sarvam stack
 
@@ -77,7 +85,7 @@ Aaj uses nine Sarvam products live, each for a specific part of the experience. 
 | **Mayura** | `mayura:v1` | Translates an entry when you want to read it in another language. |
 | **Document AI** | `sarvam-vision-v1` | Reads a photographed handwritten page (`content_type=handwritten`) into an editable preview; the image is never stored by Aaj. |
 | **Dictate** | `dictate-v1` | Turns a ≤30s clip into a clean copy, with your people's names as vocabulary; the verbatim transcript is kept and saved, the clean copy sits beside it. |
-| **Prism** | `sarvam-prism` | A calibrated second opinion on mood (and theme scoring) during analysis; only confident probabilities override, otherwise the 105B/heuristic result stands. |
+| **Prism** | `sarvam-prism` | A probability-gated second opinion on mood (and theme scoring) during analysis; only confident probabilities override, otherwise the 105B/heuristic result stands. |
 | **Bulbul** | `bulbul:v3` | Reads your weekly letter aloud in your chosen voice. |
 | **Token Factory** | `embeddinggemma-2` | Semantic search: find entries by meaning, not exact words (Calendar → "Search by meaning"). Vectors cached locally, deleted with entries. |
 | **Content Studio** | Dubbing API | In-app dub panel: choose a 1–60s recording, explicit voice-clone consent + retention disclosure, ~₹40/min, 20 quota units. Aaj does not store the recording; Sarvam privacy policy: content 30 days after last access by default (configurable), voice samples/models until consent withdrawal + 30 days. |

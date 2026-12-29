@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aaj · responsive viewport lab</title><style>
+:root{color-scheme:light dark;font:16px/1.55 system-ui}body{margin:16px}form{display:flex;flex-wrap:wrap;gap:12px;align-items:end}label{display:grid;gap:3px;font-size:.83rem}select,button{font:inherit;padding:6px 10px}#surface{margin-top:12px;max-width:100%;overflow:auto;background:#777}iframe{border:0;display:block}#status{font:14px/1.5 monospace;white-space:pre-wrap;margin-block:10px}li{overflow-wrap:anywhere}
+</style><h1>Aaj · viewport lab</h1><p>Synthetic multilingual diary only. No database, credentials, microphone or upstream API. Remotely hosted fonts are intentionally blocked.</p>
+<form><label>Page<select id="route"><option>today</option><option>calendar</option><option>insights</option><option>letter</option><option>settings</option><option>landing</option></select></label>
+<label>Width<select id="width"><option>390</option><option>1280</option><option>320</option></select></label>
+<label>Theme<select id="theme"><option>light</option><option>dark</option></select></label>
+<label>Language<select id="lang"><option>en</option><option>gu</option><option>hi</option><option>bn</option><option>ta</option></select></label>
+<button id="single" type="button">Inspect</button><button id="matrix" type="button">Run 104-layout matrix</button></form>
+<div id="status" role="status">Loading fixture…</div><ol id="failures"></ol><div id="surface"><iframe title="Aaj under test" id="frame"></iframe></div>
+<script src="/qa.js" defer></script></html>

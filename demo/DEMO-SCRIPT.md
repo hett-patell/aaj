@@ -1,111 +1,40 @@
-# Aaj — 90-Second Demo Script
+# Aaj: the two-minute judge demo
 
-**Aaj — speak your day, in your language · Team ShardListeners · Sarvam Year-End Hackathon**
+**Het Patel · Team ShardListeners · Open Initiative**
 
-- **Runtime:** 1:30, hard cap. Every beat works **muted** — burned-in captions carry
-  the story; voice is a bonus. Assume silent autoplay on a phone.
-- **Captions:** English primary, large; the spoken line shown verbatim under it in
-  its own script. Cream text on deep green (apna palette), never over the mic button.
-- **Setup:** phone-width recording (portrait), sample week visible and labelled
-  **Sample**, one live entry recorded for real during the take (Beat 2) — pre-test
-  the mic and the exact sentence so transcription lands clean. Have the typed
-  fallback ready as the rescue if the room is noisy.
-- **No secrets on screen:** no `.env`, no API key, no terminal, no account pages.
-  Browser shows only Aaj. The diary on screen is the sample week + the one demo
-  entry — never a real personal diary.
+Target **1:50–1:55**. Leave time for the source. Existing older cuts below
+are not evidence for this release. In a demo-only browser with a real mic
+and authorized key, pre-stage one harmless synthetic entry this diary week.
+Your spoken entry makes two. Keep sample mode in a separate profile. Never
+show a real diary, terminal, key or recovery code. Burn in readable English
+captions without covering the mic or transcript.
 
----
+| Time | Show | Say / caption |
+|---|---|---|
+| 0:00–0:12 | Tap the Gujarati sample quote. Move to the mic in the separate demo diary. | “At work I switch to English; five minutes later I'm on the phone with Baa in Gujarati. Why should writing down my day mean translating it first?” |
+| 0:12–0:42 | Start recording, speak, stop. Show the **actual** saved words. Don't silently repair the transcript. | Say: “Aaj Rohan ke saath station par chai pi. Kal usko blue notebook lautaana hai.” Caption: “I had tea with Rohan at the station. Tomorrow I need to return his blue notebook.” |
+| 0:42–1:08 | Ask about the notebook. Open the dated source and hold on the highlighted words. | “This is why I trust it: I can go from the answer to the note it came from.” |
+| 1:08–1:23 | Ask for “Cleopatra”. Leave the honest no-match on screen. | “I never mentioned Cleopatra. Aaj would rather say it didn't find a memory than invent one.” |
+| 1:23–1:46 | Show the weekly letter, dates and count. Switch language or play a few seconds only if it actually works. | “Search helps me remember one detail. A letter gives me a reason to come back on Sunday.” |
+| 1:46–1:55 | End on the team and legible landing URL. | “I'm Het from Team ShardListeners. Try Aaj: ask the sample diary about Rohan, then open the proof.” |
 
-## Beat sheet
+**If live capture fails:** show the failure and visibly type; don't dub a
+staged transcript. If fallback is active, say “literal keyword mode” and
+search the word exactly as saved. If a letter can't be generated, use the
+separate labelled local template, not simulated audio. The no-credit path is
+`/landing#sample-ask` → source → no-match → `/landing#sample-letter`.
 
-### 0:00–0:10 — The problem, in one screen
-
-**On screen:** Today screen. Greeting, daily prompt, streak, big centre mic in the
-bottom tab bar. Sample entries below, labelled **Sample**.
-
-**Caption (EN):** "Journalling dies at 11 pm: no energy to type, and no single language to type in."
-**Caption (GU):** "રાત્રે ડાયરી લખવાની શક્તિ ક્યાં હોય? બોલો, બસ."
-
-**Action:** Slow scroll past the sample week — Gujarati, Hindi, Hinglish, English
-entries side by side. Let the mixed scripts register.
-
-### 0:10–0:30 — Speak your day, in your language (the live moment)
-
-**On screen:** Tap the centre mic. Timer runs. Speak the demo line, stop, entry
-appears: transcript, title, mood chip, people/themes with quotes, win, intention.
-
-**Spoken line (Hinglish, ~15s):**
-"Aaj ka din mixed tha. Subah Baa se baat hui, phir office mein woh atka hua kaam
-finally ho gaya. Shaam ko chai pi aur mann shaant hai. Kal subah walk pe jaana hai."
-
-**Caption (EN):** "One tap. Talk like you talk — Hinglish, Gujarati, Hindi, English. Saaras codemix transcribes it; 105B reads it."
-**Caption (GU):** "એક ટેપ. જેમ બોલો છો એમ બોલો — ભાષા પસંદ કરવાની જરૂર નથી."
-
-**Hold:** 2 seconds on the people/theme chips — **Baa** with her exact quote under
-it. That quote is the trust beat: nothing is invented, every tag shows its evidence.
-
-### 0:30–0:45 — The week at a glance
-
-**On screen:** Calendar — month grid filling in, tap a Gujarati sample day → entry
-detail → tap translation toggle, the same day appears in English (Mayura). Back,
-then Insights: mood line across the week, people (Baa, Mummy, Rohan), themes
-(family, work, food).
-
-**Caption (EN):** "A week of talking becomes a calendar, a mood line, and the people who keep showing up. Any entry, translated on tap."
-**Caption (GU):** "અઠવાડિયું બોલો, એટલે કેલેન્ડર, મૂડ અને તમારા લોકો — બધું દેખાય."
-
-### 0:45–1:05 — Ask your diary (and it won't make things up)
-
-**On screen:** Letter tab → ask box. Type or speak: **"When did I last talk to Baa?"**
-Answer appears with a citation chip (date + title); tap it, the entry opens.
-Then ask the trap: **"What did I eat in Paris?"** → explicit no-match answer.
-
-**Caption (EN):** "Ask your diary anything. It answers only from entries that match — with citations. No entry, no invented memory."
-**Caption (GU):** "ડાયરીને પૂછો. જવાબ ફક્ત તમારા શબ્દોમાંથી — બનાવટી યાદ નહીં."
-
-**Hold:** 2 seconds on the no-match answer. Honesty is a feature; let it land.
-
-### 1:05–1:20 — The weekly letter, read back to you
-
-**On screen:** "Make letter now" → letter appears, written from this week's entries
-→ tap play, Bulbul reads it aloud in the letter's language. Caption the first line
-verbatim so muted viewers get it.
-
-**Caption (EN):** "And once a week, your diary writes back — a letter from your own days, read aloud by Bulbul."
-**Caption (GU):** "અઠવાડિયે એક વાર, તમારી ડાયરી તમને પત્ર લખે છે — અને વાંચીને સંભળાવે છે."
-
-### 1:20–1:30 — Close
-
-**On screen:** Back to Today. Mic button centred, tagline card:
-**Aaj — speak your day, in your language.** Live link + team under it.
-
-**Caption (EN):** "Aaj. Speak your day, in your language. Team ShardListeners, Sarvam Year-End Hackathon."
-**Caption (GU):** "આજ — તમારો દિવસ બોલો, તમારી ભાષામાં."
-
-**Final caption (last 3 seconds):** "No account. Export or delete everything, any time. Your words stay yours."
+**Last watch, muted:** can the judge read the verbatim quote in its own script,
+see its date, and distinguish live, sample and fallback? Cut an extra feature
+rather than rush the proof. Nine integrations belong in the README; the pitch
+needs one credible voice-to-memory story.
+[Operator's release gates](../docs/RELEASE-CHECKLIST.md).
 
 ---
 
-## Recording checklist
+## Archive: earlier cuts, not proof of this build
 
-1. Fresh device/browser profile so the sample week shows labelled **Sample** and
-   the first-launch privacy disclosure (audio/text go to Sarvam) can be shown or
-   dismissed before recording — decide which, don't fumble it on camera.
-2. Rehearse the Beat 2 sentence once against the live link; confirm the transcript,
-   **Baa** quote chip and mood come back clean. Keep the typed fallback open in a
-   second tab as the rescue take.
-3. Record portrait at 1080×1920 if possible; captions burned in, English primary,
-   spoken lines verbatim in their own script, readable on a phone at arm's length.
-4. Watch the export **fully muted** once before submitting. If a beat doesn't land
-   silent, fix the caption, not the audio.
-5. Check every frame for secrets and personal data: no keys, no terminals, no real
-   diary entries — sample week + demo entry only.
-6. End card: Aaj tagline, live link https://arm.kingfisher-typhon.ts.net,
-   Team ShardListeners, Sarvam Year-End Hackathon.
-
----
-
-## Demo v3 (25 Dec 2026, Phase 4 cut)
+### Demo v3 (25 Dec 2026, Phase 4 cut)
 
 - **File:** `aaj-demo-v3.mp4` — 1080×1920 portrait, ~56s, H.264 + AAC.
 - **Narration:** Bulbul v3 `priya`, en-IN, generated sentence-by-sentence so
@@ -129,7 +58,7 @@ verbatim so muted viewers get it.
 
 ---
 
-## Demo v4 (25 Dec 2026, quicker bilingual cut)
+### Demo v4 (25 Dec 2026, quicker bilingual cut)
 
 - **File:** `aaj-demo-v4.mp4` — 1080×1920 portrait, 37.4s, H.264 + AAC, 5.1 MB.
 - **Narration:** Bulbul v3 `priya` — English hook/features (en-IN, pace 1.08),

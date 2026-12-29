@@ -242,6 +242,8 @@ function normalizeAsk(raw: RawRecord): AskResponse {
   }));
   return {
     answer: String(raw.answer ?? ""),
+    no_match: Boolean(raw.no_match),
+    sample_only: Boolean(raw.sample_only),
     citations,
     question: typeof raw.question === "string" ? raw.question : undefined,
     transcript: typeof raw.transcript === "string" ? raw.transcript : undefined,

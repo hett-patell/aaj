@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" role="img">
+  <title>Aaj</title>
+  <g id="mark" transform="translate(24 24) scale(1) translate(-23.5 -21.1)">
+    <path id="pages" fill="#6BBAA3" d="M4 15.4c6 .1 11.4 2.8 15.3 6.7v8.3C15.9 27.2 9.9 24.4 4 24Zm0 13.6c6.5.1 11.4 2.7 15.3 6V41C14.8 38.3 9.9 35.6 4 35.2ZM23 20C27.4 13.8 34.1 8.8 43 7.6v19.8c-8.8 1.5-15.2 6.4-20 12.3Z" />
+    <path id="quote" fill="#E5AF5E" d="M17.6 1.2c-5.6.7-10 3.9-10 8.2 0 2.9 2 5 4.8 5s4.9-1.7 4.9-4.5c0-2.2-1.4-3.9-3.8-4.3.6-1 2.1-2.2 4.8-2.9Z" />
+  </g>
+</svg>

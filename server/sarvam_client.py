@@ -539,27 +539,30 @@ async def transcribe_saaras(audio_bytes: bytes, filename: str = "entry.webm",
     if not first_got:
         log.warning("stt incomplete transcript: segment %s/%s failed",
                     first_idx + 1, len(pieces))
-        return None
+        status=_LAST_NON_RETRYABLE_STATUS.get()
+        return {"provider_status":status} if status in (401,403,429) else None
     results_by_idx[first_idx] = first_got
     if winner:
         ladder = [winner] + [x for x in _STT_LADDER if x != winner]
 
+    refusal=None
     if len(speech_indices) > 1:
         sem = asyncio.Semaphore(3)
 
         async def _run_rest(idx: int):
             async with sem:
                 got, _ = await _transcribe_piece(*pieces[idx], ladder)
-                return idx, got
+                return idx,got,_LAST_NON_RETRYABLE_STATUS.get()
 
-        for idx, got in await asyncio.gather(*(_run_rest(i) for i in speech_indices[1:])):
+        for idx, got, status in await asyncio.gather(*(_run_rest(i) for i in speech_indices[1:])):
             results_by_idx[idx] = got
+            if not got and status in (401,403,429): refusal=refusal or status
 
     failed = [i + 1 for i in speech_indices if not results_by_idx.get(i)]
     if failed:
         log.warning("stt incomplete transcript: failed segments %s of %s",
                     failed, len(pieces))
-        return None
+        return {"provider_status":refusal} if refusal else None
 
     texts: list[str] = []
     lang_weights: Counter = Counter()

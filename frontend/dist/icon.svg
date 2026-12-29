@@ -1,13 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="116" fill="#0D3825"/>
-  <circle cx="222" cy="244" r="118" fill="#E87148"/>
-  <g fill="#F7E8C4">
-    <rect x="190" y="156" width="64" height="114" rx="32"/>
-    <path d="M168 238a54 54 0 0 0 108 0h-16a38 38 0 0 1-76 0Z"/>
-    <rect x="213" y="286" width="18" height="44" rx="6"/>
-    <rect x="316" y="102" width="18" height="54" rx="9" transform="rotate(18 325 129)"/>
-    <rect x="352" y="136" width="18" height="54" rx="9" transform="rotate(42 361 163)"/>
-    <rect x="372" y="182" width="18" height="52" rx="9" transform="rotate(66 381 208)"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" role="img">
+  <title>Aaj</title>
+  <rect width="48" height="48" rx="10" fill="#1F5246" />
+  <g id="mark" transform="translate(24 24) scale(0.99) translate(-23.5 -21.1)">
+    <path id="pages" fill="#FCF9F2" d="M4 15.4c6 .1 11.4 2.8 15.3 6.7v8.3C15.9 27.2 9.9 24.4 4 24Zm0 13.6c6.5.1 11.4 2.7 15.3 6V41C14.8 38.3 9.9 35.6 4 35.2ZM23 20C27.4 13.8 34.1 8.8 43 7.6v19.8c-8.8 1.5-15.2 6.4-20 12.3Z" />
+    <path id="quote" fill="#F6C779" d="M17.6 1.2c-5.6.7-10 3.9-10 8.2 0 2.9 2 5 4.8 5s4.9-1.7 4.9-4.5c0-2.2-1.4-3.9-3.8-4.3.6-1 2.1-2.2 4.8-2.9Z" />
   </g>
-  <path d="M98 364c74 2 110-46 184-40 52 4 86 38 144 26-44 26-90 12-144-4-68-20-112 28-184 18Z" fill="#F7E8C4"/>
 </svg>

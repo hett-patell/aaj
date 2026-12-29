@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { shellStamp } from "./scripts/shellStamp.mjs";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
@@ -16,13 +16,7 @@ function stampServiceWorker(): Plugin {
       const assets = readdirSync(new URL("assets/", dist)).sort().map((name) => `./assets/${name}`);
       const swPath = new URL("sw.js", dist);
       const source = readFileSync(swPath, "utf8");
-      const hash = createHash("sha256")
-        .update(assets.join())
-        .update(source)
-        .update(readFileSync(new URL("index.html", dist)))
-        .update(readFileSync(new URL("boot.js", dist)))
-        .digest("hex")
-        .slice(0, 8);
+      const hash = shellStamp(dist, assets, source);
       const stamped = source
         .replace(/const VERSION = "([^"]+)";/, `const VERSION = "$1-${hash}";`)
         .replace("const BUILD_ASSETS = [];", `const BUILD_ASSETS = ${JSON.stringify(assets, null, 2)};`);

@@ -1,21 +1,24 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Clock, Flame, Tag, Trophy, Users } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { ArrowUpRight, Clock, Flame, Tag, Trophy, Users } from "lucide-react";
 import { useAaj } from "../context/AajContext";
-import { aajApi } from "../api/client";
+import { YearRecap } from "../components/YearRecap";
+import { memoryPool, setNextLens, tagKey } from "../utils/memoryLens";
+import { verifiedEvidence, recentDiaryMetrics } from "../utils/yearRecap";
 import { diaryDate, fmtDate } from "../utils/dates";
-import { computeLocalInsights, firstGrapheme, MOOD_ORDER, MOODS, moodOf } from "../utils/entries";
-import { Counter } from "../components/bits/Counter";
+import { computeLocalInsights, firstGrapheme, MOOD_ORDER, MOODS, moodOf, normTags } from "../utils/entries";
 import { SpotlightCard } from "../components/bits/SpotlightCard";
 import type { UiLang } from "../data/i18n";
-import { langName } from "../data/languages";
+import { LANG_INFO, langName } from "../data/languages";
 import type { DiaryEntry, InsightsResponse, MoodKey } from "../types/aaj";
 
 const MoodCurveChart: React.FC<{
   series: NonNullable<InsightsResponse["mood_series"]>;
   lang: UiLang;
-  t: (key: string) => string;
-}> = ({ series, lang, t }) => {
-  if (series.length < 2) {
+  t: (key: string, vars?:Record<string,string|number>) => string;
+  onOpenDay:(date:string)=>void;
+}> = ({ series, lang, t, onOpenDay }) => {
+  const [activeDate,setActiveDate]=useState<string|null>(null);
+  if (!series.length) {
     return (
       <p className="text-sm py-6 text-center" style={{ color: "var(--ink-faint)" }}>
         {t("moodEmpty")}
@@ -24,14 +27,15 @@ const MoodCurveChart: React.FC<{
   }
 
   const width = 560;
-  const height = 150;
+  const height = 180;
   const padX = 20;
   const padY = 20;
   const usableW = width - padX * 2;
   const usableH = height - padY * 2;
 
-  const points = series.map((item, idx) => {
-    const x = padX + (idx / (series.length - 1)) * usableW;
+  const earliest=Date.parse(series[0].date),span=Date.parse(series[series.length-1].date)-earliest;
+  const points = series.map((item) => {
+    const x=span>0?padX+(Date.parse(item.date)-earliest)/span*usableW:width/2;
     const clamped = Math.max(-2, Math.min(2, item.mood_score));
     const y = padY + ((2 - clamped) / 4) * usableH;
     return { x, y, ...item };
@@ -40,9 +44,11 @@ const MoodCurveChart: React.FC<{
   const linePath = points.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
   const areaPath = `${linePath} L${points[points.length - 1].x.toFixed(1)},${height - padY} L${points[0].x.toFixed(1)},${height - padY} Z`;
 
+  const active=points.find(p=>p.date===activeDate);
   return (
     <div className="w-full overflow-x-auto">
-      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-36" role="img" aria-label={t("moodTitle")}>
+      <p className="min-h-6 text-xs" style={{color:"var(--ink-soft)"}}>{active?`${fmtDate(active.date,lang)} · ${t(MOODS[active.mood].labelKey)} · ${t("recapEntryCount",{n:active.count})}`:t("insightsCurveHint")}</p>
+      <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-44 sm:h-52" role="group" aria-label={t("moodTitle")}>
         <defs>
           <linearGradient id="moodFill" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.22" />
@@ -57,7 +63,7 @@ const MoodCurveChart: React.FC<{
           stroke="var(--border)"
           strokeDasharray="4 4"
         />
-        <path d={areaPath} fill="url(#moodFill)" />
+        {points.length>1&&<path d={areaPath} fill="url(#moodFill)" />}
         <path
           d={linePath}
           fill="none"
@@ -67,8 +73,9 @@ const MoodCurveChart: React.FC<{
           strokeLinejoin="round"
         />
         {points.map((p) => (
-          <g key={p.date}>
-            <circle cx={p.x} cy={p.y} r="4.5" fill="var(--surface)" stroke="var(--accent)" strokeWidth="2.2">
+          <g key={p.date} role="button" tabIndex={0} aria-label={`${fmtDate(p.date,lang)}: ${t(MOODS[p.mood].labelKey)}`} className="cursor-pointer" onFocus={()=>setActiveDate(p.date)} onBlur={()=>setActiveDate(null)} onMouseEnter={()=>setActiveDate(p.date)} onMouseLeave={()=>setActiveDate(null)} onClick={()=>onOpenDay(p.date)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onOpenDay(p.date);}}}>
+            <circle cx={p.x} cy={p.y} r="13" fill="transparent"/>
+            <circle cx={p.x} cy={p.y} r={activeDate===p.date?6.5:4.5} fill="var(--surface)" stroke="var(--accent)" strokeWidth="2.2">
               <title>{`${fmtDate(p.date, lang)}: ${t(MOODS[p.mood].labelKey)}`}</title>
             </circle>
           </g>
@@ -92,53 +99,22 @@ interface TapestryDay {
 
 export const InsightsPage: React.FC = () => {
   const { entries, hasOnlySamples, lang, t, navigate, openEntryModal } = useAaj();
-  const [data, setData] = useState<InsightsResponse | null>(null);
   const [hoveredDay, setHoveredDay] = useState<TapestryDay | null>(null);
 
-  const personalEntries = useMemo(
-    () => (hasOnlySamples ? entries : entries.filter((e) => !e.is_sample)),
-    [entries, hasOnlySamples]
-  );
-
-  useEffect(() => {
-    let active = true;
-    aajApi
-      .insights(30, hasOnlySamples)
-      .then((res) => {
-        if (active) setData(res);
-      })
-      .catch(() => {
-        if (active) setData(computeLocalInsights(personalEntries));
-      });
-    return () => {
-      active = false;
-    };
-  }, [personalEntries, hasOnlySamples]);
-
-  const localFallback = useMemo(() => computeLocalInsights(personalEntries), [personalEntries]);
-  const insights = data || localFallback;
-  const week = useMemo(() => computeLocalInsights(personalEntries, 7), [personalEntries]);
-  const weekCount = week.entry_count ?? 0;
-  const weekPerson = week.top_people?.[0];
-  const topPeople = insights.top_people || [];
-  const topThemes = insights.top_themes || [];
-  const topWins = insights.top_wins?.length ? insights.top_wins : localFallback.top_wins || [];
-  const maxThemes = Math.max(1, ...topThemes.map((th) => th.count));
-
-  // Total minutes spoken over the trailing 30-day window
-  const totalMinutesSpoken = useMemo(() => {
-    const cutoff = diaryDate(-29);
-    const ms = personalEntries.reduce(
-      (sum, e) =>
-        (!e.entry_date || e.entry_date >= cutoff) &&
-        typeof e.duration_ms === "number" &&
-        e.duration_ms > 0
-          ? sum + e.duration_ms
-          : sum,
-      0
-    );
-    return ms / 60000;
-  }, [personalEntries]);
+  const today=diaryDate(0),cutoff=diaryDate(-29);
+  const personalEntries=useMemo(()=>memoryPool(entries).filter(e=>e.entry_date<=today).map(e=>({...e,
+    people:normTags(e.people).map(tag=>({name:tag.name,quote:verifiedEvidence(e,tag.quote)?.quote})),
+    themes:normTags(e.themes).map(tag=>({name:tag.name,quote:verifiedEvidence(e,tag.quote)?.quote})),
+    wins:normTags(e.wins).filter(tag=>verifiedEvidence(e,tag.quote||tag.name)).map(tag=>({text:tag.name,quote:tag.quote||tag.name}))
+  })),[entries,today]);
+  const insights=useMemo(()=>computeLocalInsights(personalEntries),[personalEntries]);
+  const week=useMemo(()=>computeLocalInsights(personalEntries,7),[personalEntries]);
+  const weekCount=week.entry_count??0,weekPerson=week.top_people?.[0],topPeople=insights.top_people||[],topThemes=insights.top_themes||[],topWins=insights.top_wins||[];
+  const maxThemes=Math.max(1,...topThemes.map(th=>th.count));
+  const metrics=useMemo(()=>recentDiaryMetrics(personalEntries,cutoff,today),[personalEntries,cutoff,today]);
+  const formatMetric=(n:number,d=0)=>new Intl.NumberFormat(LANG_INFO[lang]?.locale||"en-IN",{minimumFractionDigits:d,maximumFractionDigits:d}).format(n);
+  const rangeLabel=`${fmtDate(cutoff,lang,{day:"numeric",month:"short"})} – ${fmtDate(today,lang,{day:"numeric",month:"short",year:"numeric"})}`;
+  const openDay=(date:string)=>{const entry=personalEntries.find(e=>e.entry_date===date);if(entry)openEntryModal(entry.id);};
 
   // 30-day Mood Tapestry (woven cotton swatch heatmap)
   const tapestryDays = useMemo<TapestryDay[]>(() => {
@@ -168,19 +144,21 @@ export const InsightsPage: React.FC = () => {
             {t("insightsTitle")}
           </h1>
           <p className="text-sm mt-1" style={{ color: "var(--ink-soft)" }}>
-            {t("insightsLede")}
+            {t(hasOnlySamples?"insightsSampleLede":"insightsPrivateLede")}
           </p>
         </div>
       </div>
 
-      {/* Animated Editorial KPI Strip */}
+      <YearRecap />
+      <div className="flex flex-wrap items-end justify-between gap-2 border-b pb-2" style={{borderColor:"var(--border)"}}><div className="flex flex-wrap items-center gap-2.5"><h2 className="font-serif-editorial text-2xl" style={{color:"var(--ink)"}}>{t("insightsRecent")}</h2>{hasOnlySamples&&<span className="rounded-full px-3 py-1 text-xs font-semibold" style={{backgroundColor:"var(--warm-soft)",color:"var(--warm-text)"}}>{t("sampleBadge")}</span>}</div><p className="text-xs font-medium" style={{color:"var(--ink-soft)"}}>{rangeLabel}</p></div>
+      {/* Actual figures render immediately, without a visibility-dependent count-up. */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <SpotlightCard className="rounded-2xl border surface-sheet p-4 sm:p-5">
           <p className="text-xs font-medium" style={{ color: "var(--ink-faint)" }}>
             {t("statEntries")}
           </p>
           <p className="font-serif-editorial text-3xl mt-1" style={{ color: "var(--ink)" }}>
-            <Counter value={insights.entry_count ?? personalEntries.length} />
+            {formatMetric(metrics.entryCount)}
           </p>
         </SpotlightCard>
 
@@ -190,7 +168,7 @@ export const InsightsPage: React.FC = () => {
             {t("statStreak")}
           </p>
           <p className="font-serif-editorial text-3xl mt-1" style={{ color: "var(--ink)" }}>
-            <Counter value={insights.streak ?? 0} />
+            {formatMetric(insights.streak??0)}
           </p>
         </SpotlightCard>
 
@@ -199,7 +177,7 @@ export const InsightsPage: React.FC = () => {
             {t("detailPeople")}
           </p>
           <p className="font-serif-editorial text-3xl mt-1" style={{ color: "var(--ink)" }}>
-            <Counter value={topPeople.length} />
+            {formatMetric(metrics.peopleCount)}
           </p>
         </SpotlightCard>
 
@@ -209,10 +187,7 @@ export const InsightsPage: React.FC = () => {
             {t("statMinutes")}
           </p>
           <p className="font-serif-editorial text-3xl mt-1" style={{ color: "var(--ink)" }}>
-            <Counter
-              value={totalMinutesSpoken}
-              decimals={totalMinutesSpoken > 0 && totalMinutesSpoken < 10 ? 1 : 0}
-            />
+            {formatMetric(metrics.minutes,metrics.minutes>0&&metrics.minutes<10?1:0)}
           </p>
         </SpotlightCard>
       </div>
@@ -283,7 +258,7 @@ export const InsightsPage: React.FC = () => {
           <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
             {t("moodTitle")}
           </h2>
-          <MoodCurveChart series={insights.mood_series || []} lang={lang} t={t} />
+          <MoodCurveChart series={insights.mood_series || []} lang={lang} t={t} onOpenDay={openDay} />
         </SpotlightCard>
       </div>
 
@@ -296,7 +271,7 @@ export const InsightsPage: React.FC = () => {
                 {t("weeklyInsightTitle")}
               </h2>
               <p className="text-sm leading-relaxed" style={{ color: "var(--ink-soft)" }}>
-                {t("weeklyInsightBody", { n: weekCount, d: (week.mood_series || []).length })}{" "}
+                {fmtDate(diaryDate(-6),lang,{day:"numeric",month:"short"})} – {fmtDate(today,lang,{day:"numeric",month:"short"})} · {t("recapEntryCount",{n:weekCount})} · {t("recapDayCount",{n:(week.mood_series||[]).length})}.{" "}
                 {weekPerson && t("weeklyInsightPerson", { name: weekPerson.name, k: weekPerson.count })}
               </p>
               {weekPerson?.quote && (
@@ -306,12 +281,10 @@ export const InsightsPage: React.FC = () => {
           )}
           {(insights.languages || []).length > 0 && (
             <section className="rounded-2xl border surface-sheet p-5 sm:p-6 space-y-3">
-              <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>{t("languagesTitle")}</h2>
+              <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>{t(hasOnlySamples?"recapLanguageBreakdown":"languagesTitle")}</h2>
               <div className="flex flex-wrap gap-2">
                 {(insights.languages || []).map((l) => (
-                  <span key={l.code} className="px-3 py-1.5 rounded-full text-xs font-medium border" style={{ borderColor: "var(--border)", color: "var(--ink-soft)" }}>
-                    {langName(l.code)} · {l.count}
-                  </span>
+                  <button type="button" key={l.code} onClick={()=>{setNextLens({language:l.code.split("-")[0].toLowerCase()==="or"?"od":l.code.split("-")[0].toLowerCase()});navigate("calendar");}} className="px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer hover:underline" style={{borderColor:"var(--border)",color:"var(--ink-soft)"}}>{l.code==="unknown"?t("recapUnknownLanguage"):langName(l.code)} · {l.count} <ArrowUpRight className="inline w-3 h-3" aria-hidden /></button>
                 ))}
               </div>
             </section>
@@ -373,7 +346,7 @@ export const InsightsPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <Users className="w-4 h-4" style={{ color: "var(--accent)" }} />
             <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
-              {t("peopleTitle")}
+              {t(hasOnlySamples?"detailPeople":"peopleTitle")}
             </h2>
           </div>
 
@@ -439,19 +412,19 @@ export const InsightsPage: React.FC = () => {
             <ul className="space-y-3">
               {topThemes.map((th) => (
                 <li key={th.name}>
-                  <div className="flex items-baseline justify-between text-sm mb-1">
+                  <button type="button" className="flex w-full items-baseline justify-between text-sm mb-1 cursor-pointer hover:underline text-left" onClick={()=>{setNextLens({theme:tagKey(th.name)});navigate("calendar");}}>
                     <span className="font-medium" style={{ color: "var(--ink)" }}>
                       {th.name}
                     </span>
                     <span className="text-xs tabular-nums" style={{ color: "var(--ink-faint)" }}>
-                      {th.count}×
+                      {th.count}× <ArrowUpRight className="inline w-3 h-3" aria-hidden/>
                     </span>
-                  </div>
+                  </button>
                   <div className="h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: "var(--surface-well)" }}>
                     <div
                       className="h-full rounded-full"
                       style={{
-                        width: `${Math.max(10, Math.round((th.count / maxThemes) * 100))}%`,
+                        width: `${Math.round((th.count / maxThemes) * 100)}%`,
                         backgroundColor: "var(--warm)",
                       }}
                     />

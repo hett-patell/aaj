@@ -1719,7 +1719,7 @@ function applyTheme(pref) {
   document.documentElement.dataset.theme = dark ? "dark" : "light";
   document.documentElement.dataset.themePref = pref;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", dark ? "#111613" : "#F9F5EC");
+  if (meta) meta.setAttribute("content", dark ? "#101214" : "#F9F5EC");
   const btn = $("#themeBtn");
   if (btn) {
     btn.innerHTML = THEME_ICONS[pref] || THEME_ICONS.auto;
@@ -2883,10 +2883,10 @@ function drawShareCard() {
   if (!ctx) return null;
   const W = canvas.width, H = canvas.height;
   const isDark = document.documentElement.dataset.theme === "dark";
-  ctx.fillStyle = isDark ? "#111613" : "#F9F5EC"; ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = isDark ? "#3B4940" : "#CBBBA0"; ctx.lineWidth = 4;
+  ctx.fillStyle = isDark ? "#101214" : "#F9F5EC"; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = isDark ? "#30363D" : "#CBBBA0"; ctx.lineWidth = 4;
   ctx.strokeRect(48, 48, W - 96, H - 96);
-  ctx.strokeStyle = isDark ? "#D5AC5E" : "#123727"; ctx.lineWidth = 2;
+  ctx.strokeStyle = isDark ? "#DAB872" : "#123727"; ctx.lineWidth = 2;
   ctx.strokeRect(60, 60, W - 120, H - 120);
   const bx = W / 2 - 110, by = 132, bw = 220, bh = 220, br = 44;
   ctx.save();
@@ -2909,10 +2909,10 @@ function drawShareCard() {
   }
   ctx.restore();
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillStyle = isDark ? "#DC6D4A" : "#C24B29";
+  ctx.fillStyle = isDark ? "#F08B78" : "#C24B29";
   ctx.font = "700 34px 'Hind Vadodara', 'Noto Sans Devanagari', sans-serif";
   ctx.fillText(t("shareCardKicker"), W / 2, 416);
-  ctx.fillStyle = isDark ? "#EFE9DC" : "#16201B";
+  ctx.fillStyle = isDark ? "#F0F3F5" : "#16201B";
   const excerpt = shareExcerpt();
   let size = excerpt.length > 180 ? 52 : excerpt.length > 110 ? 60 : 68;
   ctx.font = "600 " + size + "px 'Fraunces', 'Noto Serif Gujarati', 'Noto Serif Devanagari', Georgia, serif";
@@ -2925,13 +2925,13 @@ function drawShareCard() {
   const lineH = size * 1.45;
   let y = 560 + Math.max(0, (9 - lines.length)) * lineH / 2;
   lines.slice(0, 9).forEach((ln) => { ctx.fillText(ln, W / 2, y); y += lineH; });
-  ctx.fillStyle = isDark ? "#A7B2AA" : "#48564E";
+  ctx.fillStyle = isDark ? "#C1C7CE" : "#48564E";
   ctx.font = "500 36px 'Hind Vadodara', 'Noto Sans Devanagari', sans-serif";
   ctx.fillText(fmtDate(diaryDate(), { day: "numeric", month: "long", year: "numeric" }), W / 2, H - 250);
-  ctx.fillStyle = isDark ? "#C3DEC9" : "#123727";
+  ctx.fillStyle = isDark ? "#71D3C1" : "#123727";
   ctx.font = "700 40px 'Fraunces', 'Noto Serif Gujarati', 'Noto Serif Devanagari', Georgia, serif";
   ctx.fillText(t("shareCardFooter"), W / 2, H - 180);
-  ctx.fillStyle = isDark ? "#D5AC5E" : "#A6792C";
+  ctx.fillStyle = isDark ? "#DAB872" : "#A6792C";
   ctx.font = "600 32px 'Hind Vadodara', sans-serif";
   ctx.fillText((location && location.host) || "aaj", W / 2, H - 118);
   return canvas;

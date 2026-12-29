@@ -23,11 +23,11 @@ function renderHighlightedTranscript(text: string, quote: string | null): React.
 export const EntryDetailModal: React.FC = () => {
   const {
     entries,
-    selectedEntryId,
+    selectedEntryId, selectedEntryQuote,
     closeEntryModal,
     lang,
     t,
-    refreshEntries,
+    refreshEntries, applyDiaryWrite,
     showToast,
     navigate,
     ensurePrivacy,
@@ -55,17 +55,21 @@ export const EntryDetailModal: React.FC = () => {
   const [deleting, setDeleting] = useState<boolean>(false);
 
   useEffect(() => {
-    setActiveQuote(null);
+    setActiveQuote(selectedEntryQuote && entry?.transcript.includes(selectedEntryQuote) ? selectedEntryQuote : null);
     setTranslation(null);
     setTranslating(false);
     translationKeyRef.current = "";
     setEditing(false);
     setDeleteArmed(false);
     if (entry) setTargetLang(translateTarget(entry.language, lang).target);
-  }, [entry?.id]);
+  }, [entry?.id, selectedEntryQuote]);
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useDialogA11y(Boolean(entry), closeEntryModal, dialogRef);
+  useEffect(()=>{
+    if (selectedEntryQuote && activeQuote===selectedEntryQuote)
+      dialogRef.current?.querySelector("mark.quote-highlight")?.scrollIntoView({block:"nearest"});
+  },[selectedEntryQuote,activeQuote,selectedEntryId]);
 
   if (!entry) return null;
 
@@ -152,7 +156,7 @@ export const EntryDetailModal: React.FC = () => {
     ensurePrivacy(async () => {
       setSaving(true);
       try {
-        await aajApi.updateEntry(entry.id, patch);
+        await applyDiaryWrite(()=>aajApi.updateEntry(entry.id,patch));
         await refreshEntries();
         translationKeyRef.current = "";
         setTranslation(null);
@@ -190,7 +194,7 @@ export const EntryDetailModal: React.FC = () => {
     }
     setDeleting(true);
     try {
-      await aajApi.deleteEntry(entry.id);
+      await applyDiaryWrite(async()=>{await aajApi.deleteEntry(entry.id);return {removedId:entry.id};});
       await refreshEntries();
       closeEntryModal();
       showToast(t("deleteDone") || "Entry deleted");
