@@ -32,7 +32,14 @@ def test_todays_draft_navigation_and_confirmed_write(app_page, client):
       await new Promise(resolve=>window.releaseDraftSave=resolve); return res;};}""")
     box.press("Control+Enter")
     page.get_by_role("button", name="Got it, let's start").click()
-    page.wait_for_function("typeof window.releaseDraftSave==='function'")
+    # wait_for_function may invoke eval under Chromium's strict CSP. Poll with
+    # ordinary page.evaluate instead; the production Content-Security-Policy stays on.
+    for _ in range(200):
+        if page.evaluate("() => typeof window.releaseDraftSave === 'function'"):
+            break
+        page.wait_for_timeout(30)
+    else:
+        raise AssertionError("Text save acknowledgement did not reach the browser")
     expect(box).not_to_be_editable()
     page.evaluate("location.hash='/calendar'")
     expect(page.get_by_role("searchbox")).to_be_visible()
