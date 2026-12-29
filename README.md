@@ -34,6 +34,14 @@ Most diary apps hand you a blank page and a language picker. Aaj gives you one b
 
 Aaj turns that thought into a diary entry with your original transcript, a title, mood, people and themes, one small win, and one intention for tomorrow. No translating yourself before you can remember yourself.
 
+## A judge's first two minutes
+
+Open the [landing page](https://arm.kingfisher-typhon.ts.net/landing). In **Try sample Ask**, search **Rohan** and open the dated original, then try **Cleopatra**: Aaj should return no evidence rather than invent a memory. **Preview sample letter** uses the same two bundled examples. Both are local, not demonstrations of a live Sarvam call.
+
+In a separate demo diary, record a real synthetic code-mixed note, ask about something only you just introduced, and open its precise source. If recording is unavailable, type instead and keep the fallback label visible.
+
+[Judge quickstart](docs/JUDGE-GUIDE.md) · [Two-minute presenter script](demo/DEMO-SCRIPT.md) · [Server release and rollback checklist](docs/RELEASE-CHECKLIST.md).
+
 ## How it works
 
 1. **Speak naturally.** Mix Gujarati, Hindi, English, Hinglish, scripts, and phrases in the same recording. No language picker.
@@ -64,7 +72,7 @@ A personal diary only works if you can trust what it tells you.
 - **No invented memories.** Ask-your-diary answers are grounded in matching entries and include date/title references. No match means Aaj says so.
 - **Your words remain yours.** Translation is optional. The original transcript is kept.
 - **Honest mood tracking.** A consistent vocabulary keeps mood trends comparable over time.
-- **Sample data stays labelled.** The first-launch sample week demonstrates the experience and can be cleared in one tap.
+- **Sample data stays labelled.** Use **Clear sample entries** on Today and confirm to remove the examples without deleting your own notes.
 
 ## The Sarvam stack
 
