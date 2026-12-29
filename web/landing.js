@@ -12,7 +12,7 @@
       localStorage.setItem("aaj_theme", JSON.stringify(next));
     } catch (e) {}
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", next === "dark" ? "#111613" : "#F9F5EC");
+    if (meta) meta.setAttribute("content", next === "dark" ? "#101214" : "#F9F5EC");
   }
 
   function toggleTheme() {

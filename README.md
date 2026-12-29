@@ -19,7 +19,7 @@
   <img alt="Sarvam Year-End Hackathon" src="https://img.shields.io/badge/Sarvam-Year--End%20Hackathon-0D3825?style=flat-square">
   <img alt="Python" src="https://img.shields.io/badge/backend-FastAPI-0D3825?style=flat-square">
   <img alt="React + Vite" src="https://img.shields.io/badge/frontend-React%20%2B%20Vite-E8734A?style=flat-square">
-  <img alt="License" src="https://img.shields.io/badge/license-see%20repository-lightgrey?style=flat-square">
+  <img alt="Public source" src="https://img.shields.io/badge/source-public-lightgrey?style=flat-square">
 </p>
 
 ---
@@ -85,7 +85,7 @@ Aaj uses nine Sarvam products live, each for a specific part of the experience. 
 | **Mayura** | `mayura:v1` | Translates an entry when you want to read it in another language. |
 | **Document AI** | `sarvam-vision-v1` | Reads a photographed handwritten page (`content_type=handwritten`) into an editable preview; the image is never stored by Aaj. |
 | **Dictate** | `dictate-v1` | Turns a ≤30s clip into a clean copy, with your people's names as vocabulary; the verbatim transcript is kept and saved, the clean copy sits beside it. |
-| **Prism** | `sarvam-prism` | A calibrated second opinion on mood (and theme scoring) during analysis; only confident probabilities override, otherwise the 105B/heuristic result stands. |
+| **Prism** | `sarvam-prism` | A probability-gated second opinion on mood (and theme scoring) during analysis; only confident probabilities override, otherwise the 105B/heuristic result stands. |
 | **Bulbul** | `bulbul:v3` | Reads your weekly letter aloud in your chosen voice. |
 | **Token Factory** | `embeddinggemma-2` | Semantic search: find entries by meaning, not exact words (Calendar → "Search by meaning"). Vectors cached locally, deleted with entries. |
 | **Content Studio** | Dubbing API | In-app dub panel: choose a 1–60s recording, explicit voice-clone consent + retention disclosure, ~₹40/min, 20 quota units. Aaj does not store the recording; Sarvam privacy policy: content 30 days after last access by default (configurable), voice samples/models until consent withdrawal + 30 days. |

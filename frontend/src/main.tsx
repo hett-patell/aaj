@@ -5,6 +5,7 @@ import { loadLang } from "./data/i18n";
 import { captureInstallPrompt } from "./utils/pwa";
 import { getStoredLang } from "./utils/storage";
 import "./styles/app.css";
+import "./styles/visual.css";
 
 const landing = /^\/landing(\.html)?$/.test(window.location.pathname);
 

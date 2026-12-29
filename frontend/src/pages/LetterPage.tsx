@@ -15,7 +15,7 @@ import { useAaj } from "../context/AajContext";
 import { aajApi, ApiError, errorMessage } from "../api/client";
 import { API_LANG_OPTIONS } from "../data/languages";
 import { getChosenVoice } from "../utils/storage";
-import { buildLocalLetter, runLocalAsk } from "../utils/entries";
+import { buildLocalLetter, normTags, runLocalAsk } from "../utils/entries";
 import {
   audioFilename,
   chunkBase,
@@ -35,15 +35,21 @@ import { printWeeklyLetter } from "../utils/print";
 import { diaryDate, fmtDate } from "../utils/dates";
 import { ClickSpark } from "../components/bits/ClickSpark";
 import { ElasticSlider } from "../components/bits/ElasticSlider";
-import type { AskResponse } from "../types/aaj";
+import type { AskResponse, LetterResponse } from "../types/aaj";
 
 export const LetterPage: React.FC = () => {
-  const { entries, hasOnlySamples, lang, t, resolvedTheme, openEntryModal, showToast, ensurePrivacy } = useAaj();
+  const { entries, hasOnlySamples, loadingEntries, offline, lang, t, resolvedTheme, openEntryModal, showToast, ensurePrivacy } = useAaj();
+
+  const localOnly=hasOnlySamples || offline || navigator.onLine===false || entries.some(e=>e.is_local);
+  const scope=JSON.stringify(entries.map(e=>[e.id,e.transcript,e.entry_date,e.people,e.themes]));
+  const scopeRef=useRef(scope); scopeRef.current=scope;
+  const askExamples=hasOnlySamples?Array.from(new Set(entries.flatMap(e=>normTags(e.people).filter(p=>p.quote && e.transcript.includes(p.quote)).map(p=>p.name)))).slice(0,3):[t("askEx1"),t("askEx2"),t("askEx3")];
 
   // Letter state
   const [letterLang, setLetterLang] = useState(() => { try { return localStorage.getItem("aaj_letter_lang") || "auto"; } catch { return "auto"; } });
   const [generating, setGenerating] = useState(false);
   const [letterText, setLetterText] = useState("");
+  const [letterRange,setLetterRange]=useState("");
   const [letterCount, setLetterCount] = useState(0);
   const [letterMsg, setLetterMsg] = useState("");
   const [notEnough, setNotEnough] = useState(false);
@@ -64,6 +70,9 @@ export const LetterPage: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   // Ask state
+  const askInputRef=useRef<HTMLInputElement|null>(null);
+  const letterHeadingRef=useRef<HTMLHeadingElement|null>(null);
+  const previousScope=useRef(scope);
   const [askQuery, setAskQuery] = useState("");
   const [asking, setAsking] = useState(false);
   const [askResult, setAskResult] = useState<AskResponse | null>(null);
@@ -126,52 +135,46 @@ export const LetterPage: React.FC = () => {
     setDurations(chunks.map(wavDurationFromBase64));
   };
 
-  const handleGenerateLetter = (force = false) => {
-    ensurePrivacy(async () => {
-      setGenerating(true);
-      setLetterMsg("");
-      setNotEnough(false);
-      resetAudio();
-      try {
-        const res = await aajApi.letter({
-          language: letterLang === "auto" ? undefined : letterLang,
-          voice: getChosenVoice(),
-          force,
-          allow_sample: hasOnlySamples,
-        });
-        if (res.not_enough || !res.letter.trim()) {
-          setLetterText("");
-          setLetterCount(res.entry_count || 0);
-          setLetterMsg(t("letterNotEnough"));
-          setNotEnough(!force && res.entry_count > 0);
-          return;
-        }
-        setNotEnough(false);
-        setLetterText(res.letter);
-        setShareLineIdx(0);
-        setLetterCount(res.entry_count || 0);
-        const chunks =
-          res.audio_chunks && res.audio_chunks.length
-            ? res.audio_chunks
-            : res.audio_base64
-            ? [res.audio_base64]
-            : [];
-        resetAudio(chunks);
-        if (res.audio_error) {
-          setLetterMsg(res.audio_error);
-        } else if (chunks.length === 0) {
-          setLetterMsg(t("letterNoAudio"));
-        }
-      } catch (err) {
-        const local = buildLocalLetter(entries, lang);
-        setLetterText(local.letter);
-        setLetterCount(local.entry_count);
-        setShareLineIdx(0);
-        setLetterMsg(err instanceof ApiError ? err.message : t("letterLocal"));
-      } finally {
-        setGenerating(false);
+  useEffect(() => { if (previousScope.current===scope)return;previousScope.current=scope;setAskResult(null); setLetterText(""); setLetterMsg(""); setLetterCount(0); setNotEnough(false); resetAudio(); }, [scope]);
+  // A guide link can focus a section, never trigger transmission of personal content.
+  useEffect(() => {
+    try {
+      if(sessionStorage.getItem("aaj_focus_ask")==="1"){
+        sessionStorage.removeItem("aaj_focus_ask");
+        askInputRef.current?.focus({preventScroll:true}); askInputRef.current?.scrollIntoView({block:"center"});
       }
-    });
+      if(loadingEntries || sessionStorage.getItem("aaj_focus_letter")!=="1") return;
+      sessionStorage.removeItem("aaj_focus_letter");
+    } catch { return; }
+    if(hasOnlySamples && entries.length>0 && entries.every(e=>e.is_sample)){
+      const preview=buildLocalLetter(entries,letterLang,{includeSample:true});
+      setLetterText(preview.letter);setLetterCount(preview.entry_count);
+      setNotEnough(Boolean(preview.not_enough && preview.entry_count>0));
+      setLetterMsg(preview.not_enough?t("letterNotEnough"):t("sampleTag")+" · "+t("templateLetter"));
+      if(preview.week_start && preview.week_end)setLetterRange([preview.week_start,preview.week_end].map(d=>fmtDate(d,lang,{day:"numeric",month:"short",year:"numeric"})).join(" – "));
+    }
+    letterHeadingRef.current?.focus({preventScroll:true});letterHeadingRef.current?.scrollIntoView({block:"start"});
+  },[loadingEntries,scope,hasOnlySamples]);
+  const handleGenerateLetter = (force = false) => {
+    const run = async () => {
+      if(!mountedRef.current || scopeRef.current!==scope) return;
+      setGenerating(true); setLetterMsg(""); setNotEnough(false); resetAudio();
+      const local = () => buildLocalLetter(entries,letterLang,{includeSample:hasOnlySamples,force});
+      try {
+        let res: LetterResponse;
+        try { res=localOnly ? local() : await aajApi.letter({language:letterLang==="auto"?undefined:letterLang,voice:getChosenVoice(),force,allow_sample:false}); }
+        catch {res=local();}
+        if (!mountedRef.current || scopeRef.current!==scope) return;
+        setLetterCount(res.entry_count); setShareLineIdx(0);
+        setLetterRange(res.week_start && res.week_end ? [res.week_start,res.week_end].map(d=>fmtDate(d,lang,{day:"numeric",month:"short",year:"numeric"})).join(" – "):"");
+        if(res.not_enough || !res.letter.trim()){setLetterText(""); setLetterMsg(t("letterNotEnough")); setNotEnough(!force && res.entry_count>0); return;}
+        setLetterText(res.letter); const chunks=res.audio_chunks?.length?res.audio_chunks:res.audio_base64?[res.audio_base64]:[]; resetAudio(chunks);
+        if(res.sample_only) setLetterMsg(t("sampleTag")+" · "+t("templateLetter"));
+        else if(res.degraded) setLetterMsg(t("templateLetter"));
+        else if(!chunks.length) setLetterMsg(t("letterNoAudio"));
+      } finally {if(mountedRef.current)setGenerating(false);}
+    };
+    if(localOnly)void run();else ensurePrivacy(run);
   };
 
   const playAudio = () => {
@@ -284,19 +287,18 @@ export const LetterPage: React.FC = () => {
   const handleAskSubmit = (ev?: React.FormEvent, overrideQ?: string) => {
     ev?.preventDefault();
     const q = (overrideQ ?? askQuery).trim();
-    if (!q) return;
-    ensurePrivacy(async () => {
-      setAsking(true);
-      try {
-        const res = await aajApi.ask(q, hasOnlySamples);
-        setAskResult(res);
-      } catch {
-        const local = runLocalAsk(entries, q);
-        setAskResult(local.citations?.length ? local : { ...local, answer: t("askNoMatch") });
-      } finally {
-        setAsking(false);
-      }
-    });
+    if (!q || asking || askRecording) return;
+    const run=async()=>{
+      if(!mountedRef.current || scopeRef.current!==scope)return;
+      setAsking(true);setAskResult(null);
+      try{
+        let res: AskResponse;
+        try{res=localOnly?runLocalAsk(entries,q,hasOnlySamples):await aajApi.ask(q,false);}
+        catch{res=runLocalAsk(entries,q,false);}
+        if(mountedRef.current && scopeRef.current===scope)setAskResult(res);
+      } finally{if(mountedRef.current)setAsking(false);}
+    };
+    if(localOnly)void run();else ensurePrivacy(run);
   };
 
   const finishAsk = async (res: RecordingResult) => {
@@ -312,7 +314,8 @@ export const LetterPage: React.FC = () => {
       const form = new FormData();
       form.append("audio", res.blob, audioFilename(res.mimeType));
       form.append("duration_ms", String(Math.round(res.durationMs)));
-      const data = await aajApi.askAudio(form, hasOnlySamples);
+      const data = await aajApi.askAudio(form, false);
+      if (!mountedRef.current || scopeRef.current!==scope) return;
       if (data.question || data.transcript) setAskQuery(data.question || data.transcript || "");
       setAskResult(data);
     } catch (err) {
@@ -360,7 +363,7 @@ export const LetterPage: React.FC = () => {
   return (
     <div className="space-y-8" data-busy={generating || asking || askRecording || letterText !== ""}>
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="font-serif-editorial text-3xl font-normal" style={{ color: "var(--ink)" }}>
+        <h1 ref={letterHeadingRef} tabIndex={-1} className="font-serif-editorial text-3xl font-normal" style={{ color: "var(--ink)" }}>
           {t("letterTitle")}
         </h1>
       </div>
@@ -432,7 +435,7 @@ export const LetterPage: React.FC = () => {
           <div className="space-y-6">
             <div className="flex items-center justify-between gap-3">
               <p className="text-xs font-medium" style={{ color: "var(--ink-faint)" }}>
-                {t("letterMeta", { n: letterCount })}
+                {t("letterMeta", { n: letterCount })}{letterRange && " · "+letterRange}
               </p>
               <img src="/logo.png" alt="" width={34} height={34} className="rounded-lg opacity-85" aria-hidden="true" />
             </div>
@@ -633,7 +636,7 @@ export const LetterPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {[t("askEx1"), t("askEx2"), t("askEx3")].map((q) => (
+          {askExamples.map((q) => (
             <button
               key={q}
               type="button"
@@ -658,6 +661,7 @@ export const LetterPage: React.FC = () => {
             <input
               type="text"
               maxLength={500}
+              ref={askInputRef}
               value={askQuery}
               onChange={(e) => setAskQuery(e.target.value)}
               placeholder={t("askPlaceholder")}
@@ -676,6 +680,7 @@ export const LetterPage: React.FC = () => {
           </button>
           <button
             type="button"
+            hidden={localOnly && !askRecording}
             onClick={toggleAskMic}
             disabled={asking}
             aria-pressed={askRecording}
@@ -696,7 +701,7 @@ export const LetterPage: React.FC = () => {
             className="rounded-2xl border p-5 space-y-3"
             style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)" }}
           >
-            {hasOnlySamples && (
+            {askResult.sample_only && (
               <span
                 className="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-medium"
                 style={{ backgroundColor: "var(--warm-soft)", color: "var(--warm-text)" }}
@@ -705,18 +710,19 @@ export const LetterPage: React.FC = () => {
               </span>
             )}
             <p className="text-sm sm:text-base leading-relaxed" style={{ color: "var(--ink)" }}>
-              {askResult.answer}
+              {askResult.no_match ? t("askNoMatch") : askResult.degraded ? t("keywordEvidence") : askResult.answer}
             </p>
             {askResult.citations && askResult.citations.length > 0 && (
               <div className="pt-2 border-t flex flex-wrap gap-2" style={{ borderColor: "var(--border)" }}>
                 {askResult.citations.map((c) => (
                   <button
-                    key={`${c.entry_id}-${c.entry_date}`}
+                    key={`${c.entry_id}-${c.quote}`}
                     type="button"
-                    onClick={() => openEntryModal(c.entry_id)}
+                    onClick={() => openEntryModal(c.entry_id,c.quote)}
                     className="px-3 py-1 rounded-full text-xs font-medium border cursor-pointer hover:underline"
                     style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--accent)" }}
                   >
+                    {c.quote && <span className="block">“{c.quote}”</span>}
                     {fmtDate(c.entry_date, lang, { day: "numeric", month: "short", year: "numeric" })} {c.title ? `— ${c.title}` : ""}
                   </button>
                 ))}

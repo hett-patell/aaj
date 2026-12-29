@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
   Check,
+  ChevronDown,
   Flame,
   Keyboard,
   Languages,
@@ -65,9 +66,9 @@ export const VoiceRecorderStage: React.FC = () => {
     prompts,
     promptIdx,
     nextPrompt,
-    health,
+    health, offline, hasSarvamKey,
     ensurePrivacy,
-    refreshEntries,
+    refreshEntries, applyDiaryWrite,
     showToast,
     submitRecording,
     saveLocalOfflineEntry,
@@ -89,6 +90,7 @@ export const VoiceRecorderStage: React.FC = () => {
 
   // Secondary capture tray
   const [activeTab, setActiveTab] = useState<CaptureTab>("none");
+  const [otherWaysOpen, setOtherWaysOpen] = useState(false);
 
   // Typed entry state
   const [typedText, setTypedText] = useState("");
@@ -193,6 +195,10 @@ export const VoiceRecorderStage: React.FC = () => {
       return;
     }
     if (micBusyRef.current || dictateRecRef.current) return;
+    if (!offline && navigator.onLine!==false && health && (health.demo_kill_switch || (health.sarvam_configured===false && !(hasSarvamKey && health.byok_enabled!==false)))) {
+      setMicMsg(t(health.demo_kill_switch?"voicePaused":"byokBannerText"));
+      setActiveTab("type"); return; // no microphone permission for unavailable online transcription
+    }
 
     ensurePrivacy(async () => {
       if (micBusyRef.current || recRef.current || !mountedRef.current) return;
@@ -275,7 +281,7 @@ export const VoiceRecorderStage: React.FC = () => {
       };
       try {
         const delete_generation = await fetchGeneration();
-        await aajApi.createTextEntry({ transcript: text, ...draft, delete_generation });
+        await applyDiaryWrite(()=>aajApi.createTextEntry({transcript:text,...draft,delete_generation}));
         clearTyped();
         setActiveTab("none");
         playSaveChime();
@@ -415,13 +421,13 @@ export const VoiceRecorderStage: React.FC = () => {
     setPhotoSaving(true);
     setPhotoMsg("");
     try {
-      await aajApi.photoConfirm({
+      await applyDiaryWrite(()=>aajApi.photoConfirm({
         preview_token: photoPreview.preview_token,
         delete_generation: photoPreview.delete_generation,
         transcript: photoEditText.trim(),
         language: photoPreview.language || photoLang,
         ...photoIdRef.current,
-      });
+      }));
       setPhotoPreview(null);
       setPhotoEditText("");
       setActiveTab("none");
@@ -511,26 +517,27 @@ export const VoiceRecorderStage: React.FC = () => {
 
   return (
     <section
-      className="rounded-3xl border surface-sheet px-5 sm:px-9 py-7 sm:py-10"
+      className="capture-stage rounded-3xl border surface-sheet"
+      aria-labelledby="todayTitle"
       data-busy={
         micStarting || recording || saveStep === "understanding" || dictating || dictateBusy ||
         photoReading || photoSaving || photoPreview !== null || dubBusy
       }
     >
       {/* Top date + greeting + streak */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="capture-header flex flex-wrap items-start justify-between gap-2">
         <div>
-          <p className="text-xs sm:text-sm font-medium uppercase tracking-wider mb-1" style={{ color: "var(--ink-faint)" }}>
+          <p className="editorial-kicker mb-1.5">
             {fmtDate(diaryDate(0), lang)}
           </p>
           <h1
             id="todayTitle"
-            className="font-serif-editorial text-3xl sm:text-4xl font-normal tracking-tight"
+            className="font-serif-editorial text-[2.1rem] sm:text-[2.65rem] leading-tight font-normal tracking-tight"
             style={{ color: "var(--ink)" }}
           >
-            <BlurText text={t(greetingKey())} delay={55} />
+            <BlurText text={t(greetingKey())} delay={30} />
           </h1>
-          <p className="mt-1.5 text-sm sm:text-base max-w-[52ch]" style={{ color: "var(--ink-soft)" }}>
+          <p className="mt-1 text-sm sm:text-base max-w-[52ch]" style={{ color: "var(--ink-soft)" }}>
             {t("heroLede")}
           </p>
         </div>
@@ -547,7 +554,7 @@ export const VoiceRecorderStage: React.FC = () => {
             >
               <Flame className="w-3.5 h-3.5" />
               <Counter value={streak} className="font-semibold" />
-              <span>{t("statStreak")}</span>
+              <span>{hasOnlySamples && `${t("sampleTag")} · `}{t("statStreak")}</span>
             </div>
           </ClickSpark>
         )}
@@ -555,10 +562,11 @@ export const VoiceRecorderStage: React.FC = () => {
 
       {/* 7-Day Rhythm Strip Widget */}
       <div
-        className="mt-5 inline-flex flex-wrap items-center gap-1.5 sm:gap-2 rounded-full border surface-well px-3 py-1.5"
+        className="mt-4 capture-rhythm inline-flex flex-wrap items-center gap-1 rounded-full border surface-well px-2.5 py-1"
         role="group"
-        aria-label={t("moodTitle")}
+        aria-label={`${hasOnlySamples ? `${t("sampleTag")} · ` : ""}${t("moodTitle")}`}
       >
+        {hasOnlySamples && <span className="text-[10px] font-semibold mr-1" style={{ color: "var(--warm-text)" }}>{t("sampleTag")}</span>}
         {rhythmDays.map((d) => {
           const title = d.mood
             ? `${d.fullDate} — ${t(MOODS[d.mood].labelKey)}`
@@ -598,27 +606,9 @@ export const VoiceRecorderStage: React.FC = () => {
         })}
       </div>
 
-      {/* Quiet prompt whisper (recessed cotton well) */}
-      {currentPrompt && (
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 border surface-well">
-          <p className="font-serif-editorial italic text-base sm:text-[1.06rem]" style={{ color: "var(--ink)" }}>
-            “{currentPrompt}”
-          </p>
-          <button
-            type="button"
-            onClick={nextPrompt}
-            className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border transition-colors cursor-pointer shrink-0"
-            style={{ borderColor: "var(--border)", color: "var(--ink-soft)", backgroundColor: "var(--surface)" }}
-          >
-            <RefreshCw className="w-3 h-3" />
-            {t("promptNext")}
-          </button>
-        </div>
-      )}
-
       {/* Centerpiece: The Tactile Sindoor Voice Instrument */}
-      <div className="mt-8 mb-6 flex flex-col items-center text-center">
-        <div className="relative w-36 h-36 flex items-center justify-center">
+      <div className="capture-instrument flex flex-col items-center text-center">
+        <div className="capture-orb relative flex items-center justify-center">
           {/* Slow breathing warm brass halo when idle */}
           {!recording && saveStep !== "saved" && (
             <span
@@ -668,7 +658,7 @@ export const VoiceRecorderStage: React.FC = () => {
               disabled={micDisabled}
               aria-pressed={recording}
               aria-label={t(recording ? "micStop" : "micAria")}
-              className="relative z-10 w-24 h-24 rounded-full flex flex-col items-center justify-center gap-1 transition-transform active:scale-95 cursor-pointer disabled:cursor-default disabled:opacity-70"
+              className="capture-mic relative z-10 rounded-full flex flex-col items-center justify-center gap-1 transition-transform active:scale-95 cursor-pointer disabled:cursor-default disabled:opacity-70"
               style={{
                 background: saveStep === "saved" ? "var(--sage)" : "var(--orb-grad)",
                 boxShadow: saveStep === "saved" ? "var(--shadow-subtle)" : "var(--orb-shadow)",
@@ -680,7 +670,7 @@ export const VoiceRecorderStage: React.FC = () => {
               ) : recording ? (
                 <Square className="w-6 h-6 fill-current" />
               ) : (
-                <Mic className="w-8 h-8" strokeWidth={1.9} />
+                <Mic className="w-9 h-9" strokeWidth={1.75} />
               )}
               <span className="text-[11px] font-semibold tracking-tight tabular-nums">
                 {recording ? fmtAudioTime(elapsed) : saveStep === "saved" ? t("stepSaved") : t("micTap") || "Speak"}
@@ -744,8 +734,8 @@ export const VoiceRecorderStage: React.FC = () => {
           </ol>
         )}
 
-        <p className="mt-3 text-xs" style={{ color: "var(--ink-faint)" }}>
-          {t("micConsent")}
+        <p className="mt-1.5 text-[11px] font-semibold" style={{ color: "var(--accent)" }}>Sarvam Saaras</p>
+        <p className="mt-1 text-xs" style={{ color: "var(--ink-faint)" }}>{t("micConsent")}
         </p>
 
         {micMsg && (
@@ -755,13 +745,38 @@ export const VoiceRecorderStage: React.FC = () => {
         )}
       </div>
 
+      {/* Quiet prompt whisper (recessed cotton well) */}
+      {currentPrompt && (
+        <div className="capture-prompt flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5 border surface-well">
+          <p className="flex-1 min-w-[12ch] font-serif-editorial italic text-base leading-snug" style={{ color: "var(--ink)" }}>
+            “{currentPrompt}”
+          </p>
+          <button
+            type="button"
+            onClick={nextPrompt}
+            className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full border transition-colors cursor-pointer shrink-0"
+            style={{ borderColor: "var(--border)", color: "var(--ink-soft)", backgroundColor: "var(--surface)" }}
+          >
+            <RefreshCw className="w-3 h-3" />
+            {t("promptNext")}
+          </button>
+        </div>
+      )}
+
       {/* Segmented secondary capture tray */}
-      <div className="pt-5 border-t" style={{ borderColor: "var(--border)" }}>
-        <div className="flex flex-wrap items-center justify-center gap-2">
+      <div className="capture-alternates">
+        <button type="button" className="capture-alternate-toggle" aria-expanded={otherWaysOpen} aria-controls="alternateCaptureOptions" onClick={() => setOtherWaysOpen((value) => !value)}>
+          <span>{t("uiOtherCapture")}</span><span className="flex items-center gap-2">
+          <Keyboard size={15} aria-hidden="true" />{dictateEnabled && <Sparkles size={15} aria-hidden="true" />}
+          {photoEnabled && <Camera size={15} aria-hidden="true" />}{dubEnabled && <Languages size={15} aria-hidden="true" />}
+          <ChevronDown size={17} aria-hidden="true" className={otherWaysOpen ? "rotate-180" : ""} /></span>
+        </button>
+        <div id="alternateCaptureOptions" hidden={!otherWaysOpen} className="capture-options">
           <button
             type="button"
             onClick={() => setActiveTab(activeTab === "type" ? "none" : "type")}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium border transition-colors cursor-pointer"
+            aria-expanded={activeTab === "type"}
+              className="capture-option"
             style={{
               backgroundColor: activeTab === "type" ? "var(--accent-soft)" : "var(--bg)",
               borderColor: activeTab === "type" ? "var(--accent)" : "var(--border)",
@@ -769,14 +784,15 @@ export const VoiceRecorderStage: React.FC = () => {
             }}
           >
             <Keyboard className="w-4 h-4" />
-            {t("typedToggle") || "Type a note"}
+            <span>{t("typedToggle")}</span>
           </button>
 
           {dictateEnabled && (
             <button
               type="button"
               onClick={() => setActiveTab(activeTab === "dictate" ? "none" : "dictate")}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium border transition-colors cursor-pointer"
+              aria-expanded={activeTab === "dictate"}
+              className="capture-option"
               style={{
                 backgroundColor: activeTab === "dictate" ? "var(--accent-soft)" : "var(--bg)",
                 borderColor: activeTab === "dictate" ? "var(--accent)" : "var(--border)",
@@ -784,7 +800,7 @@ export const VoiceRecorderStage: React.FC = () => {
               }}
             >
               <Sparkles className="w-4 h-4" />
-              {t("dictateBtn") || "Dictate clean copy"}
+              <span>{t("dictateBtn")}<small>Sarvam Dictate</small></span>
             </button>
           )}
 
@@ -792,7 +808,8 @@ export const VoiceRecorderStage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab(activeTab === "photo" ? "none" : "photo")}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium border transition-colors cursor-pointer"
+              aria-expanded={activeTab === "photo"}
+              className="capture-option"
               style={{
                 backgroundColor: activeTab === "photo" ? "var(--accent-soft)" : "var(--bg)",
                 borderColor: activeTab === "photo" ? "var(--accent)" : "var(--border)",
@@ -800,7 +817,7 @@ export const VoiceRecorderStage: React.FC = () => {
               }}
             >
               <Camera className="w-4 h-4" />
-              {t("photoBtn") || "Scan notebook page"}
+              <span>{t("photoBtn")}<small>Document AI</small></span>
             </button>
           )}
 
@@ -808,7 +825,8 @@ export const VoiceRecorderStage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab(activeTab === "dub" ? "none" : "dub")}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs sm:text-sm font-medium border transition-colors cursor-pointer"
+              aria-expanded={activeTab === "dub"}
+              className="capture-option"
               style={{
                 backgroundColor: activeTab === "dub" ? "var(--accent-soft)" : "var(--bg)",
                 borderColor: activeTab === "dub" ? "var(--accent)" : "var(--border)",
@@ -816,7 +834,7 @@ export const VoiceRecorderStage: React.FC = () => {
               }}
             >
               <Languages className="w-4 h-4" />
-              Dub recording
+              <span>{t("uiDub")}<small>Sarvam Dubbing</small></span>
             </button>
           )}
         </div>

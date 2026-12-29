@@ -93,6 +93,8 @@ export interface AskCitation {
 }
 
 export interface AskResponse {
+  no_match?: boolean;
+  sample_only?: boolean;
   answer: string;
   citations?: AskCitation[];
   question?: string;

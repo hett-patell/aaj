@@ -28,7 +28,7 @@ export function useTheme(): {
     root.dataset.theme = resolvedTheme;
     root.dataset.themePref = themePref;
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", resolvedTheme === "dark" ? "#120F0D" : "#F3ECE1");
+    if (meta) meta.setAttribute("content", resolvedTheme === "dark" ? "#101214" : "#F3ECE1");
     saveJSON("aaj_theme", themePref);
   }, [resolvedTheme, themePref]);
 

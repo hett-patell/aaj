@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from "react";
-import { Compass, History, Mic, Sparkles, Trophy } from "lucide-react";
+import React, { useMemo } from "react";
+import { Compass, History, Mic, Trophy } from "lucide-react";
 import { useAaj } from "../context/AajContext";
 import { VoiceRecorderStage } from "../components/VoiceRecorderStage";
 import { EntryCard } from "../components/EntryCard";
+import { SampleJourney, TodayMemory } from "../components/TodayMemory";
+import { todayMemoryEntries } from "../utils/today";
 import { AnimatedList } from "../components/bits/AnimatedList";
 import { diaryDate, fmtDate } from "../utils/dates";
 import { normTags, onThisDayPick } from "../utils/entries";
@@ -14,26 +16,22 @@ export const TodayPage: React.FC = () => {
     entries,
     loadingEntries,
     hasOnlySamples,
-    hasSamples,
-    clearSamples,
-    showToast,
     triggerGlobalMic,
     openEntryModal,
   } = useAaj();
 
-  const [clearing, setClearing] = useState(false);
-
   const todayIso = diaryDate(0);
   const personalEntries = useMemo(
-    () => (hasOnlySamples ? entries : entries.filter((e) => !e.is_sample)),
-    [entries, hasOnlySamples]
+    () => todayMemoryEntries(entries),
+    [entries]
   );
   const todayEntries = useMemo(
     () => personalEntries.filter((e) => e.entry_date === todayIso),
     [personalEntries, todayIso]
   );
   const recentIfEmpty = todayEntries.length === 0 ? personalEntries.slice(0, 4) : [];
-  const resurface = useMemo(() => onThisDayPick(entries), [entries]);
+  const resurface = useMemo(() => onThisDayPick(personalEntries), [personalEntries]);
+  const recentMemory = todayEntries[0] ?? personalEntries[0];
 
   // Most recent intention from an earlier day (or latest entry if none earlier)
   const latestIntention = useMemo(() => {
@@ -42,7 +40,7 @@ export const TodayPage: React.FC = () => {
     for (const entry of pool) {
       const ints = normTags(entry.intentions);
       if (ints.length > 0) {
-        return { text: ints[0].name, entryId: entry.id, date: entry.entry_date };
+        return { text: ints[0].name, quote: ints[0].quote, entryId: entry.id, date: entry.entry_date };
       }
     }
     return null;
@@ -50,30 +48,23 @@ export const TodayPage: React.FC = () => {
 
   // Today's wins (or most recent wins if today has none yet)
   const todayWins = useMemo(() => {
-    const out: Array<{ text: string; entryId: string }> = [];
+    const out: Array<{ text: string; quote?: string; entryId: string }> = [];
     for (const entry of todayEntries) {
       for (const w of normTags(entry.wins)) {
-        out.push({ text: w.name, entryId: entry.id });
+        out.push({ text: w.name, quote: w.quote, entryId: entry.id });
       }
     }
     return out.slice(0, 4);
   }, [todayEntries]);
 
-  const handleClearSamples = async () => {
-    setClearing(true);
-    try {
-      await clearSamples();
-      showToast(t("sampleCleared"));
-    } catch {
-      showToast(t("genericError"));
-    } finally {
-      setClearing(false);
-    }
-  };
-
   return (
-    <div className="space-y-8">
-      <VoiceRecorderStage />
+    <div className="space-y-7">
+      <div className="today-editorial-grid">
+        <VoiceRecorderStage />
+        <TodayMemory entry={recentMemory} loading={loadingEntries} />
+      </div>
+      {hasOnlySamples && !loadingEntries && <SampleJourney entries={entries} />}
+
 
       {/* Yesterday's Intention & Today's Wins Cotton Slip */}
       {(latestIntention || todayWins.length > 0) && (
@@ -84,7 +75,7 @@ export const TodayPage: React.FC = () => {
           {latestIntention && (
             <button
               type="button"
-              onClick={() => openEntryModal(latestIntention.entryId)}
+              onClick={() => openEntryModal(latestIntention.entryId, latestIntention.quote || latestIntention.text)}
               className="flex items-start gap-2.5 text-left group cursor-pointer"
             >
               <Compass
@@ -94,7 +85,7 @@ export const TodayPage: React.FC = () => {
               />
               <span className="text-xs sm:text-sm leading-snug" style={{ color: "var(--ink-soft)" }}>
                 <span className="font-semibold" style={{ color: "var(--ink)" }}>
-                  {t("meantTo")}{" "}
+                  {hasOnlySamples && `${t("sampleTag")} · `}{t("meantTo")}{" "}
                 </span>
                 <span className="font-serif-editorial italic text-[0.96rem] group-hover:underline" style={{ color: "var(--ink)" }}>
                   {latestIntention.text}
@@ -109,39 +100,17 @@ export const TodayPage: React.FC = () => {
                 <button
                   key={`${win.entryId}-${idx}`}
                   type="button"
-                  onClick={() => openEntryModal(win.entryId)}
+                  onClick={() => openEntryModal(win.entryId, win.quote || win.text)}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium cursor-pointer transition-transform hover:scale-[1.02]"
                   style={{ backgroundColor: "var(--warm-soft)", color: "var(--warm-text)" }}
                 >
                   <Trophy className="w-3 h-3 shrink-0" aria-hidden="true" />
-                  <span className="max-w-[26ch] truncate">{win.text}</span>
+                  <span className="max-w-[26ch] truncate">{hasOnlySamples && `${t("sampleTag")} · `}{win.text}</span>
                 </button>
               ))}
             </div>
           )}
         </section>
-      )}
-
-      {/* Sample bar */}
-      {hasSamples && (
-        <div
-          className="rounded-2xl border px-5 py-3.5 flex flex-wrap items-center justify-between gap-3"
-          style={{ backgroundColor: "var(--warm-soft)", borderColor: "var(--border)" }}
-        >
-          <div className="flex items-center gap-2 text-sm font-medium" style={{ color: "var(--ink)" }}>
-            <Sparkles className="w-4 h-4 shrink-0" style={{ color: "var(--warm-text)" }} />
-            <span>{t("sampleBarTitle")}</span>
-          </div>
-          <button
-            type="button"
-            disabled={clearing}
-            onClick={handleClearSamples}
-            className="px-3.5 py-1.5 rounded-full text-xs font-semibold border cursor-pointer"
-            style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink)" }}
-          >
-            {t("clearSample")}
-          </button>
-        </div>
       )}
 
       {/* Today's entries */}

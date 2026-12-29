@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import httpx
 from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -14,6 +15,24 @@ os.environ.pop("SARVAM_API_KEY", None)
 os.environ.pop("DEMO_KILL_SWITCH", None)
 
 from server import app as app_mod  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def only_mock_http(monkeypatch):
+    """No default HTTP transport, proxy, hostname resolution or real provider in tests."""
+    monkeypatch.setattr(app_mod.sarvam_client,"BASE_URL","https://fixture.invalid")
+    def deny(self, request):
+        raise httpx.ConnectError("External network disabled for tests",request=request)
+    async def deny_async(self,request):
+        raise httpx.ConnectError("External network disabled for tests",request=request)
+    monkeypatch.setattr(httpx.HTTPTransport,"handle_request",deny)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport,"handle_async_request",deny_async)
+    original=httpx.AsyncClient.__init__
+    def local_only(self,*args,**kwargs):
+        if kwargs.get("transport") is None: kwargs["transport"]=httpx.MockTransport(lambda r:httpx.Response(503))
+        kwargs["trust_env"]=False
+        original(self,*args,**kwargs)
+    monkeypatch.setattr(httpx.AsyncClient,"__init__",local_only)
 
 
 @pytest.fixture()

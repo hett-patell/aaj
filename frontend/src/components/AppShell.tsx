@@ -1,9 +1,10 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { motion } from "motion/react";
 import {
   BookOpen,
   CalendarDays,
   Contrast,
+  Eraser,
   Home,
   KeyRound,
   LineChart,
@@ -46,10 +47,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     setLang,
     t,
     themePref,
+    resolvedTheme,
     cycleTheme,
     route,
     navigate,
     hasOnlySamples,
+    hasSamples,
+    clearSamples,
+    showToast,
     offline,
     health,
     pendingAudioCount,
@@ -61,6 +66,21 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     triggerGlobalMic,
   } = useAaj();
   const [discardArmed, setDiscardArmed] = useState(false);
+  const [confirmClearSamples, setConfirmClearSamples] = useState(false);
+  const [clearingSamples, setClearingSamples] = useState(false);
+  useEffect(() => { setConfirmClearSamples(false); }, [route, hasSamples]);
+
+  const handleClearSamples = async () => {
+    if (!confirmClearSamples || clearingSamples) return;
+    setClearingSamples(true);
+    try {
+      await clearSamples();
+      setConfirmClearSamples(false);
+      showToast(t("sampleCleared"));
+      document.getElementById("main")?.focus({ preventScroll: true });
+    } catch { showToast(t("genericError")); }
+    finally { setClearingSamples(false); }
+  };
 
   const ThemeIcon = themePref === "dark" ? Moon : themePref === "light" ? Sun : Contrast;
   const themeLabel =
@@ -72,7 +92,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
   return (
     <div className="min-h-dvh flex flex-col">
-      <a className="skip-link" href="#main">
+      <a className="skip-link" href="#main" onClick={(event) => {
+        event.preventDefault();
+        const main = document.getElementById("main");
+        main?.focus({ preventScroll: true });
+        main?.scrollIntoView({ block: "start" });
+      }}>
         {t("skip")}
       </a>
 
@@ -84,27 +109,20 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           borderColor: "var(--border)",
         }}
       >
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => navigate("today")}
             className="flex items-center gap-2.5 text-left group cursor-pointer"
             aria-label={t("brandAria")}
           >
-            <span
-              className="inline-flex items-center justify-center rounded-xl px-2 py-1 border"
-              style={{
-                backgroundColor: "var(--surface)",
-                borderColor: "var(--border)",
-              }}
-            >
-              <img src="/logo-nav.png" alt="Aaj" className="brand-logo rounded-md h-7 w-auto object-contain" width={72} height={35} />
-            </span>
+            <img src={resolvedTheme === "dark" ? "/logo-nav-dark.svg" : "/logo-nav-light.svg"}
+              alt="Aaj" className="h-8 w-auto max-w-[27vw] object-contain" width={112} height={40} />
           </button>
 
           {/* Desktop navigation — spring sliding pill */}
           <nav
-            className="hidden md:flex items-center gap-0.5 p-1 rounded-full border surface-well"
+            className="hidden lg:flex items-center gap-0.5 p-1 rounded-full border surface-well"
             aria-label={t("navAria")}
           >
             {NAV_ITEMS.map((item) => {
@@ -140,21 +158,13 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
           {/* Right actions */}
           <div className="flex items-center gap-1.5 sm:gap-2">
-            {hasOnlySamples && (
-              <span
-                className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium"
-                style={{ backgroundColor: "var(--warm-soft)", color: "var(--warm-text)" }}
-              >
-                {t("sampleBadge")}
-              </span>
-            )}
 
             <button
               type="button"
               onClick={cycleTheme}
               aria-label={themeLabel}
               title={themeLabel}
-              className="w-9 h-9 rounded-lg inline-flex items-center justify-center border transition-colors cursor-pointer"
+              className="w-11 h-11 rounded-lg inline-flex items-center justify-center border transition-colors cursor-pointer"
               style={{
                 backgroundColor: "var(--surface)",
                 borderColor: "var(--border)",
@@ -170,7 +180,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               aria-label={t("settingsTitle")}
               title={t("settingsTitle")}
               aria-current={route === "settings" ? "page" : undefined}
-              className="w-9 h-9 rounded-lg inline-flex items-center justify-center border transition-colors cursor-pointer"
+              className="w-11 h-11 rounded-lg inline-flex items-center justify-center border transition-colors cursor-pointer"
               style={{
                 backgroundColor: route === "settings" ? "var(--accent-soft)" : "var(--surface)",
                 borderColor: route === "settings" ? "var(--accent)" : "var(--border)",
@@ -187,7 +197,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 value={lang}
                 onChange={(e) => setLang(e.target.value as UiLang)}
                 aria-label={t("langAria")}
-                className="h-9 pl-2.5 pr-6 rounded-lg text-xs sm:text-sm font-medium border cursor-pointer"
+                className="journal-language h-9 pl-2.5 pr-6 rounded-lg text-xs sm:text-sm font-medium border cursor-pointer"
                 style={{
                   backgroundColor: "var(--surface)",
                   borderColor: "var(--border)",
@@ -205,6 +215,41 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </div>
       </header>
 
+      {/* Sample controls are visible before any diary content, including on mobile. */}
+      {hasSamples && route !== "settings" && (
+        <section className="border-b px-4 py-2.5" aria-label={t("sampleBadge")} aria-busy={clearingSamples}
+          style={{ backgroundColor: "var(--warm-soft)", borderColor: "var(--border)" }}>
+          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" style={{ color: "var(--warm-text)" }} />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold leading-snug" style={{ color: "var(--ink)" }}>{t("sampleBadge")}</p>
+                <p className="text-xs leading-snug mt-0.5" style={{ color: "var(--ink-soft)" }}>{t("uiSamplesNotice")}</p>
+              </div>
+            </div>
+            <button id="clearSampleEntriesBtn" type="button" className="inline-flex items-center gap-2 rounded-xl px-4 min-h-11 text-sm font-semibold border cursor-pointer disabled:opacity-60 disabled:cursor-default"
+              aria-expanded={confirmClearSamples} aria-controls="clearSampleEntriesConfirm" disabled={clearingSamples}
+              onClick={() => setConfirmClearSamples((open) => !open)}
+              style={{ backgroundColor: "var(--accent)", borderColor: "var(--accent)", color: "var(--accent-ink)" }}>
+              <Eraser className="w-4 h-4 shrink-0" aria-hidden="true" />{t("clearSample")}
+            </button>
+          </div>
+          <div id="clearSampleEntriesConfirm" hidden={!confirmClearSamples} className="max-w-6xl mx-auto mt-2.5 rounded-xl border p-3"
+            role="group" aria-label={t("uiClearSamplesOnly")} style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <p className="text-sm font-medium" style={{ color: "var(--ink)" }}>{t("uiClearSamplesOnly")}</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="min-h-11 px-3 rounded-lg text-sm font-semibold border cursor-pointer" disabled={clearingSamples}
+                  onClick={() => { setConfirmClearSamples(false); document.getElementById("clearSampleEntriesBtn")?.focus(); }}
+                  style={{ borderColor: "var(--border-strong)", color: "var(--ink-soft)" }}>{t("uiClearSamplesCancel")}</button>
+                <button type="button" className="min-h-11 px-3 rounded-lg text-sm font-semibold border cursor-pointer" disabled={clearingSamples}
+                  onClick={handleClearSamples} style={{ borderColor: "var(--danger)", color: "var(--danger)" }}>{t(clearingSamples ? "saving" : "uiClearSamplesConfirm")}</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Offline or pending recordings status banner */}
       {(offline || pendingAudioCount > 0) && (
         <div
@@ -216,7 +261,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             color: "var(--ink)",
           }}
         >
-          <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2">
+          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <WifiOff className="w-4 h-4 shrink-0" style={{ color: "var(--accent)" }} />
               <span>
@@ -257,7 +302,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       )}
 
       {/* BYOK prompt when no server or user Sarvam AI key is configured */}
-      {!offline && health && !health.sarvam_configured && route !== "settings" && (
+      {!offline && health && (health.demo_kill_switch || !health.sarvam_configured) && route !== "settings" && (
         <div
           role="status"
           className="border-b px-4 py-2.5 text-sm"
@@ -267,14 +312,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             color: "var(--ink)",
           }}
         >
-          <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-2">
+          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <KeyRound className="w-4 h-4 shrink-0" style={{ color: "var(--warm-text)" }} />
-              <span>
-                {t("byokBannerText")}
-              </span>
+              {health.demo_kill_switch ? <BookOpen className="w-4 h-4 shrink-0" style={{ color: "var(--warm-text)" }} aria-hidden="true" /> : <KeyRound className="w-4 h-4 shrink-0" style={{ color: "var(--warm-text)" }} aria-hidden="true" />}
+              <span>{t(health.demo_kill_switch ? "uiPausedPreviewText" : "byokBannerText")}</span>
             </div>
-            <button
+            {!health.demo_kill_switch ? (            <button
               type="button"
               onClick={() => navigate("settings")}
               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold cursor-pointer"
@@ -282,25 +325,32 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             >
               {t("byokBannerBtn")}
             </button>
+            ) : hasOnlySamples && route === "today" ? (
+              <button type="button" className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer"
+                style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
+                onClick={() => {
+                  const tour = document.getElementById("sampleTourJump");
+                  tour?.scrollIntoView({ block: "start", behavior: "auto" });
+                  tour?.focus({ preventScroll: true });
+                }}>{t("uiSampleTour")}</button>
+            ) : null}
           </div>
         </div>
       )}
 
       {/* Main screen canvas */}
-      <main id="main" tabIndex={-1} className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-7 sm:py-10 pb-28 md:pb-12">
+      <main id="main" tabIndex={-1} className={`flex-1 w-full ${route === "today" ? "max-w-6xl" : "max-w-5xl"} mx-auto px-4 sm:px-6 pt-4 sm:pt-7 pb-28 lg:pb-12`}>
         {children}
       </main>
 
       {/* Quiet footer */}
       <footer
-        className="border-t py-6 px-4 text-center text-xs hidden md:block"
+        className="border-t py-3 px-4 text-center text-xs hidden lg:block"
         style={{ borderColor: "var(--border)", color: "var(--ink-faint)" }}
       >
-        <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>{t("footerLine")}</span>
-            {t("i18nNote") && <span className="opacity-80">{t("i18nNote")}</span>}
+            <span className="font-semibold">Aaj</span>
           </div>
           <div className="flex items-center gap-4">
             <a href="/landing" className="hover:underline" style={{ color: "var(--ink-soft)" }}>
@@ -319,7 +369,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {/* Mobile floating tactile pill dock */}
       <nav
         aria-label={t("navAria")}
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 px-3 pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-2 pointer-events-none"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 px-3 pb-[max(0.65rem,env(safe-area-inset-bottom))] pt-2 pointer-events-none"
       >
         <div
           className="pointer-events-auto max-w-md mx-auto grid grid-cols-5 items-center rounded-full border px-2 py-1.5 backdrop-blur-md"
@@ -337,11 +387,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 type="button"
                 onClick={() => navigate(item.route)}
                 aria-current={active ? "page" : undefined}
-                className="flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium cursor-pointer transition-colors"
+                className="journal-dock-item flex min-w-0 flex-col items-center gap-0.5 py-1 text-[11px] font-medium cursor-pointer transition-colors"
                 style={{ color: active ? "var(--accent)" : "var(--ink-faint)" }}
               >
                 {item.icon}
-                <span>{t(item.key)}</span>
+                <span className="journal-dock-label">{t(item.key)}</span>
               </button>
             );
           })}
@@ -370,11 +420,11 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                 type="button"
                 onClick={() => navigate(item.route)}
                 aria-current={active ? "page" : undefined}
-                className="flex flex-col items-center gap-0.5 py-1 text-[11px] font-medium cursor-pointer transition-colors"
+                className="journal-dock-item flex min-w-0 flex-col items-center gap-0.5 py-1 text-[11px] font-medium cursor-pointer transition-colors"
                 style={{ color: active ? "var(--accent)" : "var(--ink-faint)" }}
               >
                 {item.icon}
-                <span>{t(item.key)}</span>
+                <span className="journal-dock-label">{t(item.key)}</span>
               </button>
             );
           })}
@@ -384,7 +434,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
       {/* Toast stack */}
       <div
         aria-live="polite"
-        className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-[60] flex flex-col gap-2 pointer-events-none"
+        className="fixed bottom-20 lg:bottom-6 right-4 sm:right-6 z-[60] flex flex-col gap-2 pointer-events-none"
       >
         {toasts.map((item) => (
           <div

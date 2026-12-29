@@ -1,0 +1,9 @@
+/* Phone input legibility and wrapping on the diary itself. */
+#main, [role="dialog"] { overflow-wrap: anywhere; }
+html:has(#main) { scroll-padding-block-start: 4.75rem; }
+html:not([data-lang="en"]) #main .uppercase { letter-spacing: normal; text-transform: none; }
+@media (max-width: 639px) {
+  #main :is(select, textarea, input:not([type]), input[type="text"], input[type="password"], input[type="search"], input[type="time"]),
+  [role="dialog"] :is(select, textarea, input[type="text"], input[type="password"]) { font-size: max(1rem,16px); }
+  [role="dialog"] { padding-bottom: max(1.25rem,env(safe-area-inset-bottom,0px)); }
+}

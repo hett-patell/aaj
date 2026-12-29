@@ -4,6 +4,7 @@ import {
   Bell,
   Check,
   Copy,
+  Code2,
   Download,
   ExternalLink,
   Eye,
@@ -74,6 +75,7 @@ export const SettingsPage: React.FC = () => {
 
   const [deviceCode, setDeviceCode] = useState(getDeviceId);
   const [copied, setCopied] = useState(false);
+  const [showDeviceCode, setShowDeviceCode] = useState(false);
   const [restoreInput, setRestoreInput] = useState("");
   const [restoreMsg, setRestoreMsg] = useState("");
 
@@ -229,6 +231,7 @@ export const SettingsPage: React.FC = () => {
     }
     await restoreDeviceId(trimmed);
     setDeviceCode(trimmed);
+    setShowDeviceCode(false);
     setRestoreInput("");
     setRestoreMsg(t("refreshed"));
   };
@@ -615,14 +618,23 @@ export const SettingsPage: React.FC = () => {
         </p>
 
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-          <input
-            type="text"
-            readOnly
-            value={deviceCode}
-            aria-label={t("recoveryTitle")}
-            className="flex-1 h-10 px-3 rounded-xl border text-xs font-mono-code"
-            style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)", color: "var(--ink)" }}
-          />
+          <div className="relative min-w-0 flex-1">
+            <input
+              id="deviceRecoveryCode"
+              type={showDeviceCode ? "text" : "password"}
+              readOnly
+              autoComplete="off"
+              value={deviceCode}
+              aria-label={t("recoveryTitle")}
+              className="w-full min-w-0 h-11 pl-3 pr-12 rounded-xl border text-xs font-mono-code"
+              style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)", color: "var(--ink)" }}
+            />
+            <button type="button" className="absolute right-0 top-0 grid h-11 w-11 place-items-center rounded-lg cursor-pointer"
+              aria-controls="deviceRecoveryCode" aria-label={t(showDeviceCode ? "recoveryHide" : "recoveryShow")}
+              onClick={() => setShowDeviceCode((visible) => !visible)} style={{ color: "var(--ink-soft)" }}>
+              {showDeviceCode ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+            </button>
+          </div>
           <button
             type="button"
             onClick={handleCopyCode}
@@ -636,11 +648,15 @@ export const SettingsPage: React.FC = () => {
 
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
           <input
-            type="text"
+            type="password"
+            autoCapitalize="none"
+            autoComplete="off"
+            spellCheck={false}
+            aria-label={t("recoveryImportPh")}
             value={restoreInput}
             onChange={(e) => setRestoreInput(e.target.value)}
             placeholder={t("recoveryImportPh")}
-            className="flex-1 h-10 px-3 rounded-xl border text-xs font-mono-code"
+            className="min-w-0 flex-1 h-11 px-3 rounded-xl border text-xs font-mono-code"
             style={{ backgroundColor: "var(--bg)", borderColor: "var(--border)", color: "var(--ink)" }}
           />
           <button
@@ -653,7 +669,7 @@ export const SettingsPage: React.FC = () => {
           </button>
         </div>
         {restoreMsg && (
-          <p className="text-xs" style={{ color: "var(--ink-soft)" }}>
+          <p role="status" className="text-xs" style={{ color: "var(--ink-soft)" }}>
             {restoreMsg}
           </p>
         )}
@@ -733,15 +749,27 @@ export const SettingsPage: React.FC = () => {
         </dl>
       </details>
 
-      {/* The footer with these links is hidden on phones */}
-      <nav className="flex flex-wrap items-center gap-5 px-1 text-sm" style={{ color: "var(--ink-soft)" }}>
-        <button type="button" onClick={openPrivacyModal} className="underline underline-offset-4 cursor-pointer">
-          {t("privacyLink")}
-        </button>
-        <a href="/landing" className="underline underline-offset-4">
-          {t("aboutLink")}
+      <section aria-labelledby="settingsAboutTitle" className="rounded-2xl border p-5 sm:p-6 space-y-4" style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)" }}>
+        <div className="flex items-center gap-2">
+          <Code2 className="w-5 h-5" aria-hidden="true" style={{ color: "var(--accent)" }} />
+          <h2 id="settingsAboutTitle" className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>{t("aboutLink")}</h2>
+        </div>
+        <a href="https://github.com/hett-patell/aaj" target="_blank" rel="noopener noreferrer"
+          className="flex items-center gap-3 rounded-xl border p-3.5 hover:bg-[var(--surface-tint)]" style={{ borderColor: "var(--border)", color: "var(--ink)" }}>
+          <Code2 className="w-5 h-5 shrink-0" aria-hidden="true" style={{ color: "var(--accent)" }} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">{t("settingsSourceCode")}</span>
+            <span className="block text-xs break-words mt-1" style={{ color: "var(--ink-soft)" }}>GitHub · hett-patell/aaj</span>
+          </span>
+          <ExternalLink className="w-4 h-4 shrink-0" aria-hidden="true" />
         </a>
-      </nav>
+        <nav className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm" style={{ color: "var(--accent)" }}>
+          <a href="/landing" className="inline-flex items-center gap-2 min-h-11 underline underline-offset-4">{t("aboutLink")}</a>
+          <button type="button" onClick={openPrivacyModal} className="inline-flex items-center gap-2 min-h-11 underline underline-offset-4 cursor-pointer">{t("privacyLink")}</button>
+        </nav>
+        <p className="border-t pt-3 text-xs" style={{ borderColor: "var(--border)", color: "var(--ink-soft)" }}>Team ShardListeners · Sarvam Year-End Hackathon</p>
+      <div className="space-y-1 text-xs leading-relaxed" style={{color:"var(--ink-soft)"}}><p>{t("footerLine")}</p>{t("i18nNote") && <p>{t("i18nNote")}</p>}</div>
+      </section>
     </div>
   );
 };

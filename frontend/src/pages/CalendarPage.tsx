@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Search, Sparkles, X } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { useAaj } from "../context/AajContext";
 import { EntryCard } from "../components/EntryCard";
 import { AnimatedList } from "../components/bits/AnimatedList";
@@ -7,7 +7,9 @@ import { aajApi } from "../api/client";
 import { diaryDate, fmtDate } from "../utils/dates";
 import { MOOD_ORDER, MOODS, moodOf } from "../utils/entries";
 import type { DiaryEntry, MoodKey } from "../types/aaj";
-import { LANG_INFO } from "../data/languages";
+import { LANG_INFO, langName } from "../data/languages";
+
+import { EMPTY_LENS, lensCorpus, lensOptions, matchesLens, memoryLanguage, memoryPool, resolveLensResults, resolveMeaningMode, takeNextLens, type LensFilters, type LensResolution } from "../utils/memoryLens";
 
 export const CalendarPage: React.FC = () => {
   const { entries, hasOnlySamples, ensurePrivacy, lang, t, health } = useAaj();
@@ -19,24 +21,26 @@ export const CalendarPage: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const [query, setQuery] = useState("");
-  const [semantic, setSemantic] = useState(false);
-  const [searching, setSearching] = useState(false);
-  const [searchHits, setSearchHits] = useState<DiaryEntry[] | null>(null);
-  const [searchedFor, setSearchedFor] = useState("");
-  // Entries that existed when the search ran: one missing now has been deleted.
-  const knownIdsRef = useRef<Set<string>>(new Set());
-
-  const semanticAvailable = health?.features?.semantic_search !== false;
-
-  const entriesByDate = useMemo(() => {
-    const map = new Map<string, DiaryEntry[]>();
-    for (const e of entries) {
-      const list = map.get(e.entry_date) || [];
-      list.push(e);
-      map.set(e.entry_date, list);
-    }
+  const [semantic,setSemantic] = useState(false);
+  const [searching,setSearching] = useState(false);
+  const [searchRun,setSearchRun] = useState<{mode:LensResolution;corpus:string;ids:string[]} | null>(null);
+  const [searchedFor,setSearchedFor] = useState("");
+  const [filters,setFilters] = useState<LensFilters>(EMPTY_LENS);
+  const requestId = useRef(0);
+  const semanticAvailable = !hasOnlySamples && health?.features?.semantic_search !== false && !entries.some(e=>e.is_local);
+  const pool = useMemo(()=>memoryPool(entries),[entries]);
+  const people = useMemo(()=>lensOptions(pool,"people"),[pool]);
+  const themes = useMemo(()=>lensOptions(pool,"themes"),[pool]);
+  const languages = useMemo(()=>[...new Set(pool.map(memoryLanguage))],[pool]);
+  const filteredPool = useMemo(()=>pool.filter(e=>matchesLens(e,filters)),[pool,filters]);
+  const hasFilters = Object.values(filters).some(Boolean);
+  useEffect(()=>{const next=takeNextLens();if(next)setFilters({...EMPTY_LENS,...next});},[]);
+  useEffect(()=>()=>{requestId.current++;},[]);
+  const entriesByDate = useMemo(()=>{
+    const map=new Map<string,DiaryEntry[]>();
+    for(const e of filteredPool){const list=map.get(e.entry_date)||[];list.push(e);map.set(e.entry_date,list);}
     return map;
-  }, [entries]);
+  },[filteredPool]);
 
   const monthLabel = useMemo(() => {
     const dt = new Date(Date.UTC(viewYear, viewMonth - 1, 15));
@@ -74,77 +78,23 @@ export const CalendarPage: React.FC = () => {
     setViewYear(y);
   };
 
-  const handleSearch = async (ev: React.FormEvent) => {
-    ev.preventDefault();
-    const q = query.trim();
-    if (!q) {
-      setSearchHits(null);
-      return;
-    }
-    const runSearch = async () => {
-      setSearching(true);
-      knownIdsRef.current = new Set(entries.map((e) => e.id));
-      setSearchedFor(q);
-      try {
-        if (semantic && semanticAvailable) {
-          const res = await aajApi.semanticSearch(q, hasOnlySamples);
-          setSearchHits(res.entries || []);
-        } else {
-          const res = await aajApi.entries(q);
-          setSearchHits(res.entries || []);
-        }
-      } catch {
-        // Local fallback search
-        const low = q.toLowerCase();
-        const pool = hasOnlySamples ? entries : entries.filter((e) => !e.is_sample);
-        setSearchHits(
-          pool.filter((e) =>
-            `${e.title || ""} ${e.transcript} ${e.summary || ""}`.toLowerCase().includes(low)
-          )
-        );
-      } finally {
-        setSearching(false);
-      }
-    };
-    if (semantic && semanticAvailable) {
-      ensurePrivacy(() => {
-        void runSearch();
-      });
-      return;
-    }
-    await runSearch();
+  const clearSearch=()=>{requestId.current++;setQuery("");setSearchRun(null);setSearchedFor("");setSearching(false);};
+  const changeMode=(meaning:boolean)=>{requestId.current++;setSemantic(meaning);setSearchRun(null);setSearchedFor("");setSearching(false);};
+  const handleSearch=(ev:React.FormEvent)=>{
+    ev.preventDefault();const q=query.trim();if(!q){clearSearch();return;}
+    const id=++requestId.current,corpus=lensCorpus(pool);setSearchedFor(q);setSearchRun(null);
+    if(!semantic||!semanticAvailable){setSearching(false);setSearchRun({mode:semantic?"fallback":"keyword",corpus,ids:[]});return;}
+    ensurePrivacy(()=>{if(id!==requestId.current)return;setSearching(true);void (async()=>{
+      try{const res=await aajApi.semanticSearch(q,false);if(id===requestId.current)setSearchRun({mode:resolveMeaningMode(res.mode),corpus,ids:(res.entries||[]).map(e=>e.id)});}
+      catch{if(id===requestId.current)setSearchRun({mode:"fallback",corpus,ids:[]});}
+      finally{if(id===requestId.current)setSearching(false);}
+    })();});
   };
-
-  const clearSearch = () => {
-    setQuery("");
-    setSearchHits(null);
-  };
-
-  // Results follow edits and deletes made while they are on screen.
-  const searchResults = useMemo(() => {
-    if (!searchHits) return null;
-    const live = new Map(entries.map((e) => [e.id, e]));
-    return searchHits.flatMap((hit) => {
-      const now = live.get(hit.id);
-      if (now) return [{ ...now, similarity: hit.similarity }];
-      return knownIdsRef.current.has(hit.id) ? [] : [hit];
-    });
-  }, [searchHits, entries]);
-
-  const displayedEntries = useMemo(() => {
-    if (searchResults !== null) return searchResults;
-    if (selectedDate) return entriesByDate.get(selectedDate) || [];
-    return entries;
-  }, [searchResults, selectedDate, entriesByDate, entries]);
-
-  const listHeading =
-    searchResults !== null
-      ? searchResults.length === 1
-        ? t("calSearchTitleOne", { q: searchedFor })
-        : t("calSearchTitle", { n: searchResults.length, q: searchedFor })
-      : selectedDate
-      ? t("calDayTitle", { date: fmtDate(selectedDate, lang) })
-      : t("calAllTitle");
+  const searchResults=useMemo(()=>searchRun?resolveLensResults(pool,searchedFor,searchRun):null,[pool,searchedFor,searchRun]);
+  const displayedEntries=useMemo(()=>(searchResults?searchResults.entries:filteredPool).filter(e=>matchesLens(e,filters)&&(!selectedDate||e.entry_date===selectedDate)),[searchResults,filteredPool,filters,selectedDate]);
+  const listHeading=searchResults?displayedEntries.length===1?t("calSearchTitleOne",{q:searchedFor}):t("calSearchTitle",{n:displayedEntries.length,q:searchedFor}):selectedDate?t("calDayTitle",{date:fmtDate(selectedDate,lang)}):hasFilters?t("lensMatches",{n:displayedEntries.length}):t("calAllTitle");
+  const languageLabel=(code:string)=>code==="unknown"?t("recapUnknownLanguage"):langName(code);
+  const resetAll=()=>{setFilters(EMPTY_LENS);setSelectedDate(null);clearSearch();};
 
   // 1 Jan 2023 was a Sunday, matching the first column.
   const weekdays = Array.from({ length: 7 }, (_, i) => fmtDate(`2023-01-0${i + 1}`, lang, { weekday: "short" }));
@@ -163,14 +113,14 @@ export const CalendarPage: React.FC = () => {
       sad: 0,
     };
     let total = 0;
-    for (const e of entries) {
+    for (const e of filteredPool) {
       if (e.entry_date.startsWith(prefix)) {
         counts[moodOf(e)]++;
         total++;
       }
     }
     return { counts, total };
-  }, [entries, viewYear, viewMonth]);
+  }, [filteredPool, viewYear, viewMonth]);
 
   return (
     <div className="space-y-6">
@@ -178,10 +128,18 @@ export const CalendarPage: React.FC = () => {
         <h1 className="font-serif-editorial text-3xl font-normal" style={{ color: "var(--ink)" }}>
           {t("calendarTitle")}
         </h1>
+        {hasOnlySamples && <span className="rounded-full px-3 py-1 text-xs font-medium" style={{backgroundColor:"var(--warm-soft)",color:"var(--warm-text)"}}>{t("sampleBadge")}</span>}
       </div>
 
       {/* Search bar */}
-      <form onSubmit={handleSearch} role="search" className="space-y-2.5">
+      <form onSubmit={handleSearch} role="search" className="rounded-3xl border surface-sheet p-4 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-serif-editorial text-xl flex items-center gap-2" style={{color:"var(--ink)"}}><SlidersHorizontal className="w-4 h-4" style={{color:"var(--accent)"}} aria-hidden />{t("lensTitle")}</h2>
+          {(hasFilters||selectedDate||query||searchResults)&&<button type="button" onClick={resetAll} className="text-xs font-medium px-3 py-2 rounded-full border cursor-pointer" style={{borderColor:"var(--border)",color:"var(--accent)"}}>{t("lensReset")}</button>}
+        </div>
+        <div className="grid grid-cols-2 gap-2" role="group" aria-label={t("searchLabel")}>
+          {([[false,"lensKeyword","lensKeywordHint",Search],[true,"lensMeaning","lensMeaningHint",Sparkles]] as const).map(([meaning,label,hint,Icon])=><button type="button" key={label} aria-pressed={semantic===meaning} onClick={()=>changeMode(meaning)} className="rounded-xl border p-3 text-left cursor-pointer min-w-0" style={{borderColor:semantic===meaning?"var(--accent)":"var(--border)",backgroundColor:semantic===meaning?"var(--accent-soft)":"var(--surface)",color:"var(--ink)"}}><span className="flex items-center gap-2 text-sm font-semibold"><Icon className="w-4 h-4 shrink-0" style={{color:"var(--accent)"}} aria-hidden />{t(label)}</span><span className="block mt-1 text-xs" style={{color:"var(--ink-soft)"}}>{t(hint)}</span></button>)}
+        </div>
         <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
           <div className="relative flex-1 min-w-[200px]">
             <Search
@@ -191,7 +149,7 @@ export const CalendarPage: React.FC = () => {
             <input
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {if (!e.target.value) clearSearch();else setQuery(e.target.value);}}
               placeholder={t("searchPlaceholder")}
               aria-label={t("searchLabel")}
               className="w-full h-11 pl-10 pr-9 rounded-xl border text-sm"
@@ -220,17 +178,12 @@ export const CalendarPage: React.FC = () => {
           </button>
         </div>
 
-        {semanticAvailable && (
-          <label className="inline-flex items-center gap-2 text-xs cursor-pointer" style={{ color: "var(--ink-soft)" }}>
-            <input
-              type="checkbox"
-              checked={semantic}
-              onChange={(e) => setSemantic(e.target.checked)}
-            />
-            <Sparkles className="w-3.5 h-3.5" style={{ color: "var(--accent)" }} />
-            <span>{t("searchMeaning")}</span>
-          </label>
-        )}
+        {semantic&&!semanticAvailable&&<p className="text-xs rounded-lg border px-3 py-2" style={{color:"var(--ink-soft)",backgroundColor:"var(--warm-soft)",borderColor:"var(--border)"}}>{t("lensFallback")}</p>}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+          {([["mood",t("lensMood"),MOOD_ORDER.map(value=>({value,label:t(MOODS[value].labelKey)}))],["language",t("lensLanguage"),languages.map(value=>({value,label:languageLabel(value)}))],["person",t("detailPeople"),people],["theme",t("detailThemes"),themes]] as const).map(([key,label,options])=><label className="min-w-0 space-y-1.5" key={key}><span className="block text-xs font-medium" style={{color:"var(--ink-soft)"}}>{label}</span><select value={filters[key]} onChange={event=>setFilters(previous=>({...previous,[key]:event.target.value}))} className="w-full rounded-xl border px-2.5 py-2.5 text-sm" style={{backgroundColor:"var(--surface)",color:"var(--ink)",borderColor:filters[key]?"var(--accent)":"var(--border)"}}><option value="">{t("lensAny")}</option>{filters[key]&&!options.some(o=>o.value===filters[key])&&<option value={filters[key]}>{filters[key]}</option>}{options.map(o=><option value={o.value} key={o.value}>{o.label}</option>)}</select></label>)}
+        </div>
+        {selectedDate&&<button type="button" onClick={()=>setSelectedDate(null)} className="inline-flex items-center gap-2 rounded-full text-xs px-3 py-2 border cursor-pointer" style={{borderColor:"var(--border)",color:"var(--ink-soft)"}}>{fmtDate(selectedDate,lang)}<X className="w-3.5 h-3.5" aria-hidden /></button>}
+        {searchResults&&<p role="status" className="text-xs rounded-lg px-3 py-2" style={{backgroundColor:searchResults.mode==="fallback"?"var(--warm-soft)":"var(--accent-soft)",color:"var(--ink)"}}>{t(searchResults.mode==="fallback"?"lensFallback":searchResults.mode==="semantic"?"lensMeaningResults":"lensKeywordResults")}</p>}
       </form>
 
       {/* Two-column desktop layout: Calendar sheet + Entry ledger */}
@@ -241,7 +194,7 @@ export const CalendarPage: React.FC = () => {
               type="button"
               onClick={() => shiftMonth(-1)}
               aria-label={t("calPrev")}
-              className="w-8 h-8 rounded-lg border inline-flex items-center justify-center cursor-pointer"
+              className="w-11 h-11 rounded-lg border inline-flex items-center justify-center cursor-pointer"
               style={{ borderColor: "var(--border)", color: "var(--ink-soft)" }}
             >
               <ChevronLeft className="w-4 h-4" />
@@ -270,7 +223,7 @@ export const CalendarPage: React.FC = () => {
               type="button"
               onClick={() => shiftMonth(1)}
               aria-label={t("calNext")}
-              className="w-8 h-8 rounded-lg border inline-flex items-center justify-center cursor-pointer"
+              className="w-11 h-11 rounded-lg border inline-flex items-center justify-center cursor-pointer"
               style={{ borderColor: "var(--border)", color: "var(--ink-soft)" }}
             >
               <ChevronRight className="w-4 h-4" />
@@ -319,9 +272,9 @@ export const CalendarPage: React.FC = () => {
           )}
 
           <div className="grid grid-cols-7 text-center text-[11px] font-medium mb-2" style={{ color: "var(--ink-faint)" }} aria-hidden="true">
-            {weekdays.map((d) => (
-              <div key={d} className="py-1">
-                {d}
+            {weekdays.map((d,index) => (
+              <div key={index} className="py-1 min-w-0">
+                <span className="sm:hidden">{fmtDate(`2023-01-0${index+1}`,lang,{weekday:"narrow"})}</span><span className="hidden sm:inline">{d}</span>
               </div>
             ))}
           </div>
@@ -347,7 +300,6 @@ export const CalendarPage: React.FC = () => {
                   aria-pressed={isSelected}
                   aria-current={isToday ? "date" : undefined}
                   onClick={() => {
-                    setSearchHits(null);
                     setSelectedDate(isSelected ? null : cell.iso);
                   }}
                   className="h-10 rounded-xl flex flex-col items-center justify-center gap-0.5 text-sm transition-colors cursor-pointer relative"
@@ -378,13 +330,10 @@ export const CalendarPage: React.FC = () => {
             <h2 className="font-serif-editorial text-xl font-normal" style={{ color: "var(--ink)" }}>
               {listHeading}
             </h2>
-            {(selectedDate || searchResults !== null) && (
+            {(selectedDate || searchResults !== null || hasFilters) && (
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedDate(null);
-                  clearSearch();
-                }}
+                onClick={resetAll}
                 className="text-xs font-medium px-3 py-1 rounded-full border cursor-pointer"
                 style={{ borderColor: "var(--border)", color: "var(--ink-soft)" }}
               >
@@ -393,7 +342,7 @@ export const CalendarPage: React.FC = () => {
             )}
           </div>
 
-          {displayedEntries.length > 0 ? (
+          {searching ? <p role="status" className="rounded-2xl border surface-sheet p-8 text-center">{t("askThinking")}</p> : displayedEntries.length > 0 ? (
             <AnimatedList
               items={displayedEntries}
               keyExtractor={(e) => e.id}
@@ -405,7 +354,7 @@ export const CalendarPage: React.FC = () => {
               className="rounded-2xl border p-8 text-center text-sm"
               style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink-soft)" }}
             >
-              {searchResults !== null
+              {hasFilters || (selectedDate && searchResults) ? t("lensEmpty") : searchResults !== null
                 ? t("calEmptySearch", { q: searchedFor })
                 : selectedDate
                 ? t("calEmptyDay")

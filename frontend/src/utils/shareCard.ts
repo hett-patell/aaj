@@ -152,13 +152,13 @@ export function drawShareCard(
   const h = canvas.height;
 
   // Dhoop & Syaahi / Lamplight Study palette
-  const bg = dark ? "#120F0D" : "#F3ECE1";
-  const sheet = dark ? "#1B1714" : "#FCF9F2";
-  const border = dark ? "#312922" : "#DFD4C4";
-  const ink = dark ? "#F2EAE0" : "#1E1814";
-  const accent = dark ? "#6BBAA3" : "#1F5246";
-  const brass = dark ? "#E5AF5E" : "#C68228";
-  const muted = dark ? "#B5A798" : "#564B43";
+  const bg = dark ? "#101214" : "#F3ECE1";
+  const sheet = dark ? "#181B1F" : "#FCF9F2";
+  const border = dark ? "#30363D" : "#DFD4C4";
+  const ink = dark ? "#F0F3F5" : "#1E1814";
+  const accent = dark ? "#71D3C1" : "#1F5246";
+  const brass = dark ? "#DAB872" : "#C68228";
+  const muted = dark ? "#C1C7CE" : "#564B43";
 
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);

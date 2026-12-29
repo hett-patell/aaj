@@ -307,7 +307,7 @@ def test_ask_model_filter_applied_by_code(client, device_a, monkeypatch):
     today = app_mod.diary_today()
     make_entry(client, device_a, "Chai with Priya at home.",
                explicit_date=(today - timedelta(days=5)).isoformat())
-    make_entry(client, device_a, "Walk with Priya in the park.",
+    walk = make_entry(client, device_a, "Walk with Priya in the park.",
                explicit_date=(today - timedelta(days=1)).isoformat())
     calls = []
 
@@ -316,7 +316,8 @@ def test_ask_model_filter_applied_by_code(client, device_a, monkeypatch):
         if "search filter" in system:
             return {"person": "Priya", "interaction": None,
                     "date_from": None, "date_to": None, "mode": "latest"}
-        return {"answer": "You last met Priya yesterday for a walk."}
+        return {"found": True, "answer": "You last met Priya yesterday for a walk.",
+                "evidence": [{"id": walk["id"], "quote": "Walk with Priya in the park."}]}
 
     monkeypatch.setattr(sarvam_client, "chat_json", fake_chat)
     resp = client.post("/api/ask",
@@ -326,6 +327,8 @@ def test_ask_model_filter_applied_by_code(client, device_a, monkeypatch):
     assert resp["filter"]["mode"] == "latest"
     assert len(resp["citations"]) == 1
     assert resp["citations"][0]["date"] == (today - timedelta(days=1)).isoformat()
+    assert resp["citations"][0]["quote"] == walk["transcript"]
+    assert not resp["degraded"]
     assert "walk" in resp["answer"]
 
 

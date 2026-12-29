@@ -20,7 +20,7 @@ const AajRouter: React.FC = () => {
     <>
       <AppShell>
         <ErrorBoundary resetKey={route} message={t("genericError")} reloadLabel={t("retry")}>
-          <Suspense fallback={<LoadingFallback />}>
+          <Suspense fallback={<LoadingFallback label={t("uiLoading")} />}>
             {route === "today" && <TodayPage />}
             {route === "calendar" && <CalendarPage />}
             {route === "insights" && <InsightsPage />}
