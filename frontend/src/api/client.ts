@@ -1,4 +1,5 @@
-import { getDeviceId, getSarvamApiKey } from "../utils/storage";
+import { ensureDeviceIdPersisted, getDeviceId, getSarvamApiKey, getStoredLang } from "../utils/storage";
+import { translate } from "../data/i18n";
 import type {
   AskCitation,
   AskResponse,
@@ -17,9 +18,11 @@ import { audioFilename } from "../utils/audio";
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  detail?: unknown;
+  constructor(message: string, status: number, detail?: unknown) {
     super(message);
     this.status = status;
+    this.detail = detail;
   }
 }
 
@@ -39,10 +42,17 @@ export async function apiFetch(
   opts: RequestInit = {},
   timeoutMs = 30000
 ): Promise<Response> {
+  const owner = getDeviceId();
+  // A missing identity makes a successful save unrecoverable after refresh.
+  // Fail before dispatch, including provider-backed writes and delete operations.
+  if (!["GET", "HEAD", "OPTIONS"].includes((opts.method || "GET").toUpperCase()) &&
+      !ensureDeviceIdPersisted(owner)) {
+    throw new ApiError(translate(getStoredLang(), "recoveryStorageBlocked"), 428);
+  }
   const ctrl = new AbortController();
   const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
   const headers = new Headers(opts.headers || {});
-  headers.set("X-Device-Id", getDeviceId());
+  headers.set("X-Device-Id", owner);
   const sarvamKey = getSarvamApiKey();
   if (sarvamKey && !headers.has("X-Sarvam-Api-Key")) {
     headers.set("X-Sarvam-Api-Key", sarvamKey);
@@ -50,14 +60,18 @@ export async function apiFetch(
   try {
     const res = await fetch(path, { ...opts, headers, signal: ctrl.signal });
     if (!res.ok) {
-      let detail = `Request failed (${res.status})`;
+      let message = `Request failed (${res.status})`;
+      let detail: unknown;
       try {
         const j = await res.json();
-        if (j && typeof j.detail === "string") detail = j.detail;
+        detail = j?.detail;
+        if (typeof detail === "string") message = detail;
+        else if (detail && typeof detail === "object" && "message" in detail &&
+                 typeof detail.message === "string") message = detail.message;
       } catch {
         // ignore
       }
-      throw new ApiError(detail, res.status);
+      throw new ApiError(message, res.status, detail);
     }
     return res;
   } finally {
@@ -168,6 +182,8 @@ export function normalizeEntry(rawInput: unknown): DiaryEntry {
 
   return {
     id: String(unwrapped.id ?? ""),
+    client_id: typeof unwrapped.client_id === "string" ? unwrapped.client_id : undefined,
+    revision: typeof unwrapped.revision === "number" ? unwrapped.revision : undefined,
     entry_date: entryDate,
     created_at: String(unwrapped.created_at ?? ""),
     title: typeof unwrapped.title === "string" ? unwrapped.title : undefined,
@@ -444,7 +460,7 @@ export const aajApi = {
 
   updateEntry: async (
     entryId: string,
-    payload: { transcript?: string; language?: string; title?: string }
+    payload: { expected_revision: number; transcript?: string; language?: string; title?: string }
   ): Promise<DiaryEntry> => {
     const raw = await apiJSON<RawRecord>(
       `/api/entries/${encodeURIComponent(entryId)}`,
@@ -457,6 +473,10 @@ export const aajApi = {
     );
     return normalizeEntry(raw);
   },
+
+  deleteEntryByClient: (clientId: string) =>
+    apiJSON<{ok:boolean}>(`/api/entries/by-client?client_id=${encodeURIComponent(clientId)}`,
+      {method:"DELETE"}, 15000),
 
   deleteEntry: (entryId: string) =>
     apiJSON<{ ok?: boolean; deleted?: number | string }>(
@@ -572,11 +592,12 @@ export const aajApi = {
 
   semanticSearch: async (
     query: string,
-    includeSample = false
+    includeSample = false,
+    consent = false
   ): Promise<{ entries: DiaryEntry[]; mode?: string }> => {
     const raw = await apiJSON<RawRecord>(
       "/api/search/semantic",
-      jsonPost({ query, ...(includeSample ? { include_sample: 1 } : {}) }),
+      jsonPost({ query, consent, ...(includeSample ? { include_sample: 1 } : {}) }),
       30000
     );
     if (Array.isArray(raw.results)) {

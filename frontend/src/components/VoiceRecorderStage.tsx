@@ -12,7 +12,7 @@ import {
   Square,
   Upload,
 } from "lucide-react";
-import { useAaj } from "../context/AajContext";
+import { useAaj, type CaptureSession } from "../context/AajContext";
 import { aajApi, ApiError, errorMessage, isTransientError } from "../api/client";
 import { computeStreak, diaryDate, fmtDate, greetingKey } from "../utils/dates";
 import { MOODS, moodOf } from "../utils/entries";
@@ -70,7 +70,7 @@ export const VoiceRecorderStage: React.FC = () => {
     ensurePrivacy,
     refreshEntries, applyDiaryWrite,
     showToast,
-    submitRecording, captureDraft,
+    submitRecording, captureDraft, startCaptureSession, captureSessionCurrent,
     saveLocalOfflineEntry,
     fetchGeneration,
     recordingSignal,
@@ -83,6 +83,7 @@ export const VoiceRecorderStage: React.FC = () => {
   const [saveStep, setSaveStep] = useState<SaveStep>(null);
   const [micMsg, setMicMsg] = useState("");
   const recRef = useRef<ActiveRecording | null>(null);
+  const recordingSessionRef = useRef<CaptureSession | null>(null);
   // Covers the gap while the browser is still opening the mic (permission prompt etc.).
   const [micStarting, setMicStarting] = useState(false);
   const micBusyRef = useRef(false);
@@ -101,6 +102,7 @@ export const VoiceRecorderStage: React.FC = () => {
   const [dictateElapsed, setDictateElapsed] = useState(0);
   const [dictateBusy, setDictateBusy] = useState(false);
   const dictateRecRef = useRef<ActiveRecording | null>(null);
+  const dictateSessionRef = useRef<CaptureSession | null>(null);
 
   // Photo OCR state
   const [photoLang, setPhotoLang] = useState("gu-IN");
@@ -163,7 +165,7 @@ export const VoiceRecorderStage: React.FC = () => {
     });
   }, [entries, hasOnlySamples, lang]);
 
-  const finishMainRecording = async (res: RecordingResult) => {
+  const finishMainRecording = async (res: RecordingResult, session: CaptureSession) => {
     recRef.current = null;
     micBusyRef.current = true;
     setRecording(false);
@@ -171,7 +173,7 @@ export const VoiceRecorderStage: React.FC = () => {
     setMicMsg("");
     if (res.interrupted) showToast(t("interrupted"));
     try {
-      const outcome = await submitRecording(res);
+      const outcome = await submitRecording(res, session);
       if (outcome.status === "saved") {
         setSaveStep("saved");
         playSaveChime();
@@ -195,7 +197,9 @@ export const VoiceRecorderStage: React.FC = () => {
       const handle = recRef.current;
       recRef.current = null;
       micBusyRef.current = true; // a second tap while the tail flushes must not start again
-      await finishMainRecording(await handle.stop());
+      const session = recordingSessionRef.current;
+      if (session) await finishMainRecording(await handle.stop(), session);
+      else handle.cancel();
       return;
     }
     if (micBusyRef.current || dictateRecRef.current) return;
@@ -212,14 +216,17 @@ export const VoiceRecorderStage: React.FC = () => {
       setElapsed(0);
       // Before capture starts, so the tap isn't part of the recording.
       playRecordTap();
+      const session = startCaptureSession();
+      if (!session) { micBusyRef.current=false; setMicStarting(false); return; }
+      recordingSessionRef.current = session;
       try {
         const handle = await startAudioRecording({
           maxSeconds: MAX_REC_SECONDS,
           onTick: (sec) => setElapsed(sec),
           onLevels: (bars) => setLevels(bars),
-          onAutoStop: (res) => void finishMainRecording(res),
+          onAutoStop: (res) => void finishMainRecording(res, session),
         });
-        if (!mountedRef.current) {
+        if (!mountedRef.current || !captureSessionCurrent(session)) {
           handle.cancel();
           return;
         }
@@ -250,7 +257,9 @@ export const VoiceRecorderStage: React.FC = () => {
       // Leaving the screen mid-sentence saves what was said rather than dropping it.
       const handle = recRef.current;
       recRef.current = null;
-      if (handle) void handle.stop().then((res) => finishMainRef.current(res));
+      const session = recordingSessionRef.current;
+      if (handle && session) void handle.stop().then((res) => finishMainRef.current(res, session));
+      else handle?.cancel();
       dictateRecRef.current?.cancel();
       dictateRecRef.current = null;
     };
@@ -307,6 +316,8 @@ export const VoiceRecorderStage: React.FC = () => {
       setDictateMsg(t("noAudio"));
       return;
     }
+    const session = dictateSessionRef.current;
+    if (!session || !captureSessionCurrent(session)) return;
     const epoch = captureDraft.epoch;
     setDictateBusy(true);
     setDictateMsg(t("dictateProcessing"));
@@ -317,7 +328,7 @@ export const VoiceRecorderStage: React.FC = () => {
       const data = await aajApi.dictateAudio(form);
       // Exact words go in the box. Without them the edited text is only a draft to check.
       const exact = data.verbatim_available;
-      if (epoch !== captureDraft.epoch || captureDraft.read().saving) return;
+      if (!captureSessionCurrent(session) || epoch !== captureDraft.epoch || captureDraft.read().saving) return;
       if (captureDraft.hasWork() && (!mountedRef.current || !window.confirm(t("dictateReplaceDraft")))) return;
       captureDraft.edit({
         text: exact ? data.transcript : data.clean_copy,
@@ -354,13 +365,16 @@ export const VoiceRecorderStage: React.FC = () => {
       setMicStarting(true);
       setDictateMsg("");
       setDictateElapsed(0);
+      const session = startCaptureSession();
+      if (!session) { micBusyRef.current=false; setMicStarting(false); return; }
+      dictateSessionRef.current = session;
       try {
         const handle = await startAudioRecording({
           maxSeconds: MAX_DICTATE_SECONDS,
           onTick: (sec) => setDictateElapsed(sec),
           onAutoStop: (res) => void finishDictate(res),
         });
-        if (!mountedRef.current) {
+        if (!mountedRef.current || !captureSessionCurrent(session)) {
           handle.cancel();
           return;
         }
@@ -378,7 +392,7 @@ export const VoiceRecorderStage: React.FC = () => {
   const handlePhotoChange = async (ev: React.ChangeEvent<HTMLInputElement>) => {
     const file = ev.target.files?.[0];
     ev.target.value = "";
-    if (!file || photoReading) return;
+    if (!file || photoReading || photoSaving) return;
     if (file.size > MAX_PHOTO_BYTES) {
       setPhotoMsg(t("photoTooBig"));
       return;
@@ -386,13 +400,19 @@ export const VoiceRecorderStage: React.FC = () => {
     ensurePrivacy(async () => {
       setPhotoReading(true);
       setPhotoMsg(t("photoReading"));
-      setPhotoPreview(null);
+      const session = startCaptureSession();
+      if (!session) { setPhotoReading(false); setPhotoMsg(""); return; }
       try {
+        const generation = await session.generation;
+        if (!mountedRef.current || !captureSessionCurrent(session)) return;
+        if (generation === undefined) throw new Error(t("genericError"));
         const res = await aajApi.photoPreview({
           photo: file,
           language: photoLang,
-          delete_generation: await fetchGeneration(),
+          delete_generation: generation,
         });
+        if (!mountedRef.current || !captureSessionCurrent(session)) return;
+        if (photoPreview && !window.confirm(t("photoReplaceConfirm"))) { setPhotoMsg(""); return; }
         photoIdRef.current = {
           client_id: generateUuid(),
           written_at: new Date().toISOString(),
@@ -410,7 +430,7 @@ export const VoiceRecorderStage: React.FC = () => {
   };
 
   const handlePhotoConfirm = async () => {
-    if (!photoPreview || !photoEditText.trim() || photoSaving) return;
+    if (!photoPreview || !photoEditText.trim() || photoSaving || photoReading) return;
     setPhotoSaving(true);
     setPhotoMsg("");
     try {
@@ -843,7 +863,7 @@ export const VoiceRecorderStage: React.FC = () => {
             <textarea
               id="typedInput"
               rows={3}
-              maxLength={4000}
+              maxLength={12000}
               aria-label={t("typedLabel")}
               value={typedText} readOnly={savingTyped}
               onChange={(e) => {
@@ -1014,9 +1034,9 @@ export const VoiceRecorderStage: React.FC = () => {
                 </label>
                 <textarea
                   rows={5}
-                  maxLength={4000}
+                  maxLength={12000}
                   aria-label={t("photoPreviewLabel")}
-                  value={photoEditText} readOnly={photoSaving}
+                  value={photoEditText} readOnly={photoSaving || photoReading}
                   onChange={(e) => setPhotoEditText(e.target.value)}
                   className="w-full rounded-xl border p-3 text-sm leading-relaxed"
                   style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink)" }}
@@ -1024,7 +1044,7 @@ export const VoiceRecorderStage: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    disabled={photoSaving || !photoEditText.trim()}
+                    disabled={photoSaving || photoReading || !photoEditText.trim()}
                     onClick={handlePhotoConfirm}
                     className="px-4 py-2 rounded-full text-sm font-semibold cursor-pointer disabled:opacity-50"
                     style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
@@ -1033,7 +1053,7 @@ export const VoiceRecorderStage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    disabled={photoSaving}
+                    disabled={photoSaving || photoReading}
                     onClick={() => {
                       setPhotoPreview(null);
                       setPhotoEditText("");

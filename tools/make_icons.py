@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "frontend" / "public"
 LEGACY_WEB = ROOT / "web"
-ASSETS = ROOT / "docs" / "assets"
+ASSETS = ROOT / "assets"
 BRAND_GREEN = (31, 82, 70)  # #1F5246
 
 
@@ -128,7 +128,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--banners",
         action="store_true",
-        help="Also regenerate docs/assets/aaj-wordmark.png from source.",
+        help="Also regenerate assets/aaj-wordmark.png from source.",
     )
     args = parser.parse_args()
     if args.out:

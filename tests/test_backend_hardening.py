@@ -47,6 +47,7 @@ def test_real_seed_entries_verbatim_and_rolling_week(tmp_path, monkeypatch):
     monkeypatch.delenv("SARVAM_API_KEY", raising=False)
     monkeypatch.delenv("DEMO_KILL_SWITCH", raising=False)
 
+    app_mod.storage.provision_new(app_mod._db_path(), app_mod._ensure_schema, app_mod._restrict_sqlite_permissions)
     with TestClient(app_mod.app) as c:
         headers = {"X-Device-Id": "device-seed-test-1111-2222-3333-4444"}
         resp = c.get("/api/entries?include_sample=1", headers=headers)
@@ -592,7 +593,7 @@ def test_patch_entry_deletes_embeddings_and_preserves_hinglish_lang(client, devi
 
     patched = client.patch(
         f"/api/entries/{entry['id']}",
-        json={"transcript": "Aaj office mein bahut kaam tha aur shaam ko chai pi!"},
+        json={"transcript": "Aaj office mein bahut kaam tha aur shaam ko chai pi!", "expected_revision": entry["revision"]},
         headers=device_a,
     )
     assert patched.status_code == 200
@@ -619,7 +620,7 @@ def test_delete_all_race_prevents_resurrection_of_derived_rows(client, device_a,
         return [[1.0, 0.0] for _ in texts]
 
     monkeypatch.setattr(app_mod.sarvam_client, "embed_texts", racing_embed)
-    sr = client.post("/api/search/semantic", json={"query": "park"}, headers=device_a)
+    sr = client.post("/api/search/semantic", json={"consent": True, "query": "park"}, headers=device_a)
     assert sr.status_code == 200
     with closing(app_mod._db()) as conn:
         assert conn.execute("SELECT COUNT(*) FROM entry_embeddings WHERE device_id=?", (dev,)).fetchone()[0] == 0
@@ -782,7 +783,7 @@ def test_semantic_search_saves_batch1_on_batch2_failure_and_degrades_on_429(clie
         return [[1.0, 0.0] for _ in texts]
 
     monkeypatch.setattr(app_mod.sarvam_client, "embed_texts", partial_embed)
-    r = client.post("/api/search/semantic", json={"query": "gardening"}, headers=device_a)
+    r = client.post("/api/search/semantic", json={"consent": True, "query": "gardening"}, headers=device_a)
     assert r.status_code == 200
     assert r.json()["mode"] == "keyword"
     with closing(app_mod._db()) as conn:
@@ -793,7 +794,7 @@ def test_semantic_search_saves_batch1_on_batch2_failure_and_degrades_on_429(clie
 
     # 429 quota cap degrades cleanly to keyword search
     monkeypatch.setenv("PER_IP_DAILY_CAP", "0")
-    r429 = client.post("/api/search/semantic", json={"query": "gardening"}, headers=device_a)
+    r429 = client.post("/api/search/semantic", json={"consent": True, "query": "gardening"}, headers=device_a)
     assert r429.status_code == 200
     assert r429.json()["mode"] == "keyword"
 

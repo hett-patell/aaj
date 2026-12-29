@@ -47,6 +47,42 @@ export function isValidDeviceId(id: unknown): id is string {
 }
 
 let memoryDeviceId = "";
+const identityListeners = new Set<() => void>();
+
+function storedDeviceId(): string | null {
+  const current = loadJSON<string>("aaj_device_id", "");
+  if (isValidDeviceId(current)) return current;
+  const legacy = loadJSON<string>("bol_device_id", "");
+  return isValidDeviceId(legacy) ? legacy : null;
+}
+
+/** A stable, readable recovery code, not merely a UUID in this page's memory. */
+export function isDeviceIdPersisted(): boolean {
+  return Boolean(memoryDeviceId && storedDeviceId() === memoryDeviceId);
+}
+
+export function subscribeDeviceIdentity(fn: () => void): () => void {
+  identityListeners.add(fn);
+  window.addEventListener("storage", fn);
+  window.addEventListener("focus", fn);
+  return () => {
+    identityListeners.delete(fn);
+    window.removeEventListener("storage", fn);
+    window.removeEventListener("focus", fn);
+  };
+}
+
+/** Retry the current code if storage has recovered, never overwrite another tab's code. */
+export function ensureDeviceIdPersisted(owner = getDeviceId()): boolean {
+  let ready = false;
+  if (owner === memoryDeviceId) {
+    const persisted = storedDeviceId();
+    ready = persisted === owner ||
+      (!persisted && saveJSON("aaj_device_id", owner) && storedDeviceId() === owner);
+  }
+  identityListeners.forEach(fn => fn());
+  return ready;
+}
 // An unowned legacy queue must never be claimed by a newly generated/restored diary.
 export function legacyQueueOwner(): string | null {
   const key = "aaj_legacy_queue_owner_v2";
@@ -79,11 +115,9 @@ export function samplesCleared() { return readDiaryValue<boolean>("aaj_sample_cl
 export function getDeviceId(): string {
   if (memoryDeviceId) return memoryDeviceId;
   legacyQueueOwner();
-  let id = loadJSON<string>("aaj_device_id", "");
-  if (!isValidDeviceId(id)) id = loadJSON<string>("bol_device_id", "");
-  if (!isValidDeviceId(id)) id = generateUuid();
+  const id = storedDeviceId() ?? generateUuid();
   memoryDeviceId = id;
-  saveJSON("aaj_device_id", id);
+  ensureDeviceIdPersisted(id);
   return id;
 }
 
@@ -91,8 +125,12 @@ export function setDeviceId(next: string): void {
   const trimmed = next.trim();
   if (!isValidDeviceId(trimmed)) throw new Error("Invalid device id");
   legacyQueueOwner();
-  if (!saveJSON("aaj_device_id", trimmed)) throw new Error("Could not save recovery code.");
+  if (storedDeviceId() !== trimmed &&
+      (!saveJSON("aaj_device_id", trimmed) || storedDeviceId() !== trimmed)) {
+    throw new Error("Could not save recovery code.");
+  }
   memoryDeviceId = trimmed;
+  identityListeners.forEach(fn => fn());
 }
 
 export function getStoredLang(): UiLang {
@@ -105,18 +143,89 @@ export function getStoredTheme(): ThemePref {
   return t === "light" || t === "dark" ? t : "auto";
 }
 
-export function getLocalEntries(): DiaryEntry[] {
-  if (hasPendingLocalWipe()) return [];
+// One key per deleted client ID: ordinary queue writes (including another tab)
+// and simultaneous deletion of a different note cannot erase deletion intent.
+// Only IDs and pending/confirmed flags are persisted, never a deleted transcript.
+const deletionPrefix=(owner:string)=>"aaj_deleted_client:"+encodeURIComponent(owner)+":";
+const deletionKey=(owner:string,id:string)=>deletionPrefix(owner)+encodeURIComponent(id);
+function deletionRecords(owner:string):{id:string;pending:boolean}[] {
+  const prefix=deletionPrefix(owner);
+  const records:{id:string;pending:boolean}[]=[];
+  try {
+    for(let i=0;i<localStorage.length;i++){
+      const key=localStorage.key(i);
+      if(key?.startsWith(prefix)){
+        const state=localStorage.getItem(key);
+        if(state!==null) records.push({id:decodeURIComponent(key.slice(prefix.length)),pending:state!=="confirmed"});
+      }
+    }
+  }catch{/* Inaccessible storage cannot create or acknowledge a deletion. */}
+  return records;
+}
+function markDeleted(owner:string,id:string):boolean {
+  try{
+    const key=deletionKey(owner,id);
+    if(localStorage.getItem(key)===null)localStorage.setItem(key,"pending");
+    return localStorage.getItem(key)!==null;
+  }catch{return false;}
+}
+function rawLocalEntries(owner:string):DiaryEntry[]{
   // v1 never recorded the diary owner. Even with a previous identity on disk
   // require the normal explicit restore/sync consent before uploading old text.
-  const items=readDiaryValue<DiaryEntry[]>("aaj_local_entries",[],getDeviceId(),
+  const items=readDiaryValue<DiaryEntry[]>("aaj_local_entries",[],owner,
     rows=>Array.isArray(rows) ? rows.map(e=>({...e, delete_generation:undefined})) : []);
-  return Array.isArray(items) ? items : [];
+  return Array.isArray(items)?items:[];
+}
+export function getDeletedClientIds(owner=getDeviceId()): string[] {
+  return deletionRecords(owner).map(d=>d.id);
+}
+export function getPendingDeletionIds(owner=getDeviceId()): string[] {
+  return deletionRecords(owner).filter(d=>d.pending).map(d=>d.id);
+}
+export function getLocalEntries(owner=getDeviceId()): DiaryEntry[] {
+  if (hasPendingLocalWipe(owner)) return [];
+  const hidden=new Set(getDeletedClientIds(owner));
+  return rawLocalEntries(owner).filter(e=>!e.client_id || !hidden.has(e.client_id));
+}
+export function saveLocalEntries(list: DiaryEntry[], owner=getDeviceId()): boolean {
+  if(hasPendingLocalWipe(owner))return false;
+  const hidden=new Set(getDeletedClientIds(owner));
+  return saveJSON(diaryStorageKey("aaj_local_entries",owner),list.filter(e=>!e.client_id || !hidden.has(e.client_id)));
 }
 
-export function saveLocalEntries(list: DiaryEntry[]): boolean {
-  if (hasPendingLocalWipe()) return false;
-  return saveJSON(diaryStorageKey("aaj_local_entries"), list);
+/** Keep confirmed ID markers too: a delayed acknowledgement or another tab's
+ * stale queue write must never reveal them. Remove markers on full local wipe. */
+export function confirmClientDeletion(id:string, owner=getDeviceId()): boolean {
+  if(hasPendingLocalWipe(owner) || !saveLocalEntries(getLocalEntries(owner),owner))return false;
+  try{
+    const key=deletionKey(owner,id);
+    if(localStorage.getItem(key)!==null)localStorage.setItem(key,"confirmed");
+    return true;
+  }catch{return false;}
+}
+export function deleteQueuedEntry(entry:DiaryEntry, owner=getDeviceId()): boolean {
+  const rows=rawLocalEntries(owner);
+  // An older modal may lack the ID that the sync assigned to this actual row.
+  const ids=new Set([entry.client_id,...rows.filter(e=>e.id===entry.id).map(e=>e.client_id)].filter((c):c is string=>Boolean(c)));
+  if(hasPendingLocalWipe(owner))return false;
+  for(const id of ids) if(!markDeleted(owner,id))return false;
+  const cleaned=saveLocalEntries(rows.filter(e=>e.id!==entry.id),owner);
+  // The durable tombstone is sufficient to hide and prevent replay even if
+  // cleanup is interrupted. Confirmation will retry physically purging the row.
+  return cleaned || ids.size>0;
+}
+
+export function replaceQueuedEntry(id:string, next:Partial<DiaryEntry>, owner=getDeviceId()): boolean {
+  const rows=getLocalEntries(owner);
+  const previous=rows.find(e=>e.id===id);
+  if(!previous)return false;
+  // Persist new text before tombstoning the old key. If either storage write
+  // fails, do not claim the edit succeeded or lose the old queued row.
+  if(!saveLocalEntries(rows.map(e=>e.id===id?{...e,...next}:e),owner))return false;
+  if(previous.client_id && !markDeleted(owner,previous.client_id)){
+    saveLocalEntries(rows,owner);return false;
+  }
+  return true;
 }
 
 const GENERATION_KEY = "aaj_delete_generation";
@@ -154,6 +263,7 @@ export function clearLocalEntries(owner:string): boolean {
   try {
     localStorage.removeItem(diaryStorageKey("aaj_local_entries",owner));
     if(legacyQueueOwner()===owner) localStorage.removeItem("aaj_local_entries");
+    for(const id of getDeletedClientIds(owner))localStorage.removeItem(deletionKey(owner,id));
     return true;
   } catch { return false; }
 }

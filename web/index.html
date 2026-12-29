@@ -16,15 +16,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..500&family=Noto+Serif+Gujarati:wght@400;500;600;700&family=Noto+Serif+Devanagari:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Shrikhand&family=Hind+Vadodara:wght@400;500;600;700&family=Noto+Sans+Bengali:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&family=Noto+Sans+Gurmukhi:wght@400;600;700&family=Noto+Sans+Oriya:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="boot.js?v=20261229-v17"></script>
-<link rel="stylesheet" href="styles.css?v=20261229-v17">
+<script src="boot.js?v=20261229-v18"></script>
+<link rel="stylesheet" href="styles.css?v=20261229-v18">
 </head>
 <body>
 <a class="skip" href="#main" data-i18n="skip">Skip to your diary</a>
 
 <header class="topbar">
   <a class="brand" href="#/today" data-i18n-aria="brandAria" aria-label="Aaj home">
-    <span class="brand-pill"><img class="brand-logo" src="logo-nav.png?v=20261229-v17" alt="Aaj" width="98" height="48"></span>
+    <span class="brand-pill"><img class="brand-logo" src="logo-nav.png?v=20261229-v18" alt="Aaj" width="98" height="48"></span>
   </a>
   <nav class="topnav" data-i18n-aria="navAria" aria-label="Main">
     <a href="#/today" data-route="today" data-i18n="navToday">Today</a>
@@ -120,7 +120,7 @@
         <form id="typedForm" class="typed-form hero-typed">
           <label class="sr-only" for="typedInput" data-i18n="typedLabel">Or type it here:</label>
           <div class="typed-row">
-            <textarea id="typedInput" rows="2" maxlength="4000" autocomplete="off"
+            <textarea id="typedInput" rows="2" maxlength="12000" autocomplete="off"
               data-i18n-placeholder="typedPlaceholder" placeholder="What happened today? Write it like you'd say it…"></textarea>
             <button class="btn btn-primary btn-pill" type="submit" id="typedSendBtn" data-i18n="saveEntry">Save</button>
           </div>
@@ -137,7 +137,7 @@
           </div>
           <div id="dictatePanel" class="dictate-panel" hidden>
             <p class="detail-label" data-i18n="cleanCopyLabel">Clean copy</p>
-            <textarea id="cleanCopyInput" rows="3" maxlength="4000" data-i18n-aria="cleanCopyLabel" aria-label="Clean copy"></textarea>
+            <textarea id="cleanCopyInput" rows="3" maxlength="12000" data-i18n-aria="cleanCopyLabel" aria-label="Clean copy"></textarea>
             <p class="hint-text" id="dictateNote"></p>
             <ul class="corrections-list" id="dictateCorrections"></ul>
           </div>
@@ -171,7 +171,7 @@
         <p class="hint-text" data-i18n="photoPrivacy">The photo goes to Sarvam Document AI to read the handwriting. Aaj does not store the image; Sarvam keeps Document AI data for up to 8 days. You check and edit the text before anything is saved.</p>
         <div id="photoPreview" class="photo-preview" hidden>
           <p class="detail-label" data-i18n="photoPreviewLabel">What we read — check and edit it</p>
-          <textarea id="photoPreviewText" rows="6" maxlength="4000" data-i18n-aria="photoPreviewLabel" aria-label="What we read — check and edit it"></textarea>
+          <textarea id="photoPreviewText" rows="6" maxlength="12000" data-i18n-aria="photoPreviewLabel" aria-label="What we read — check and edit it"></textarea>
           <p class="hint-text" id="photoPreviewNote"></p>
           <div class="detail-actions">
             <button type="button" class="btn btn-primary btn-pill" id="photoConfirmBtn" data-i18n="photoConfirm">Save this entry</button>
@@ -308,7 +308,7 @@
       <div id="letterBody" hidden>
         <div class="letter-masthead">
           <p class="eyebrow" id="letterMeta"></p>
-          <img class="letter-seal-img" src="logo.png?v=20261229-v17" alt="" width="44" height="44" aria-hidden="true">
+          <img class="letter-seal-img" src="logo.png?v=20261229-v18" alt="" width="44" height="44" aria-hidden="true">
         </div>
         <div class="letter-text" id="letterText"></div>
         <div class="letter-player" id="letterPlayer" hidden>
@@ -508,6 +508,6 @@
   </a>
 </nav>
 
-<script src="app.js?v=20261229-v17"></script>
+<script src="app.js?v=20261229-v18"></script>
 </body>
 </html>

@@ -22,8 +22,8 @@ export function istParts(dateObj = new Date()): {
 }
 
 /** Diary date rolls over at 04:00 IST so late-night reflections count for that evening. */
-export function diaryDate(offsetDays = 0): string {
-  const p = istParts();
+export function diaryDate(offsetDays = 0, now = new Date()): string {
+  const p = istParts(now);
   const base = new Date(Date.UTC(p.year, p.month - 1, p.day));
   if (p.hour < 4) base.setUTCDate(base.getUTCDate() - 1);
   if (offsetDays) base.setUTCDate(base.getUTCDate() + offsetDays);

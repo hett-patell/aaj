@@ -16,10 +16,15 @@ export class DiarySnapshot {
     const kept=(this.rows??[]).filter(e=>e.id!==id);
     this.rows="removedId" in result?kept:[result,...kept];
   }
+  hideClient(id:string) {
+    this.revision++;
+    this.rows=(this.rows??[]).filter(e=>e.client_id!==id);
+  }
   hideSamples() { this.serial++;this.revision++;this.rows=(this.rows??[]).filter(e=>!e.is_sample); }
   reset(){this.serial++;this.revision++;this.rows=null;}
   visible(local:DiaryEntry[],clear:boolean,examples:()=>DiaryEntry[]) {
     const remote=this.rows??(!local.length && !clear?examples():[]);
-    return [...local,...(clear?remote.filter(e=>!e.is_sample):remote)];
+    const pendingClients=new Set(local.map(e=>e.client_id).filter(Boolean));
+    return [...local,...remote.filter(e=>(!clear || !e.is_sample) && (!e.client_id || !pendingClients.has(e.client_id)))];
   }
 }

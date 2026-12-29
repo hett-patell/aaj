@@ -53,8 +53,12 @@ def test_text_commits_before_failed_audio_and_survives_new_process(client, devic
     code="""from fastapi.testclient import TestClient
 from server.app import app
 import sys,json
-r=TestClient(app).get('/api/letters',headers={'X-Device-Id':sys.argv[1]})
-print(json.dumps(r.json()['current']['letter']))"""
+from tests.conftest import install_mock_http
+import pytest
+install_mock_http(pytest.MonkeyPatch())
+with TestClient(app) as client:
+    r=client.get('/api/letters',headers={'X-Device-Id':sys.argv[1]})
+    print(json.dumps(r.json()['current']['letter']))"""
     proc=subprocess.run([sys.executable,"-c",code,device_a["X-Device-Id"]],check=True,
                         capture_output=True,text=True,cwd=Path(m.ROOT_DIR))
     assert json.loads(proc.stdout)==made["letter"]
@@ -87,7 +91,7 @@ def test_history_languages_export_and_source_redaction(client, device_a, device_
     # invalidate only its week and all its language variants.
     assert client.post("/api/sample/clear",headers=device_a).status_code==200
     assert len(archive(client,device_a)["letters"])==3
-    assert client.patch("/api/entries/"+str(first["id"]),headers=device_a,json={"title":"Privacy edit"}).status_code==200
+    assert client.patch("/api/entries/"+str(first["id"]),headers=device_a,json={"title":"Privacy edit","expected_revision":first["revision"]}).status_code==200
     assert [r["week_start"] for r in archive(client,device_a)["letters"]]==["2026-12-28"]
     assert client.delete("/api/entries/"+str(recent["id"]),headers=device_a).status_code==200
     assert archive(client,device_a)["letters"]==[]
@@ -151,7 +155,7 @@ def test_safe_legacy_recovery_requires_exact_owner_week_language_and_own_sources
                     (key(device_b["X-Device-Id"],"en-IN"),body)]:
             conn.execute("INSERT INTO letter_cache VALUES(?,?,?)",(k,json.dumps(b),m.ist_now().isoformat()))
         conn.commit()
-    m._initialized_dbs.clear()
+    m._prepare_database()
     assert archive(client,device_a)["current"]["letter"]=="Earlier recoverable text"
     assert len(archive(client,device_a)["letters"])==1
     assert archive(client,device_b)["letters"]==[]

@@ -1382,7 +1382,7 @@ async def dub_status(job_id: str) -> dict | None:
 # --------------------------------------------------------------------------
 # Voice Agents -- instant outbound "Call Aaj" check-in (gated, dashboard agent)
 # Nested app_config/user_config shape is operator-supplied via env template
-# (docs/VOICE-AGENT.md); we never guess it. X-API-Key header per docs.
+# (DEPLOYMENT.md); we never guess it. X-API-Key header per docs.
 # --------------------------------------------------------------------------
 async def voice_agent_call(org_id: str, workspace_id: str,
                            payload: dict) -> dict | None:

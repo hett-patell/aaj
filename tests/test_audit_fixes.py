@@ -96,7 +96,7 @@ def test_patch_degrades_at_cap_and_voice_cache_saves_quota(
 
     # Editing an entry at the cap saves with heuristic analysis + warning.
     patched = client.patch(f"/api/entries/{e['id']}",
-                           json={"transcript": "Happy afternoon walk."},
+                           json={"transcript": "Happy afternoon walk.", "expected_revision": e["revision"]},
                            headers=device_a)
     assert patched.status_code == 200
     assert patched.json()["entry"]["mood_label"] == "happy"

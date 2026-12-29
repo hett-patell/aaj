@@ -165,7 +165,7 @@ def test_text_entry_crud_and_search(client, device_a):
     assert missing["total"] == 0
 
     patched = client.patch(f"/api/entries/{entry['id']}",
-                           json={"title": "Report done"},
+                           json={"title": "Report done", "expected_revision": entry["revision"]},
                            headers=device_a).json()["entry"]
     assert patched["title"] == "Report done"
 
@@ -329,7 +329,7 @@ def test_ask_model_filter_applied_by_code(client, device_a, monkeypatch):
     assert resp["citations"][0]["date"] == (today - timedelta(days=1)).isoformat()
     assert resp["citations"][0]["quote"] == walk["transcript"]
     assert not resp["degraded"]
-    assert "walk" in resp["answer"]
+    assert resp["answer"] == f"{walk['date']}: “{walk['transcript']}”"
 
 
 # ------------------------------------------------------ analysis fallback
@@ -638,7 +638,7 @@ def test_letter_cache_invalidated_on_edit_and_delete(client, device_a):
                         "lang": "en-IN"}, headers=device_a).json()
     assert again["cached"] is True
     client.patch(f"/api/entries/{e1['id']}",
-                 json={"transcript": "Sad day, argued with Mummy."},
+                 json={"transcript": "Sad day, argued with Mummy.", "expected_revision": e1["revision"]},
                  headers=device_a)
     after = client.post("/api/letter", json={"include_sample": 0,
                         "lang": "en-IN"}, headers=device_a).json()

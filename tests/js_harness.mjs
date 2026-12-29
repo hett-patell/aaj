@@ -184,6 +184,21 @@ vm.runInContext(
 );
 const { state, localEntries } = ctx.__appExports;
 
+// Legacy offline Ask uses the same dated fixtures as Python/React and only quotes originals.
+{
+  const fixture=JSON.parse(readFileSync(new URL("./ask_date_fixtures.json",import.meta.url),"utf8"));
+  const before=state.entries;
+  state.entries=fixture.entries.map(e=>({...e,created_at:e.date+"T08:00:00Z",people:[],themes:[],summary:"Invented unrelated summary"}));
+  for(const c of fixture.cases) {
+    const result=ctx.localAsk(c.query,c.diary_day);
+    assert.equal(JSON.stringify(result.citations.map(r=>r.id)),JSON.stringify(c.ids),c.query);
+    assert.ok(!result.answer.includes("Invented"),c.query);
+    for(const r of result.citations) assert.ok(state.entries.find(e=>e.id===r.id).transcript.includes(r.quote));
+  }
+  state.entries=before;
+}
+
+
 // 1. uuid() fallback must use crypto.getRandomValues, never Math.random
 const generatedId = ctx.uuid();
 assert.match(generatedId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);

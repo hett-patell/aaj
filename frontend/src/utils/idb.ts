@@ -14,6 +14,8 @@ export interface PendingAudioRecord {
   writtenAt?: string;
   /** Diary generation the recording belongs to; undefined = needs the user's confirmation. */
   generation?: number;
+  /** Nonretryable provider/validation refusal; keep local audio until explicit discard/download. */
+  blocked?: boolean;
 }
 
 function idbOpen(): Promise<IDBDatabase> {

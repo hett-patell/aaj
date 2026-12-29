@@ -150,6 +150,8 @@ def test_legacy_diary_survives_migration_online_backup_and_reopen(tmp_path, monk
             source.backup(target)  # consistent snapshot while source WAL connection is live
             assert target.execute("PRAGMA quick_check").fetchone() == ("ok",)
 
+    # A verified restore carries the matching persistent identity marker.
+    app_mod.storage.identity_path(backup).write_bytes(app_mod.storage.identity_path(live).read_bytes())
     monkeypatch.setenv("AAJ_DB_PATH", str(backup))
     with TestClient(app_mod.app) as reopened:
         after = reopened.get("/api/entries?include_sample=0", headers=device_a).json()

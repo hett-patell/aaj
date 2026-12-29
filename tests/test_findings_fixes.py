@@ -44,6 +44,7 @@ def test_photo_confirm_failure_releases_preview_for_retry(
     async def boom(transcript, live=True):
         raise RuntimeError("analysis exploded")
 
+    original_analyse = app_mod.analyse
     monkeypatch.setattr(app_mod, "analyse", boom)
     with pytest.raises(RuntimeError):
         _confirm(client, device_a, body)
@@ -52,8 +53,9 @@ def test_photo_confirm_failure_releases_preview_for_retry(
     assert entries == []  # nothing persisted
 
     # Same preview token retries successfully once analysis recovers.
-    monkeypatch.undo()
-    monkeypatch.setenv("SARVAM_API_KEY", "test-key-not-real")
+    # Undo only the failing analysis adapter, not shared test fixtures.
+    # undo() would restore the real DB path and transport.
+    monkeypatch.setattr(app_mod, "analyse", original_analyse)
     resp = _confirm(client, device_a, body)
     assert resp.status_code == 200, resp.text
     assert resp.json()["entry"]["source"] == "photo"

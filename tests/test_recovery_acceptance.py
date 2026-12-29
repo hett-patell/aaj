@@ -104,7 +104,7 @@ def test_synthetic_speech_save_cite_translate_search_letter(client,device_a,devi
     assert client.get(f"/api/entries/{eid}/translation?to=en-IN",headers=device_b).status_code==404
     translated=client.get(f"/api/entries/{eid}/translation?to=en-IN",headers=device_a).json()
     assert translated["source"]!="fallback" and translated["translation"]=="I had tea with Nila."
-    search=client.post("/api/search/semantic",headers=device_a,json={"query":"flying paper"}).json()
+    search=client.post("/api/search/semantic",headers=device_a,json={"consent": True, "query":"flying paper"}).json()
     assert search["mode"]=="semantic" and [r["entry"]["id"] for r in search["results"]]==[eid]
     letter=client.post("/api/letter",headers=device_a,json={"include_sample":1,"force":True}).json()
     assert letter["entry_count"]==1 and not letter["sample_only"] and not letter["degraded"] and letter["audio_chunks_b64"]

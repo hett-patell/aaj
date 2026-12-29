@@ -135,19 +135,19 @@ def test_semantic_sample_embeddings_do_not_thrash_across_devices(client, device_
         return [[1.0, 0.0] for _ in texts]
 
     with patch.object(app_mod.sarvam_client, "embed_texts", new=AsyncMock(side_effect=fake_embed)) as mock:
-        r_a = client.post("/api/search/semantic", json={"query": "chai", "include_sample": 1}, headers=device_a)
+        r_a = client.post("/api/search/semantic", json={"consent": True, "query": "chai", "include_sample": 1}, headers=device_a)
         assert r_a.status_code == 200 and r_a.json()["mode"] == "semantic"
         calls_after_a = mock.await_count
         assert calls_after_a == 2  # query + sample batch
 
         # Device B searches with include_sample=1: sample vectors should already be cached!
-        r_b = client.post("/api/search/semantic", json={"query": "chai", "include_sample": 1}, headers=device_b)
+        r_b = client.post("/api/search/semantic", json={"consent": True, "query": "chai", "include_sample": 1}, headers=device_b)
         assert r_b.status_code == 200 and r_b.json()["mode"] == "semantic"
         assert mock.await_count == calls_after_a + 1  # only query embedded, 0 doc batches
 
         # Device B deletes all its entries -> sample embeddings remain intact
         assert client.delete("/api/entries", headers=device_b).status_code == 200
-        r_a2 = client.post("/api/search/semantic", json={"query": "chai", "include_sample": 1}, headers=device_a)
+        r_a2 = client.post("/api/search/semantic", json={"consent": True, "query": "chai", "include_sample": 1}, headers=device_a)
         assert r_a2.status_code == 200
         assert mock.await_count == calls_after_a + 2  # still only query embedded
 
@@ -176,7 +176,7 @@ def test_patch_entry_preserves_marathi_and_clears_clean_copy(client, device_a):
     patched = client.patch(
         f"/api/entries/{entry['id']}",
         headers=device_a,
-        json={"transcript": "आज मी मित्रांसोबत कॉफी घेतली."},
+        json={"transcript": "आज मी मित्रांसोबत कॉफी घेतली.", "expected_revision": entry["revision"]},
     )
     assert patched.status_code == 200
     updated = patched.json()["entry"]
@@ -233,7 +233,7 @@ def test_sqlite_wal_and_shm_permissions_are_owner_only(client, device_a):
 def test_semantic_search_rejects_whitespace_only_query(client, device_a, monkeypatch):
     monkeypatch.setenv("SARVAM_API_KEY", "test-key")
     with patch.object(app_mod.sarvam_client, "embed_texts", new=AsyncMock()) as mock:
-        r = client.post("/api/search/semantic", json={"query": "   \t\n  "}, headers=device_a)
+        r = client.post("/api/search/semantic", json={"consent": True, "query": "   \t\n  "}, headers=device_a)
     assert r.status_code == 422
     mock.assert_not_awaited()
 

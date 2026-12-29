@@ -12,6 +12,8 @@ export interface GroundedText {
 
 export interface DiaryEntry {
   id: string;
+  /** Server-side optimistic concurrency version; absent on offline/sample fixtures. */
+  revision?: number;
   entry_date: string;
   created_at: string;
   title?: string;

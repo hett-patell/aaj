@@ -58,20 +58,26 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     offline,
     health,
     pendingAudioCount,
+    pendingAudioFiles, downloadPendingAudio,
     retryPendingAudio,
     discardPendingAudio,
     refreshAll,
     openPrivacyModal,
     toasts,
     triggerGlobalMic,
+    diarySessionEpoch,
+    diaryTransitionBusy,
+    identityPersisted,
+    retryIdentityPersistence,
   } = useAaj();
   const [discardArmed, setDiscardArmed] = useState(false);
   const [confirmClearSamples, setConfirmClearSamples] = useState(false);
   const [clearingSamples, setClearingSamples] = useState(false);
-  useEffect(() => { setConfirmClearSamples(false); }, [route, hasSamples]);
+  useEffect(() => { setConfirmClearSamples(false); }, [route, hasSamples, diarySessionEpoch]);
+  useEffect(() => { setDiscardArmed(false); }, [diarySessionEpoch]);
 
   const handleClearSamples = async () => {
-    if (!confirmClearSamples || clearingSamples) return;
+    if (!confirmClearSamples || clearingSamples || diaryTransitionBusy) return;
     setClearingSamples(true);
     try {
       await clearSamples();
@@ -215,6 +221,24 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
         </div>
       </header>
 
+      {!identityPersisted && (
+        <section className="border-b px-4 py-3" style={{backgroundColor:"var(--warm-soft)", borderColor:"var(--border)"}}>
+          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <p role="alert" className="text-sm font-medium" style={{color:"var(--ink)"}}>{t("recoveryStorageBlocked")}</p>
+            <div className="flex flex-wrap gap-2">
+              {route !== "settings" && <button type="button" onClick={() => navigate("settings")}
+                className="rounded-xl border px-3 min-h-11 text-sm font-semibold" style={{color:"var(--accent)",borderColor:"var(--border-strong)"}}>
+                {t("recoveryTitle")}
+              </button>}
+              <button type="button" onClick={retryIdentityPersistence} disabled={diaryTransitionBusy}
+                className="rounded-xl border px-3 min-h-11 text-sm font-semibold" style={{color:"var(--accent)",borderColor:"var(--border-strong)"}}>
+                {t("recoveryRetryStorage")}
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Sample controls are visible before any diary content, including on mobile. */}
       {hasSamples && route !== "settings" && (
         <section className="border-b px-4 py-2.5" aria-label={t("sampleBadge")} aria-busy={clearingSamples}
@@ -228,7 +252,7 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
               </div>
             </div>
             <button id="clearSampleEntriesBtn" type="button" className="inline-flex items-center gap-2 rounded-xl px-4 min-h-11 text-sm font-semibold border cursor-pointer disabled:opacity-60 disabled:cursor-default"
-              aria-expanded={confirmClearSamples} aria-controls="clearSampleEntriesConfirm" disabled={clearingSamples}
+              aria-expanded={confirmClearSamples} aria-controls="clearSampleEntriesConfirm" disabled={clearingSamples || diaryTransitionBusy || !identityPersisted}
               onClick={() => setConfirmClearSamples((open) => !open)}
               style={{ backgroundColor: "var(--accent)", borderColor: "var(--accent)", color: "var(--accent-ink)" }}>
               <Eraser className="w-4 h-4 shrink-0" aria-hidden="true" />{t("clearSample")}
@@ -239,10 +263,10 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <p className="text-sm font-medium" style={{ color: "var(--ink)" }}>{t("uiClearSamplesOnly")}</p>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className="min-h-11 px-3 rounded-lg text-sm font-semibold border cursor-pointer" disabled={clearingSamples}
+                <button type="button" className="min-h-11 px-3 rounded-lg text-sm font-semibold border cursor-pointer" disabled={clearingSamples || diaryTransitionBusy || !identityPersisted}
                   onClick={() => { setConfirmClearSamples(false); document.getElementById("clearSampleEntriesBtn")?.focus(); }}
                   style={{ borderColor: "var(--border-strong)", color: "var(--ink-soft)" }}>{t("uiClearSamplesCancel")}</button>
-                <button type="button" className="min-h-11 px-3 rounded-lg text-sm font-semibold border cursor-pointer" disabled={clearingSamples}
+                <button type="button" className="min-h-11 px-3 rounded-lg text-sm font-semibold border cursor-pointer" disabled={clearingSamples || diaryTransitionBusy || !identityPersisted}
                   onClick={handleClearSamples} style={{ borderColor: "var(--danger)", color: "var(--danger)" }}>{t(clearingSamples ? "saving" : "uiClearSamplesConfirm")}</button>
               </div>
             </div>
@@ -265,13 +289,14 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
             <div className="flex items-center gap-2">
               <WifiOff className="w-4 h-4 shrink-0" style={{ color: "var(--accent)" }} />
               <span>
-                {offline ? t("backendDown") : `${t("pendingKept")} (${pendingAudioCount})`}
+                {offline ? t("backendDown") : `${t(pendingAudioFiles.every(f => f.blocked) ? "pendingAudioBlocked" : "pendingKept")} (${pendingAudioCount})`}
               </span>
             </div>
             <div className="flex items-center gap-2">
               {pendingAudioCount > 0 && (
                 <button
                   type="button"
+                  disabled={diaryTransitionBusy}
                   onClick={() => {
                     if (!discardArmed) {
                       setDiscardArmed(true);
@@ -287,15 +312,23 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
                   {discardArmed ? t("deleteArm") : t("photoDiscard")}
                 </button>
               )}
-              <button
+              {pendingAudioFiles.map((file, index) => (
+                <button key={file.id} type="button" onClick={() => void downloadPendingAudio(file.id, file.owner)}
+                  className="px-3 py-2 rounded-full text-xs font-medium border cursor-pointer"
+                  style={{borderColor:"var(--border-strong)",color:"var(--ink-soft)"}}>
+                  {t("downloadPendingAudio", {number:index+1})}
+                </button>
+              ))}
+              {(pendingAudioCount === 0 || pendingAudioFiles.some(file=>!file.blocked)) && <button
                 type="button"
+                disabled={diaryTransitionBusy || (pendingAudioCount > 0 && !identityPersisted)}
                 onClick={() => (pendingAudioCount > 0 ? retryPendingAudio() : refreshAll(true))}
                 className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium cursor-pointer"
                 style={{ backgroundColor: "var(--accent)", color: "var(--accent-ink)" }}
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 {pendingAudioCount > 0 ? t("retryPending") : t("retry")}
-              </button>
+              </button>}
             </div>
           </div>
         </div>
