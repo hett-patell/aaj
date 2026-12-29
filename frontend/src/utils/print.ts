@@ -35,8 +35,7 @@ export function triggerPrintHtml(title: string, bodyHtml: string): void {
 
 export function printDiaryEntries(entries: DiaryEntry[], lang: UiLang): void {
   const own = entries.filter((e) => !e.is_sample);
-  const pool = own.length ? own : entries;
-  const html = pool
+  const html = own
     .map((e) => {
       const people = normTags(e.people).map((p) => p.name).join(", ");
       return `<article class="print-entry">

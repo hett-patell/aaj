@@ -41,7 +41,7 @@ function hasUnsavedWork(): boolean {
 }
 
 /** Register the service worker and move to a new version as soon as it is safe to reload. */
-export function startServiceWorker(): () => void {
+export function startServiceWorker(hasPendingDraft: () => boolean = () => false): () => void {
   if (!("serviceWorker" in navigator)) return () => {};
   const sw = navigator.serviceWorker;
   // No controller yet means this is the first install, not an update.
@@ -50,7 +50,7 @@ export function startServiceWorker(): () => void {
   let reloading = false;
 
   const reloadIfSafe = () => {
-    if (!updateReady || reloading || hasUnsavedWork()) return;
+    if (!updateReady || reloading || hasPendingDraft() || hasUnsavedWork()) return;
     reloading = true;
     window.location.reload();
   };

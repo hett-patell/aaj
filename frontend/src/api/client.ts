@@ -84,6 +84,37 @@ function jsonPost(body: unknown): RequestInit {
 
 type RawRecord = Record<string, unknown>;
 
+function normalizeLetter(raw:RawRecord):LetterResponse {
+    const chunks = Array.isArray(raw.audio_chunks_b64)
+      ? (raw.audio_chunks_b64 as string[])
+      : Array.isArray(raw.audio_chunks)
+      ? (raw.audio_chunks as string[])
+      : null;
+    const base64 =
+      typeof raw.audio_b64 === "string"
+        ? raw.audio_b64
+        : typeof raw.audio_base64 === "string"
+        ? raw.audio_base64
+        : null;
+    return {
+      letter: String(raw.letter ?? ""),
+      saved: raw.saved === true,
+      saved_at: typeof raw.saved_at === "string" ? raw.saved_at : undefined,
+      entry_count: typeof raw.entry_count === "number" ? raw.entry_count : 0,
+      not_enough: Boolean(raw.not_enough),
+      audio_base64: base64,
+      audio_chunks: chunks,
+      audio_error: typeof raw.audio_error === "string" ? raw.audio_error : null,
+      language: typeof raw.lang === "string" ? raw.lang : typeof raw.language === "string" ? raw.language : undefined,
+      voice: typeof raw.voice === "string" ? raw.voice : undefined,
+      week_start: typeof raw.week_start === "string" ? raw.week_start : undefined,
+      week_end: typeof raw.week_end === "string" ? raw.week_end : undefined,
+      cached: Boolean(raw.cached),
+      sample_only: Boolean(raw.sample_only),
+      degraded: Boolean(raw.degraded),
+    };
+}
+
 function toMoodKey(value: unknown): MoodKey | undefined {
   if (
     value === "happy" ||
@@ -264,7 +295,7 @@ export const aajApi = {
 
   entries: async (
     q?: string
-  ): Promise<{ entries: DiaryEntry[]; has_own?: boolean; total?: number; generation?: number }> => {
+  ): Promise<{ entries: DiaryEntry[]; has_own?: boolean; total?: number; generation?: number; sample_cleared?: boolean }> => {
     const raw = await apiJSON<RawRecord>(
       q ? `/api/entries?q=${encodeURIComponent(q)}` : "/api/entries",
       {},
@@ -274,6 +305,7 @@ export const aajApi = {
     return {
       entries: list,
       has_own: list.some((e) => !e.is_sample),
+      sample_cleared: typeof raw.sample_cleared === "boolean" ? raw.sample_cleared : undefined,
       total: typeof raw.total === "number" ? raw.total : list.length,
       generation: typeof raw.generation === "number" ? raw.generation : undefined,
     };
@@ -436,6 +468,8 @@ export const aajApi = {
   deleteAllEntries: () =>
     apiJSON<{ deleted: number; generation?: number }>("/api/entries", { method: "DELETE" }, 20000),
 
+  restoreSamples: () => apiJSON<{ ok: boolean }>("/api/sample/restore", { method: "POST" }, 15000),
+
   clearSamples: () => apiJSON<{ ok: boolean }>("/api/sample/clear", { method: "POST" }, 15000),
 
   translateEntry: async (
@@ -484,31 +518,15 @@ export const aajApi = {
       }),
       90000
     );
-    const chunks = Array.isArray(raw.audio_chunks_b64)
-      ? (raw.audio_chunks_b64 as string[])
-      : Array.isArray(raw.audio_chunks)
-      ? (raw.audio_chunks as string[])
-      : null;
-    const base64 =
-      typeof raw.audio_b64 === "string"
-        ? raw.audio_b64
-        : typeof raw.audio_base64 === "string"
-        ? raw.audio_base64
-        : null;
+    return normalizeLetter(raw);
+  },
+
+  savedLetters: async (language:string, voice:string, offset=0) => {
+    const raw=await apiJSON<RawRecord>("/api/letters?"+new URLSearchParams({lang:language,voice,offset:String(offset)}),{},10000);
     return {
-      letter: String(raw.letter ?? ""),
-      entry_count: typeof raw.entry_count === "number" ? raw.entry_count : 0,
-      not_enough: Boolean(raw.not_enough),
-      audio_base64: base64,
-      audio_chunks: chunks,
-      audio_error: typeof raw.audio_error === "string" ? raw.audio_error : null,
-      language: typeof raw.lang === "string" ? raw.lang : typeof raw.language === "string" ? raw.language : undefined,
-      voice: typeof raw.voice === "string" ? raw.voice : undefined,
-      week_start: typeof raw.week_start === "string" ? raw.week_start : undefined,
-      week_end: typeof raw.week_end === "string" ? raw.week_end : undefined,
-      cached: Boolean(raw.cached),
-      sample_only: Boolean(raw.sample_only),
-      degraded: Boolean(raw.degraded),
+      current:raw.current ? normalizeLetter(raw.current as RawRecord):null,
+      letters:Array.isArray(raw.letters)?(raw.letters as RawRecord[]).map(normalizeLetter):[],
+      nextOffset:typeof raw.next_offset==="number"?raw.next_offset:null,
     };
   },
 

@@ -14,7 +14,8 @@ import {
 import { useAaj } from "../context/AajContext";
 import { aajApi, ApiError, errorMessage } from "../api/client";
 import { API_LANG_OPTIONS } from "../data/languages";
-import { getChosenVoice } from "../utils/storage";
+import { keepLocalLetter, recoverLocalLetters } from "../utils/letterReceipts";
+import { getChosenVoice, getDeviceId } from "../utils/storage";
 import { buildLocalLetter, normTags, runLocalAsk } from "../utils/entries";
 import {
   audioFilename,
@@ -41,12 +42,20 @@ export const LetterPage: React.FC = () => {
   const { entries, hasOnlySamples, loadingEntries, offline, lang, t, resolvedTheme, openEntryModal, showToast, ensurePrivacy } = useAaj();
 
   const localOnly=hasOnlySamples || offline || (typeof navigator !== "undefined" && navigator.onLine === false) || entries.some(e=>e.is_local);
-  const scope=JSON.stringify(entries.map(e=>[e.id,e.transcript,e.entry_date,e.people,e.themes]));
+  const owner=typeof window==="undefined"?"":getDeviceId();
+  const scope=JSON.stringify([owner,entries.map(e=>[e.id,e.transcript,e.entry_date,e.language,e.title,e.people,e.themes])]);
   const scopeRef=useRef(scope); scopeRef.current=scope;
   const askExamples=hasOnlySamples?Array.from(new Set(entries.flatMap(e=>normTags(e.people).filter(p=>p.quote && e.transcript.includes(p.quote)).map(p=>p.name)))).slice(0,3):[t("askEx1"),t("askEx2"),t("askEx3")];
 
   // Letter state
   const [letterLang, setLetterLang] = useState(() => { try { return localStorage.getItem("aaj_letter_lang") || "auto"; } catch { return "auto"; } });
+  const [day,setDay]=useState(()=>diaryDate());
+  const [history,setHistory]=useState<LetterResponse[]>([]);
+  const [nextOffset,setNextOffset]=useState<number|null>(null);
+  const [archivedView,setArchivedView]=useState(false);
+  const [reopen,setReopen]=useState(0);
+  const [archiveError,setArchiveError]=useState(false);
+  const ticket=useRef(0);
   const [generating, setGenerating] = useState(false);
   const [letterText, setLetterText] = useState("");
   const [letterRange,setLetterRange]=useState("");
@@ -135,7 +144,58 @@ export const LetterPage: React.FC = () => {
     setDurations(chunks.map(wavDurationFromBase64));
   };
 
-  useEffect(() => { if (previousScope.current===scope)return;previousScope.current=scope;setAskResult(null); setLetterText(""); setLetterMsg(""); setLetterCount(0); setNotEnough(false); resetAudio(); }, [scope]);
+  useEffect(() => {
+    if(previousScope.current!==scope){previousScope.current=scope;setAskResult(null);}
+  },[scope]);
+  useEffect(()=>{
+    const update=()=>setDay(diaryDate());
+    window.addEventListener("focus",update);
+    const timer=window.setInterval(update,60_000);
+    return ()=>{window.removeEventListener("focus",update);window.clearInterval(timer);};
+  },[]);
+  const displayLetter=(res:LetterResponse)=>{
+    setLetterText(res.letter);setLetterCount(res.entry_count);setShareLineIdx(0);setShareOpen(false);
+    setNotEnough(false);
+    setLetterRange(res.week_start && res.week_end ? [res.week_start,res.week_end].map(d=>fmtDate(d,lang,{day:"numeric",month:"short",year:"numeric"})).join(" – "):"");
+    const chunks=res.audio_chunks?.length?res.audio_chunks:res.audio_base64?[res.audio_base64]:[];
+    resetAudio(chunks);
+    setLetterMsg([res.saved?t("savedLetter"):res.local_preview?t("previewRemembered"):t("previewUnsaved"),
+      res.sample_only?t("sampleTag"):"",res.degraded?t("templateLetter"):""].filter(Boolean).join(" · "));
+  };
+  // Opening a letter reads saved text only. It never calls a generator or a provider.
+  useEffect(()=>{
+    const id=++ticket.current;
+    const current=()=>mountedRef.current && ticket.current===id && scopeRef.current===scope && getDeviceId()===owner;
+    setLetterText("");setLetterMsg("");setLetterRange("");setLetterCount(0);resetAudio();
+    setHistory([]);setNextOffset(null);setArchivedView(false);setArchiveError(false);setNotEnough(false);setGenerating(false);
+    if(loadingEntries)return;
+    void (async()=>{
+      const local=await recoverLocalLetters(owner,letterLang,entries,hasOnlySamples);
+      if(!current())return;
+      const previewWeek=buildLocalLetter(entries,letterLang,{includeSample:hasOnlySamples,force:true,today:day}).week_start;
+      const preview=local.find(x=>x.week_start===previewWeek);
+      if(preview)displayLetter(preview);
+      setHistory(local);
+      if(hasOnlySamples || offline || navigator.onLine===false)return;
+      try{
+        const data=await aajApi.savedLetters(letterLang,getChosenVoice());
+        if(!current())return;
+        if(data.current && !(preview && entries.some(e=>e.is_local)))displayLetter(data.current);
+        setHistory([...data.letters,...local]);setNextOffset(data.nextOffset);
+      }catch{if(current())setArchiveError(true);}
+    })();
+    return ()=>{ticket.current++;};
+  },[scope,owner,letterLang,day,lang,loadingEntries,hasOnlySamples,offline,reopen]);
+  const fetchEarlier=async()=>{
+    if(nextOffset===null)return;
+    const id=ticket.current;
+    try{
+      const data=await aajApi.savedLetters(letterLang,getChosenVoice(),nextOffset);
+      if(!mountedRef.current || ticket.current!==id || getDeviceId()!==owner)return;
+      setHistory(old=>[...old,...data.letters.filter(n=>!old.some(o=>o.week_start===n.week_start && o.language===n.language && o.saved===n.saved))]);
+      setNextOffset(data.nextOffset);setArchiveError(false);
+    }catch{if(mountedRef.current && ticket.current===id)setArchiveError(true);}
+  };
   // A guide link can focus a section, never trigger transmission of personal content.
   useEffect(() => {
     try {
@@ -157,22 +217,34 @@ export const LetterPage: React.FC = () => {
   },[loadingEntries,scope,hasOnlySamples]);
   const handleGenerateLetter = (force = false) => {
     const run = async () => {
-      if(!mountedRef.current || scopeRef.current!==scope) return;
-      setGenerating(true); setLetterMsg(""); setNotEnough(false); resetAudio();
-      const local = () => buildLocalLetter(entries,letterLang,{includeSample:hasOnlySamples,force});
-      try {
-        let res: LetterResponse;
-        try { res=localOnly ? local() : await aajApi.letter({language:letterLang==="auto"?undefined:letterLang,voice:getChosenVoice(),force,allow_sample:false}); }
-        catch {res=local();}
-        if (!mountedRef.current || scopeRef.current!==scope) return;
-        setLetterCount(res.entry_count); setShareLineIdx(0);
-        setLetterRange(res.week_start && res.week_end ? [res.week_start,res.week_end].map(d=>fmtDate(d,lang,{day:"numeric",month:"short",year:"numeric"})).join(" – "):"");
-        if(res.not_enough || !res.letter.trim()){setLetterText(""); setLetterMsg(t("letterNotEnough")); setNotEnough(!force && res.entry_count>0); return;}
-        setLetterText(res.letter); const chunks=res.audio_chunks?.length?res.audio_chunks:res.audio_base64?[res.audio_base64]:[]; resetAudio(chunks);
-        if(res.sample_only) setLetterMsg(t("sampleTag")+" · "+t("templateLetter"));
-        else if(res.degraded) setLetterMsg(t("templateLetter"));
-        else if(!chunks.length) setLetterMsg(t("letterNoAudio"));
-      } finally {if(mountedRef.current)setGenerating(false);}
+      if(!mountedRef.current || scopeRef.current!==scope || getDeviceId()!==owner)return;
+      const id=++ticket.current;
+      const current=()=>mountedRef.current && ticket.current===id && scopeRef.current===scope && getDeviceId()===owner;
+      setGenerating(true);setLetterMsg("");setArchiveError(false);setNotEnough(false);
+      try{
+        let res:LetterResponse;
+        const local=()=>buildLocalLetter(entries,letterLang,{includeSample:hasOnlySamples,force,today:day});
+        let preview=localOnly;
+        if(preview)res=local();
+        else{
+          try{res=await aajApi.letter({language:letterLang==="auto"?undefined:letterLang,voice:getChosenVoice(),force,allow_sample:false});}
+          catch(err){
+            // A cancelled/deleted diary or refused request must not produce a stale local "save".
+            if(err instanceof ApiError && err.status>=400 && err.status<500)throw err;
+            res=local();preview=true;
+          }
+        }
+        if(!current())return;
+        if(res.not_enough || !res.letter.trim()){
+          setLetterMsg(t("letterNotEnough"));setNotEnough(!force && res.entry_count>0);return;
+        }
+        if(preview)res={...res,local_preview:await keepLocalLetter(owner,day,letterLang,res,entries,current)};
+        if(!current())return;
+        displayLetter(res);setArchivedView(false);
+        if(res.saved || res.local_preview)setHistory(old=>[res,...old.filter(x=>!(x.week_start===res.week_start && x.language===res.language && Boolean(x.local_preview)===Boolean(res.local_preview)))]);
+      }catch(err){
+        if(current())setLetterMsg(errorMessage(err,t("letterNotSaved")));
+      }finally{if(current())setGenerating(false);}
     };
     if(localOnly)void run();else ensurePrivacy(run);
   };
@@ -361,7 +433,7 @@ export const LetterPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-8" data-busy={generating || asking || askRecording || letterText !== ""}>
+    <div className="space-y-8" data-busy={generating || asking || askRecording || playing || shareOpen}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 ref={letterHeadingRef} tabIndex={-1} className="font-serif-editorial text-3xl font-normal" style={{ color: "var(--ink)" }}>
           {t("letterTitle")}
@@ -499,12 +571,12 @@ export const LetterPage: React.FC = () => {
               <button
                 type="button"
                 disabled={generating}
-                onClick={() => handleGenerateLetter(true)}
+                onClick={() => archivedView ? setReopen(x=>x+1) : handleGenerateLetter(true)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium border cursor-pointer"
                 style={{ borderColor: "var(--border)", color: "var(--ink)" }}
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                {generating ? t("letterWriting") : t("letterRegen")}
+                {archivedView?t("backToThisWeek"):generating?t("letterWriting"):t("letterRegen")}
               </button>
               <button
                 type="button"
@@ -621,6 +693,16 @@ export const LetterPage: React.FC = () => {
         )}
       </section>
 
+      {archiveError && <p role="status" className="text-sm">{t("savedLetterUnavailable")} <button type="button" className="underline" onClick={()=>setReopen(x=>x+1)}>{t("retry")}</button></p>}
+      {history.length>0 && <details className="rounded-2xl border p-4" style={{borderColor:"var(--border)",background:"var(--surface)"}}>
+        <summary className="cursor-pointer font-medium">{t("savedLetters")}</summary>
+        <ul className="mt-3 space-y-1">{history.map((item,i)=><li key={item.week_start+":"+item.language+":"+i}><button type="button" disabled={generating}
+          className="w-full text-left rounded-md px-2 py-2 hover:underline" onClick={()=>{ticket.current++;displayLetter(item);setArchivedView(true);letterHeadingRef.current?.focus();}}>
+          {fmtDate(item.week_start||"",lang,{day:"numeric",month:"short",year:"numeric"})} – {fmtDate(item.week_end||"",lang,{day:"numeric",month:"short"})} · {item.language}
+          {item.local_preview?" · "+t("templateLetter"):""}
+        </button></li>)}</ul>
+        {nextOffset!==null && <button type="button" className="mt-2 underline" onClick={()=>void fetchEarlier()}>{t("earlierLetters")}</button>}
+      </details>}
       {/* Ask your diary */}
       <section
         className="rounded-3xl border p-6 sm:p-8 space-y-5"

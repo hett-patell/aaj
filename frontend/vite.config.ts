@@ -40,6 +40,7 @@ export default defineConfig({
   },
   build: {
     outDir: "dist",
+    manifest: true, // This manifest is checked into the deployable bundle.
     emptyOutDir: true,
     sourcemap: false,
     rollupOptions: {

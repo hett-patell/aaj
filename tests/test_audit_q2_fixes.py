@@ -5,6 +5,7 @@ import asyncio
 from contextlib import closing
 from datetime import timedelta
 import os
+import re
 from pathlib import Path
 import stat
 from unittest.mock import AsyncMock, patch
@@ -318,7 +319,9 @@ def test_frontend_audit_fixes_present():
     index_html = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
     app_js = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
     assert "arm.kingfisher-typhon.ts.net" not in app_js
-    assert "logo.png?v=20261228-v15" in app_js
+    sw = (ROOT / "web" / "sw.js").read_text(encoding="utf-8")
+    version = re.search(r'const VERSION = "aaj-([0-9]+-v[0-9]+)";', sw)
+    assert version and f"logo.png?v={version[1]}" in app_js and f"logo.png?v={version[1]}" in sw
     assert 'id="dubPanel" hidden' in index_html
     assert "language: local.language" in app_js
     assert "discardPhotoPreview();" in app_js

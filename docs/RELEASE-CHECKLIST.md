@@ -39,9 +39,13 @@ python tools/release_receipt.py
 Record the supplied source commit (or source archive hash), `sw_version`,
 `index_sha256` and `bundle_sha256`. The receipt checks the compiled entry
 and worker asset list against disk, including unversioned shell files. For
-local route-size measurement use `npm run build -- --manifest` in frontend
-and `python tools/release_receipt.py --landing-weight` from the root: boot +
+local route-size measurement run `python tools/release_receipt.py --landing-weight`
+after the regular build (which includes the Vite manifest): boot +
 deduplicated landing JS at gzip level 6, not a page-load timing, fonts or CSS.
+
+CI compares a clean lockfile build, including its manifest, against all tracked
+and newly generated files in `frontend/dist`. A green rebuilt bundle alone
+is not proof the files shipped in the checkout match it.
 
 Stage the **matching server code and complete frontend/dist together**. Don't
 copy a virtual environment, node_modules, local database or .env. Don't edit
@@ -57,11 +61,14 @@ Set `ORIGIN` to the actual HTTPS judge origin, no trailing slash:
 curl -fsS "$ORIGIN/" | sha256sum
 curl -fsS "$ORIGIN/landing" | sha256sum
 curl -fsS "$ORIGIN/sw.js" | grep '^const VERSION = '
-curl -fsS "$ORIGIN/health" | python -c 'import json,sys; h=json.load(sys.stdin); print({k:h.get(k) for k in ("ok","server_key_configured","byok_enabled","caps","features")})'
+curl -fsS "$ORIGIN/health" | python -c 'import json,sys; h=json.load(sys.stdin); print({k:h.get(k) for k in ("ok","database_readable","server_key_configured","byok_enabled","caps","features")})'
 ```
 
 Both HTML hashes must equal `index_sha256`; the worker version must equal the
-staged receipt. If a server key is intended, check the caps/kill switch permit
+staged receipt. `/health` must return HTTP 200 and `database_readable: true`.
+An unavailable database returns HTTP 503. This is a read-only readiness check,
+not proof the volume accepts writes: save and reopen a synthetic note before
+switching judge traffic. If a server key is intended, check the caps/kill switch permit
 the demo. For BYOK, test only a dedicated demo key in Settings, not on camera.
 A configured key flag or green health check does **not** prove a model returned
 a valid result. Don't disable caps or enable optional high-cost features for a pitch.
@@ -71,10 +78,10 @@ a valid result. Don't disable caps or enable optional high-cost features for a p
 | Gate | Pass condition |
 |---|---|
 | Cold first visit | New demo-only profile; light and dark. `/landing#sample-ask` → Rohan → exact original → બા → Cleopatra no-match. `/landing#sample-letter` shows two sample entries in English and Gujarati without a key, account or mic prompt. |
-| Returning PWA | Refresh a warmed demo profile from the old build. New UI and worker appear without clearing storage and the old synthetic entries remain. Never clear a real person's site data to force an update. |
+| Returning PWA | Refresh a warmed demo profile, then open the same app offline during a build change. Its last fully installed shell and chunks must load together; unrelated same-origin caches and the synthetic entries must survive. Never clear a real person's site data to force an update. |
 | Sample cleanup | In a demo diary with examples and one personal synthetic note, use **Clear sample entries** on Today. Cancel: no change. Confirm: samples disappear; the personal note survives refresh. |
 | Live recording on a phone | On actual HTTPS hardware allow mic, record a consented code-mixed sentence, save it, ask about a named detail, open its dated source and verify a verbatim passage. Try an unrelated question. Check the narrow layout with the keyboard open. |
-| Weekly return | With two personal synthetic entries in the same diary week, generate the weekly letter. Test each translation, semantic or audible Bulbul claim you plan to show. Keep all local/sample/fallback labels visible. |
+| Weekly return | With two personal synthetic entries in the same diary week, generate the weekly letter. Navigate away and back, reload, and restart the staging process with the same database. Reopen the same letter, date range and language **without generating it again**. Test each translation, semantic or audible Bulbul claim you plan to show. Keep all local/sample/fallback labels visible. |
 | Recovery | On a disposable profile deny the mic and verify typing. Check quota failure and offline recovery in staging/tests, not by exhausting production quota or changing the live kill switch. |
 
 **Don't claim live success or record a live demonstration** if the public hash

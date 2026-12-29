@@ -2692,7 +2692,29 @@ function localLetter() {
     (wins.length ? " Your small wins: " + wins.join("; ") + "." : "") +
     "\n\nKeep talking — I'm listening.\n— Your diary, Aaj";
 }
+let letterViewTicket = 0;
+async function openSavedLetter() {
+  const ticket = ++letterViewTicket, owner = deviceId, epoch = deleteEpoch;
+  const sel = $("#letterLangSelect");
+  state.letter = null; state.letterText = ""; resetLetterAudio();
+  $("#letterBody").hidden = true; $("#letterEmpty").hidden = false;
+  $("#letterMsg").textContent = "";
+  try {
+    const data = await apiJSON("/api/letters?" + new URLSearchParams({
+      lang: sel ? sel.value : "auto", voice: chosenVoice()
+    }), {}, 10000);
+    if (ticket !== letterViewTicket || owner !== deviceId || epoch !== deleteEpoch || state.screen !== "letter") return;
+    const r = data.current;
+    if (r && r.saved && r.letter) {
+      state.letter = r;
+      showLetter(r.letter, r.entry_count, null, r.audio_chunks_b64 || []);
+      $("#letterMsg").textContent = "Saved to your diary.";
+    }
+  } catch { /* Reading history must never trigger a fresh generation. */ }
+}
 async function generateLetter(force) {
+  const ticket = ++letterViewTicket, owner = deviceId, epoch = deleteEpoch;
+  const current = () => ticket === letterViewTicket && owner === deviceId && epoch === deleteEpoch && state.screen === "letter";
   const msg = $("#letterMsg"), genBtn = $("#letterGenBtn"), makeNow = $("#letterMakeNowBtn");
   msg.innerHTML = '<span class="spinner" aria-hidden="true"></span>' + esc(t("letterWriting"));
   genBtn.disabled = true; if (makeNow) makeNow.disabled = true;
@@ -2703,6 +2725,7 @@ async function generateLetter(force) {
       include_sample: force && !ownCount ? 1 : 0 };
     if (force) { body.force = true; body.make_now = true; }
     const data = await apiJSON("/api/letter", jsonPost(body), 60000);
+    if (!current()) return;
     if (data.not_enough && !force) {
       msg.textContent = t("letterNotEnough");
       if (makeNow) makeNow.hidden = false;
@@ -2714,8 +2737,10 @@ async function generateLetter(force) {
     }
     state.letter = data;
     showLetter(data.letter, data.entry_count, data.audio_b64, data.audio_chunks_b64);
-    msg.textContent = (data.audio_b64 || (data.audio_chunks_b64 || []).length) ? "" : t("letterNoAudio");
+    msg.textContent = [data.saved ? "Saved to your diary." : "", (data.audio_b64 || (data.audio_chunks_b64 || []).length) ? "" : t("letterNoAudio")].filter(Boolean).join(" ");
   } catch (e) {
+    if (!current()) return;
+    if (e.status >= 400 && e.status < 500) { msg.textContent = e.message; return; }
     const text = localLetter();
     if (text) {
       showLetter(text, state.entries.filter((x) => !x.is_sample).length, null);
@@ -2860,7 +2885,7 @@ function getShareLogo() {
   if (shareLogoImg) return shareLogoImg;
   if (typeof Image === "undefined") return null;
   const img = new Image();
-  img.src = "logo.png?v=20261228-v15";
+  img.src = "logo.png?v=20261229-v17";
   img.onload = () => {
     const p = $("#sharePanel");
     if (p && !p.hidden) drawShareCard();
@@ -4150,12 +4175,8 @@ function initPhase4() {
   if (sel && ["auto"].concat(ALL_LANG_CODES.map((c) => LANG_INFO[c].api)).includes(savedLang)) sel.value = savedLang;
   if (sel) sel.addEventListener("change", () => {
     saveJSON("aaj_letter_lang", sel.value);
-    state.letter = null;
-    resetLetterAudio();
-    if (!$("#letterBody").hidden) {
-      const ownCount = state.entries.filter((x) => !x.is_sample).length;
-      generateLetter(ownCount < 2);
-    }
+    openSavedLetter();
+
   });
   const rb = $("#reminderBtn"); if (rb) rb.addEventListener("click", toggleReminder);
   const rt = $("#reminderTime");
@@ -4225,6 +4246,7 @@ async function clearSamples(ev) {
     setTimeout(() => { if (btn.isConnected) { btn.classList.remove("armed"); btn.textContent = t("clearSample"); } }, 4000);
     return;
   }
+  letterViewTicket++;
   saveJSON("aaj_sample_cleared", true);
   try { await apiJSON("/api/sample/clear", jsonPost({}), 10000); } catch (e) {}
   state.letter = null; state.letterText = ""; resetLetterAudio();
@@ -4296,6 +4318,7 @@ function setActiveRoute(name) {
     if (on) el.setAttribute("aria-current", "page");
     else el.removeAttribute("aria-current");
   });
+  if (name === "letter") openSavedLetter();
   if (name === "insights") renderInsights();
   if (name === "calendar") renderCalendar();
   if (name === "today") renderToday();

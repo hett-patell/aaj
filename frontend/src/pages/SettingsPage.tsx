@@ -17,6 +17,7 @@ import {
   Trash2,
   Volume2,
 } from "lucide-react";
+import { prepareDiaryExport } from "../utils/diaryExport";
 import { useAaj } from "../context/AajContext";
 import { aajApi } from "../api/client";
 import {
@@ -45,10 +46,10 @@ export const SettingsPage: React.FC = () => {
     hasSarvamKey,
     hasSamples,
     clearSamples,
+    restoreSamples,
     ensurePrivacy,
     saveSarvamKey,
     removeSarvamKey,
-    refreshAll,
     deleteAllLocalAndRemote,
     restoreDeviceId,
     pendingAudioCount,
@@ -137,35 +138,19 @@ export const SettingsPage: React.FC = () => {
   };
 
   const handleExport = async (format: "md" | "json") => {
+    const owner = getDeviceId();
     try {
-      const blob = await aajApi.exportBlob(format);
-      const url = URL.createObjectURL(blob);
+      const result = await prepareDiaryExport(format, entries, getLocalEntries(), aajApi.exportBlob);
+      if (getDeviceId() !== owner) return;
+      if (!result) { showToast(t("exportUnavailable")); return; }
+      const url = URL.createObjectURL(result.blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = format === "md" ? "aaj-diary.md" : "aaj-diary.json";
+      a.download = "aaj-diary" + (result.partial ? "-partial" : "") + "." + format;
       a.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(t("exportDone"));
-    } catch {
-      // Offline fallback: serialize in-memory entries locally.
-      try {
-        const own = entries.filter((e) => !e.is_sample);
-        const pool = own.length ? own : entries;
-        const content = format === "json"
-          ? JSON.stringify(pool, null, 2)
-          : pool.map((e) => `## ${e.entry_date}${e.title ? ` — ${e.title}` : ""}\n\n${e.transcript}\n`).join("\n");
-        const blob = new Blob([content], { type: format === "json" ? "application/json" : "text/markdown" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = format === "md" ? "aaj-diary.md" : "aaj-diary.json";
-        a.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-        showToast(t("exportDone"));
-      } catch (err) {
-        showToast(err instanceof Error ? err.message : t("genericError"));
-      }
-    }
+      showToast(t(result.partial ? "exportPartial" : "exportDone"));
+    } catch { showToast(t("genericError")); }
   };
 
   const handleSelectVoice = (v: string) => {
@@ -226,10 +211,10 @@ export const SettingsPage: React.FC = () => {
       return;
     }
     const unsynced = getLocalEntries().length + pendingAudioCount;
-    if (unsynced > 0 && !window.confirm("Restoring will discard unsynced offline entries on this device. Continue?")) {
+    if (trimmed !== getDeviceId() && unsynced > 0 && !window.confirm(t("recoveryKeepQueue"))) {
       return;
     }
-    await restoreDeviceId(trimmed);
+    try { await restoreDeviceId(trimmed); } catch { setRestoreMsg(t("recoveryStoreFailed")); return; }
     setDeviceCode(trimmed);
     setShowDeviceCode(false);
     setRestoreInput("");
@@ -680,7 +665,10 @@ export const SettingsPage: React.FC = () => {
         <p className="text-sm" style={{ color: "var(--ink-soft)" }}>{t("sampleRestoreBody")}</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="px-4 py-2 rounded-full text-sm font-semibold border cursor-pointer" style={{ borderColor: "var(--border)", color: "var(--ink)" }}
-            onClick={async () => { try { localStorage.removeItem("aaj_sample_cleared"); } catch { /* ignore */ } await refreshAll(true); showToast(t("sampleRestored")); }}>
+            onClick={async () => {
+              try { await restoreSamples(); showToast(t("sampleRestored")); }
+              catch { showToast(t("genericError")); }
+            }}>
             {t("sampleRestoreBtn")}
           </button>
           {hasSamples && (

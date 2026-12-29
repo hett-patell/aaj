@@ -187,7 +187,7 @@ export const EntryDetailModal: React.FC = () => {
       return;
     }
     if (entry.is_local) {
-      deleteLocalEntry(entry.id);
+      if(!deleteLocalEntry(entry.id)){ showToast(t("genericError")); return; }
       closeEntryModal();
       showToast(t("deleteDone") || "Entry deleted");
       return;
@@ -360,7 +360,7 @@ export const EntryDetailModal: React.FC = () => {
                   <input
                     type="text"
                     maxLength={80}
-                    value={editTitle}
+                    value={editTitle} readOnly={saving}
                     onChange={(e) => setEditTitle(e.target.value)}
                     className="w-full rounded-xl border px-3.5 py-2 text-sm"
                     style={{ backgroundColor: "var(--bg)", borderColor: "var(--border-strong)", color: "var(--ink)" }}
@@ -371,7 +371,7 @@ export const EntryDetailModal: React.FC = () => {
                 rows={6}
                 maxLength={4000}
                 aria-label={t("editTextLabel")}
-                value={editText}
+                value={editText} readOnly={saving}
                 onChange={(e) => setEditText(e.target.value)}
                 onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); void handleSaveEdit(e as unknown as React.FormEvent); } }}
                 className="w-full rounded-xl border p-3.5 text-sm leading-relaxed"
@@ -384,7 +384,7 @@ export const EntryDetailModal: React.FC = () => {
                   </label>
                   <select
                     id="editDevaSelect"
-                    value={editDevaLang}
+                    value={editDevaLang} disabled={saving}
                     onChange={(e) => setEditDevaLang(e.target.value)}
                     className="rounded-lg border px-2.5 py-1 text-sm"
                     style={{ backgroundColor: "var(--surface)", borderColor: "var(--border)", color: "var(--ink)" }}

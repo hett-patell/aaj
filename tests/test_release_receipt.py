@@ -104,3 +104,57 @@ def test_rendered_no_credit_judge_deep_links(tmp_path):
     assert built.returncode == 0, built.stderr
     run = subprocess.run(["node", str(bundle)], cwd=ROOT, text=True, capture_output=True, timeout=30)
     assert run.returncode == 0, run.stderr
+
+
+def test_health_declines_missing_or_invalid_db_without_creating_or_disclosing_it(client, tmp_path, monkeypatch):
+    missing = tmp_path / "missing data ?#1.db"
+    monkeypatch.setenv("AAJ_DB_PATH", str(missing))
+    result = client.get("/health")
+    assert result.status_code == 503 and result.json()["ok"] is False
+    assert not missing.exists(), "a probe must not create a replacement empty diary"
+    missing.write_bytes(b"fixture: not a database")
+    result = client.get("/health")
+    assert result.status_code == 503 and result.json()["database_readable"] is False
+    assert result.headers["cache-control"] == "no-store"
+    assert str(missing) not in result.text and "fixture:" not in result.text
+
+
+def test_legacy_diary_survives_migration_online_backup_and_reopen(tmp_path, monkeypatch, device_a):
+    import sqlite3
+    from contextlib import closing
+    from fastapi.testclient import TestClient
+    from server import app as app_mod
+
+    live = tmp_path / "legacy diary ?#1.db"
+    backup = tmp_path / "restored diary.db"
+    monkeypatch.setenv("AAJ_DB_PATH", str(live))
+    monkeypatch.setenv("AAJ_SEED_PATH", str(tmp_path / "missing.json"))
+    with closing(sqlite3.connect(live)) as old:
+        old.execute("CREATE TABLE entries (id INTEGER PRIMARY KEY, device_id TEXT NOT NULL, "
+                    "date TEXT NOT NULL, created_at TEXT NOT NULL, transcript TEXT NOT NULL)")
+        old.execute("INSERT INTO entries VALUES(7,?,?,?,?)", (device_a["X-Device-Id"], "2026-12-20",
+                    "2026-12-20T12:00:00+05:30", "A synthetic pre-upgrade memory."))
+        old.commit()
+
+    with TestClient(app_mod.app) as app, closing(sqlite3.connect(live)) as source:
+        assert source.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+        assert app.get("/health").json()["database_readable"] is True
+        listed = app.get("/api/entries?include_sample=0", headers=device_a).json()
+        assert [e["id"] for e in listed["entries"]] == [7]
+        created = app.post("/api/entries/text", headers=device_a, json={
+            "transcript":"A synthetic post-upgrade memory.", "delete_generation":listed["generation"]
+        })
+        assert created.status_code == 200
+        before = app.get("/api/entries?include_sample=0", headers=device_a).json()
+        with closing(sqlite3.connect(backup)) as target:
+            source.backup(target)  # consistent snapshot while source WAL connection is live
+            assert target.execute("PRAGMA quick_check").fetchone() == ("ok",)
+
+    monkeypatch.setenv("AAJ_DB_PATH", str(backup))
+    with TestClient(app_mod.app) as reopened:
+        after = reopened.get("/api/entries?include_sample=0", headers=device_a).json()
+        assert [(e["id"],e["transcript"]) for e in after["entries"]] == [
+            (e["id"],e["transcript"]) for e in before["entries"]
+        ]
+        assert len(after["entries"]) == 2 and after["generation"] == before["generation"]
+        assert reopened.get("/health").status_code == 200

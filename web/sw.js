@@ -2,15 +2,18 @@
 /* Aaj offline shell. Bump VERSION with every deploy cache-bust so old
    shells are deleted on activate. API calls are never cached (diary
    data must stay fresh/private); navigations are network-first. */
-const VERSION = "aaj-20261228-v16";
+const VERSION = "aaj-20261229-v17";
 const CORE_SHELL = [
   "./",
   "./index.html",
-  "./boot.js?v=20261228-v16",
-  "./styles.css?v=20261228-v16",
-  "./app.js?v=20261228-v16",
-  "./logo-nav.png?v=20261228-v16",
-  "./logo.png?v=20261228-v16",
+  "./landing.html",
+  "./landing.css?v=20261229-v17",
+  "./landing.js?v=20261229-v17",
+  "./boot.js?v=20261229-v17",
+  "./styles.css?v=20261229-v17",
+  "./app.js?v=20261229-v17",
+  "./logo-nav.png?v=20261229-v17",
+  "./logo.png?v=20261229-v17",
   "./manifest.webmanifest",
   "./icon.svg",
 ];
@@ -20,46 +23,48 @@ const OPTIONAL_ICONS = [
   "./icon-maskable-512.png",
 ];
 
-self.addEventListener("install", (e) => {
-  e.waitUntil(
-    caches.open(VERSION).then(async (cache) => {
-      await cache.addAll(CORE_SHELL);
-      await Promise.allSettled(OPTIONAL_ICONS.map((url) => cache.add(url)));
-    }).then(() => self.skipWaiting())
-  );
+// A worker may share its origin with other apps. CacheStorage is origin-wide,
+// so own only versioned Aaj shells, never arbitrary responses or diary data.
+const IS_AAJ_SHELL = /^aaj-\d{8}-v\d+(?:-[0-9a-f]{8})?$/;
+const PUBLIC_FILES = new Set([...CORE_SHELL, ...OPTIONAL_ICONS].map(path => new URL(path, self.registration.scope).href));
+const NAV_PATHS = new Set(["/", "/index.html", "/landing", "/landing.html"]);
+
+self.addEventListener("install", e => {
+  e.waitUntil(caches.open(VERSION).then(async cache => {
+    // Install one complete release before activation. Do not fill an old shell
+    // from newer HTML during fetch: the matching JS may not exist offline.
+    const reload = path => new Request(path, {cache: "reload"});
+    await cache.addAll(CORE_SHELL.map(reload));
+    await Promise.allSettled(OPTIONAL_ICONS.map(path => cache.add(reload(path))));
+    await self.skipWaiting();
+  }));
 });
 
-self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+self.addEventListener("activate", e => {
+  e.waitUntil(caches.keys()
+    .then(keys => Promise.all(keys.filter(key => key !== VERSION && IS_AAJ_SHELL.test(key))
+      .map(key => caches.delete(key))))
+    .then(() => self.clients.claim()));
 });
 
-self.addEventListener("fetch", (e) => {
-  const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname === "/health") return;
-  if (e.request.mode === "navigate") {
-    e.respondWith(fetch(e.request).catch(() => caches.match("./index.html")));
+self.addEventListener("fetch", e => {
+  const request = e.request;
+  const url = new URL(request.url);
+  if (request.method !== "GET" || url.origin !== self.location.origin ||
+      url.pathname === "/api" || url.pathname.startsWith("/api/") || url.pathname === "/health") return;
+
+  if (request.mode === "navigate") {
+    if (!NAV_PATHS.has(url.pathname)) return;
+    e.respondWith(fetch(request).catch(async () => {
+      const cache = await caches.open(VERSION);
+      return (await cache.match(url.pathname.startsWith("/landing") ? "./landing.html" : "./index.html")) || Response.error();
+    }));
     return;
   }
-  const versioned = url.search.includes("v=");
-  const store = (res) => {
-    if (res.ok) {
-      const copy = res.clone();
-      caches.open(VERSION).then((c) => c.put(e.request, copy));
-    }
-    return res;
-  };
-  if (versioned) {
-    /* immutable per deploy: cache-first is safe */
-    e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then(store)));
-  } else {
-    /* manifest/icons/sw-adjacent: network-first, cache fallback */
-    e.respondWith(fetch(e.request).then(store).catch(() => caches.match(e.request)));
-  }
+  if (!PUBLIC_FILES.has(url.href)) return;
+  // This release already installed its shell and hashed chunks as a unit.
+  // Misses (e.g. optional icons) can use the network without mutating it.
+  e.respondWith(caches.open(VERSION).then(async cache => (await cache.match(request)) || fetch(request)));
 });
 
 self.addEventListener("notificationclick", (e) => {

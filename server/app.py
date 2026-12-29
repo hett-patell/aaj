@@ -62,7 +62,7 @@ from contextlib import asynccontextmanager, closing
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, Header, HTTPException, Path as FastAPIPath, Query, Request, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Path as FastAPIPath, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
@@ -75,8 +75,9 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 try:  # package import (server.app) or flat import (uvicorn app:app in server/)
-    from . import heuristic, sarvam_client
+    from . import heuristic, sarvam_client, letter_archive
 except ImportError:  # pragma: no cover - exercised by flat launch
+    import letter_archive  # type: ignore
     import heuristic  # type: ignore
     import sarvam_client  # type: ignore
 
@@ -830,6 +831,7 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
     conn.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_entries_device_client "
         "ON entries(device_id, client_id) WHERE client_id IS NOT NULL")
+    letter_archive.initialize(conn, DEVICE_ID_RE, SUPPORTED_LANGS, row_to_entry)
     conn.commit()
 
 
@@ -1177,8 +1179,11 @@ def find_by_client_id(conn, device: str, client_id: str | None) -> dict | None:
 def invalidate_letter_cache(conn, device: str) -> None:
     """Edited/deleted/merged entries must not leave stale letters."""
     prefix = device + ":"
-    conn.execute("DELETE FROM letter_cache WHERE substr(cache_key, 1, ?) = ?",
-                 (len(prefix), prefix))
+    keys = [r[0] for r in conn.execute(
+        "SELECT cache_key FROM letter_cache WHERE substr(cache_key,1,?)=?", (len(prefix), prefix))]
+    # Exclude valid longer recovery codes for which this code is a colon prefix.
+    owned = [k for k in keys if re.match(r"^\d{4}-\d{2}-\d{2}:\d+:[^:]+:[^:]+:(?:live:|off:)?[^:]+$", k[len(prefix):])]
+    conn.executemany("DELETE FROM letter_cache WHERE cache_key=?", ((k,) for k in owned))
 
 
 def people_keyterms(conn, device: str) -> list[str]:
@@ -1491,7 +1496,14 @@ def _verified_ask_evidence(raw, visible):
 def _keyword_ask_evidence(question, entries):
     terms = {w for w, _, _ in _ask_words(question) if w not in _ASK_STOPWORDS}
     if not terms:
-        return []
+        # Date-only requests have no keywords by design. Their date must be
+        # grounded in the user's question, not just an inferred model filter.
+        date_scope = _heuristic_ask_filter(question, [])
+        start, end = date_scope["date_from"], date_scope["date_to"]
+        if not start or not end:
+            return []
+        return [_citation(e, e["transcript"][:180]) for e in entries
+                if start <= e["date"] <= end and e["transcript"].strip()][:3]
     result = []
     for e in entries:
         text = e["transcript"]
@@ -1743,15 +1755,24 @@ def audio_filename(filename: str | None, content_type: str | None) -> str:
 # Health / prompts / sample
 # ---------------------------------------------------------------------------
 @app.get("/health")
-def health() -> dict:
+def health(response: Response) -> dict:
+    # Readiness probes must never create a replacement empty diary, seed data,
+    # or expose a filesystem path. Schema setup happens during app startup.
     entries_loaded = 0
+    database_readable = False
     try:
-        with closing(_db()) as conn:
-            entries_loaded = ensure_sample(conn)
-    except sqlite3.Error:
-        pass
+        uri = _db_path().resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=1.0)) as conn:
+            entries_loaded = conn.execute(
+                "SELECT COUNT(*) FROM entries WHERE device_id=? AND is_sample=1",
+                (SAMPLE_DEVICE,),
+            ).fetchone()[0]
+        database_readable = True
+    except (sqlite3.Error, OSError):
+        response.status_code = 503
     return {
-        "ok": True,
+        "ok": database_readable,
+        "database_readable": database_readable,
         "app": "Aaj",
         "products": list(sarvam_client.PRODUCTS),
         "key_configured": sarvam_client.key_configured(),
@@ -1815,6 +1836,18 @@ def sample_clear(x_device_id: str | None = Header(None)) -> dict:
     return {"ok": True, "sample_cleared": True}
 
 
+@app.post("/api/sample/restore")
+def sample_restore(x_device_id: str | None = Header(None)) -> dict:
+    """Restore this diary's sample preference without changing any entries."""
+    device = device_id_header(x_device_id)
+    if device == SAMPLE_DEVICE:
+        raise HTTPException(status_code=403, detail="Sample diary is read-only.")
+    with closing(_db()) as conn:
+        _meta_delete(conn, device, "sample_cleared")
+        conn.commit()
+    return {"ok": True, "sample_cleared": False}
+
+
 # ---------------------------------------------------------------------------
 # Entries CRUD
 # ---------------------------------------------------------------------------
@@ -1833,6 +1866,7 @@ def list_entries(q: str = "", include_sample: int | None = None,
         entries = fetch_entries(conn, device,
                                 want_sample(conn, device, include_sample))
         generation = _device_generation(conn, device)
+        cleared = sample_cleared(conn, device)
     streak = compute_streak(entries)
     if q.strip():
         needle = q.strip().casefold()
@@ -1845,7 +1879,8 @@ def list_entries(q: str = "", include_sample: int | None = None,
                    or any(needle in t.get("name", "").casefold()
                           for t in e["themes"])]
     return {"entries": entries, "streak": streak, "total": len(entries),
-            "diary_date": diary_today().isoformat(), "generation": generation}
+            "diary_date": diary_today().isoformat(), "generation": generation,
+            "sample_cleared": cleared}
 
 
 class TextEntry(BaseModel):
@@ -1955,6 +1990,11 @@ def _sanitize_clean_corrections(raw) -> list[dict]:
 
 def _raise_speech_refusal(stt):
     status=(stt or {}).get("provider_status")
+    if status == 402:
+        detail = ("Your Sarvam account is out of credits. Check Billing in the Sarvam dashboard, or type instead."
+                  if sarvam_client.using_request_key() else
+                  "The host's Sarvam account is out of credits. You can still type your entry or question.")
+        raise HTTPException(402, detail)
     if status==429:
         raise HTTPException(429,"Sarvam's speech limit was reached. Try later, or type instead.")
     if status in (401,403):
@@ -2462,6 +2502,7 @@ async def patch_entry(
                          (*updates.values(), entry_id, device))
             if "transcript" in updates or "title" in updates:
                 conn.execute("DELETE FROM entry_embeddings WHERE entry_id=?", (entry_id,))
+            letter_archive.forget_week(conn, device, entry["date"])
             invalidate_letter_cache(conn, device)
             conn.commit()
             sarvam_client.clear_tts_cache()
@@ -2482,6 +2523,7 @@ def delete_entry(
         conn.execute("DELETE FROM entries WHERE id=? AND device_id=?",
                      (entry_id, device))
         conn.execute("DELETE FROM entry_embeddings WHERE entry_id=?", (entry_id,))
+        letter_archive.forget_week(conn, device, entry["date"])
         invalidate_letter_cache(conn, device)
         conn.commit()
     sarvam_client.clear_tts_cache()
@@ -2501,6 +2543,7 @@ def delete_all_entries(x_device_id: str | None = Header(None)) -> dict:
             _meta_set(conn, device, "delete_gen", str(new_gen))
             dub_ids = [r[0] for r in conn.execute(
                 "SELECT job_id FROM dub_jobs WHERE device_id=?", (device,)).fetchall()]
+            conn.execute("DELETE FROM weekly_letters WHERE device_id=?", (device,))
             cursor = conn.execute("DELETE FROM entries WHERE device_id=?", (device,))
             conn.execute("DELETE FROM entry_embeddings WHERE device_id=?", (device,))
             conn.execute("DELETE FROM dub_jobs WHERE device_id=?", (device,))
@@ -2570,7 +2613,7 @@ def merge_people(payload: MergePeoplePayload,
     updated = 0
     with closing(_db()) as conn:
         rows = conn.execute(
-            "SELECT id, people FROM entries WHERE device_id=?",
+            "SELECT id, date, people FROM entries WHERE device_id=?",
             (device,)).fetchall()
         for row in rows:
             try:
@@ -2591,6 +2634,7 @@ def merge_people(payload: MergePeoplePayload,
                     seen.add(key)
                     merged.append(person)
             if changed:
+                letter_archive.forget_week(conn, device, row["date"])
                 conn.execute("UPDATE entries SET people=? WHERE id=?",
                              (json.dumps(merged, ensure_ascii=False), row["id"]))
                 updated += 1
@@ -2777,27 +2821,43 @@ async def letter(payload: LetterPayload, request: Request,
     voice = resolve_voice(payload.voice)
     live_active = not sample_only and live_enabled()
     live_tag = "live" if live_active else "off"
-    signature = hashlib.sha256(
-        "|".join(f"{e['id']}:{e['created_at']}:{len(e['transcript'])}"
-                 for e in entries).encode()).hexdigest()[:16]
-    cache_key = f"{device}:{week_start.isoformat()}:{len(entries)}:{lang}:{voice}:{live_tag}:{signature}"
+    start, end = week_start.isoformat(), week_end.isoformat()
+    signature = letter_archive.stable_signature(entries)
+    cache_key = f"{device}:{start}:{len(entries)}:{lang}:{voice}:{live_tag}:{signature}"
+
+    def unchanged(conn):
+        if _device_generation(conn, device) != start_gen:
+            return False
+        if sample_only:
+            return True
+        current = letter_archive.source_week(conn, device, start, end, row_to_entry)
+        return letter_archive.stable_signature(current) == signature
+
+    def assert_current(conn):
+        if not unchanged(conn):
+            raise HTTPException(status_code=409, detail="Your diary changed while this letter was being written. Please try again.")
+
     with closing(_db()) as conn:
-        row = conn.execute("SELECT payload FROM letter_cache WHERE cache_key=?",
-                           (cache_key,)).fetchone()
-    if row:
-        cached = json.loads(row["payload"])
-        chunks = cached.get("audio_chunks_b64") or []
-        cached["audio_b64"] = chunks[0] if chunks else cached.get("audio_b64")
-        cached["cached"] = True
-        return cached
+        archived = letter_archive.get(conn, device, start, lang) if not sample_only else None
+        row = conn.execute("SELECT payload FROM letter_cache WHERE cache_key=?", (cache_key,)).fetchone()
+        if row and (sample_only or (archived and archived["source_sig"] == signature)):
+            cached = json.loads(row["payload"])
+            if sample_only or cached["letter"] == archived["letter"]:
+                chunks = cached.get("audio_chunks_b64") or []
+                cached.update(audio_b64=chunks[0] if chunks else cached.get("audio_b64"),
+                              cached=True, saved=not sample_only)
+                return cached
+
     try:
         live = count_if_live(request) if live_active else False
     except HTTPException as exc:
         if exc.status_code != 429:
             raise
-        live = False  # heuristic letter still works at the cap
-    letter_text = None
-    if live:
+        live = False
+    # An explicit retry for missing audio should not rewrite or rebill good text.
+    reused = bool(archived and archived["source_sig"] == signature and (not archived["degraded"] or not live))
+    letter_text = archived["letter"] if reused else None
+    if live and not reused:
         digest = "\n\n".join(
             f"[{e['date']}] mood={e['mood_label']} {e['title']}\n"
             f"{e['transcript'][:900]}" for e in entries[-14:])
@@ -2808,23 +2868,32 @@ async def letter(payload: LetterPayload, request: Request,
             max_tokens=700)
         if raw and isinstance(raw.get("letter"), str) and raw["letter"].strip():
             letter_text = raw["letter"].strip()[:2000]
-    used_heuristic = not bool(letter_text)
+    used_heuristic = bool(archived["degraded"]) if reused else not bool(letter_text)
     if not letter_text:
         letter_text = _heuristic_letter(entries, lang)
+    result = {"not_enough": False, "letter": letter_text, "degraded": used_heuristic, "sample_only": sample_only,
+              "lang": lang, "voice": voice, "entry_count": len(entries), "week_start": start,
+              "week_end": end, "cached": False, "saved": False}
+    if not sample_only:
+        # Commit the text independently of speech, even when the client navigates away.
+        with closing(_db()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            assert_current(conn)
+            row = letter_archive.record(conn, device, result, signature, ist_now().isoformat())
+            result.update(letter_archive.public(row))
+            conn.commit()
+        letter_text = result["letter"]
+        used_heuristic = result["degraded"]
     audios: list[str] = []
     if live:
-        # Never store private weekly-letter audio in the global in-memory TTS cache.
         bypass_tok = sarvam_client.set_tts_bypass_cache(True)
         try:
             audios = await sarvam_client.speak_bulbul(letter_text, lang, speaker=voice)
+        except Exception:
+            log.warning("Weekly letter read-aloud unavailable; retaining saved text")
         finally:
             sarvam_client.reset_tts_bypass_cache(bypass_tok)
-    result = {"not_enough": False, "letter": letter_text, "degraded": used_heuristic, "sample_only": sample_only,
-              "audio_b64": audios[0] if audios else None,
-              "audio_chunks_b64": audios, "lang": lang, "voice": voice,
-              "entry_count": len(entries),
-              "week_start": week_start.isoformat(),
-              "week_end": week_end.isoformat(), "cached": False}
+    result.update(audio_b64=audios[0] if audios else None, audio_chunks_b64=audios)
     expected_chunks = len(sarvam_client.chunk_text(letter_text))
     should_cache = (
         (not live_active)
@@ -2841,7 +2910,11 @@ async def letter(payload: LetterPayload, request: Request,
         with closing(_db(isolation_level=None)) as conn:
             conn.execute("BEGIN IMMEDIATE")
             try:
-                if _device_generation(conn, device) == start_gen:
+                assert_current(conn)
+                saved_row = None if sample_only else letter_archive.get(conn, device, start, lang)
+                if not sample_only and (not saved_row or saved_row["letter"] != letter_text):
+                    raise HTTPException(status_code=409, detail="Your saved letter changed. Open it again.")
+                if sample_only or saved_row:
                     conn.execute("DELETE FROM letter_cache WHERE created_at < ?", (prune_cutoff,))
                     invalidate_letter_cache(conn, device)
                     conn.execute(
@@ -2853,7 +2926,47 @@ async def letter(payload: LetterPayload, request: Request,
             except Exception:
                 conn.execute("ROLLBACK")
                 raise
+    else:
+        with closing(_db()) as conn:
+            assert_current(conn)
     return result
+
+
+@app.get("/api/letters")
+def saved_letters(lang: str = "auto", voice: str | None = None, offset: int = Query(0, ge=0),
+                  x_device_id: str | None = Header(None)):
+    """Open or browse saved text. No regeneration, quota use, or Sarvam requests."""
+    device = device_id_header(x_device_id)
+    start, end = (d.isoformat() for d in week_bounds(diary_today()))
+    with closing(_db()) as conn:
+        conn.execute("BEGIN")
+        langs = [dict(r) for r in conn.execute(
+            "SELECT language FROM entries WHERE device_id=? AND is_sample=0 AND date BETWEEN ? AND ? "
+            "ORDER BY date,created_at,id DESC", (device, start, end))]
+        target = resolve_letter_lang(lang, langs)
+        row = letter_archive.get(conn, device, start, target)
+        current = letter_archive.public(row) if row else None
+        # Historical copy is text-only. Reuse already-available temporary audio
+        # for this week's exact saved text and chosen voice without another call.
+        if current:
+            prefix = f"{device}:{start}:{row['entry_count']}:{target}:{resolve_voice(voice)}:"
+            for tag in ("live", "off"):
+                audio_row = conn.execute("SELECT payload FROM letter_cache WHERE cache_key=?",
+                                         (prefix + tag + ":" + row["source_sig"],)).fetchone()
+                if audio_row:
+                    body = json.loads(audio_row["payload"])
+                    if body.get("letter") == current["letter"]:
+                        current["audio_chunks_b64"] = body.get("audio_chunks_b64", [])
+                        break
+        where = "device_id=?"
+        args = [device]
+        if lang != "auto":
+            where += " AND lang=?"
+            args.append(target)
+        rows = conn.execute(f"SELECT * FROM weekly_letters WHERE {where} ORDER BY week_start DESC,lang "
+                            "LIMIT 25 OFFSET ?", (*args, offset)).fetchall()
+    return {"current": current, "letters": [letter_archive.public(r) for r in rows[:24]],
+            "next_offset": offset + 24 if len(rows) > 24 else None, "week_start": start}
 
 
 # ---------------------------------------------------------------------------
@@ -2984,10 +3097,11 @@ def export(format: str = Query("json"), include_sample: int | None = None,
     with closing(_db()) as conn:
         include = include_sample != 0 if include_sample is not None else False
         entries = fetch_entries(conn, device, include)
+        letters = letter_archive.export(conn, device)
     entries.sort(key=lambda e: (e["date"], e["created_at"]))
     if fmt == "json":
         return {"app": "Aaj", "exported_at": ist_now().isoformat(),
-                "entries": entries}
+                "entries": entries, "weekly_letters": letters}
     lines = ["# Aaj — diary export", ""]
     for e in entries:
         lines += [f"## {e['date']} — {e['title']}",
@@ -3004,6 +3118,9 @@ def export(format: str = Query("json"), include_sample: int | None = None,
             lines.append(f"**Intention:** {e['intention']}")
         if e["win"] or e["intention"]:
             lines.append("")
+    for saved in letters:
+        lines += [f"## Weekly letter: {saved['week_start']} to {saved['week_end']} ({saved['lang']})",
+                  "", saved["letter"], ""]
     return PlainTextResponse(
         "\n".join(lines), media_type="text/markdown",
         headers={"Content-Disposition": 'attachment; filename="aaj-diary.md"'})
